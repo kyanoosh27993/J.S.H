@@ -27,9 +27,10 @@ class PrintFormsPage extends StatefulWidget {
 }
 
 class _PrintFormsPageState extends State<PrintFormsPage> {
-  String formKey = 'invoice_final';
+  String formKey = 'intake';
   PrintFormTemplate? t;
   bool loading = true;
+  bool isCustom = false; // v0.14.3 — آیا قالب ذخیره‌شده شخصی است یا پیش‌فرض ورد
   String? selectedId;
   int tab = 0;
 
@@ -41,10 +42,15 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
 
   Future<void> _load() async {
     setState(() => loading = true);
-    final tpl = await PrintFormService.load(formKey);
+    // v0.14.3 — قالب مؤثر: سفارشی کاربر؛ در نبود آن قالب پیش‌فرض فایل ورد
+    // به‌عنوان نقطه شروع شخصی‌سازی در طراح باز می‌شود
+    final tpl = await PrintFormService.resolve(formKey);
+    final custom = tpl != null &&
+        (await PrintFormService.load(formKey) != null);
     if (!mounted) return;
     setState(() {
       t = tpl;
+      isCustom = custom;
       loading = false;
       selectedId = null;
     });
@@ -54,8 +60,15 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
     if (t == null) return;
     await PrintFormService.save(t!);
     if (!mounted) return;
+    setState(() => isCustom = true);
     ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('قالب چاپ ذخیره شد')));
+        const SnackBar(content: Text('قالب چاپ ذخیره شد — از این پس با همین جانمایی چاپ می‌شود')));
+  }
+
+  /// v0.14.3 — حذف قالب شخصی و بازگشت به پیش‌فرض ورد
+  Future<void> _resetToDefault() async {
+    await PrintFormService.remove(formKey);
+    _load();
   }
 
   PrintBlock? get _sel {
@@ -74,10 +87,11 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       id: 'b${DateTime.now().millisecondsSinceEpoch}',
       type: type,
       y: (5 + t!.blocks.length * 4) % 90,
-      value: type == 'field'
+      value: type == 'field' || type == 'lfield'
           ? PrintFormService.fieldCatalog[formKey]!.keys.first
           : '',
     );
+    if (type == 'lfield') b.label = 'برچسب';
     setState(() {
       t!.blocks.add(b);
       selectedId = b.id;
@@ -99,17 +113,19 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       final sample = <String, String>{
         for (final k in PrintFormService.fieldCatalog[formKey]!.keys)
           k: 'نمونه ${k.replaceAll('{', '').replaceAll('}', '')}',
+        // نمونه چک‌لیست لوازم — یکی تیک‌خورده برای نمایش
+        '{accessories_all}': 'درب پشت|باتری|مموری|سیم کارت',
+        '{accessories}': 'درب پشت|سیم کارت',
       };
       final items = <List<String>>[
         ['تغییر تاچ ال سی دی آیفون ۱۲', '1', '2500000', '2500000', 'قطعه'],
         ['خدمات نرم‌افزاری', '1', '500000', '500000', 'خدمات'],
-        ['درب پشت', '', '', '', 'لوازم'],
       ];
       final path = await PrintFormService.build(
         t: t!,
         data: sample,
-        items: formKey == 'intake' ? [items[2]] : items,
-        tableTitle: formKey == 'intake' ? 'لوازم همراه دستگاه' : 'اقلام فاکتور',
+        tableTitle: formKey == 'intake' ? 'اقلام سفارش' : 'اقلام فاکتور',
+        items: items,
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -175,14 +191,13 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                 icon: const Icon(Icons.picture_as_pdf, size: 17),
                 label: const Text('چاپ آزمایشی'),
               ),
-              TextButton.icon(
-                onPressed: () async {
-                  await PrintFormService.remove(formKey);
-                  _load();
-                },
-                icon: const Icon(Icons.delete_outline, size: 17),
-                label: const Text('حذف قالب'),
-              ),
+              // v0.14.3 — بازگشت به قالب پیش‌فرض ورد فقط وقتی قالب شخصی ذخیره شده
+              if (isCustom)
+                TextButton.icon(
+                  onPressed: _resetToDefault,
+                  icon: const Icon(Icons.settings_backup_restore, size: 17),
+                  label: const Text('بازگشت به پیش‌فرض'),
+                ),
               FilledButton.icon(
                 onPressed: _save,
                 icon: const Icon(Icons.save, size: 17),
@@ -191,6 +206,30 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
             ],
           ]),
           const SizedBox(height: 6),
+          // v0.14.3 — نشان وضعیت قالب: پیش‌فرض ورد یا شخصی‌سازی‌شده
+          if (t != null)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.only(bottom: 8),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              decoration: BoxDecoration(
+                color: (isCustom ? Colors.indigo : Colors.green)
+                    .withValues(alpha: 0.08),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: (isCustom ? Colors.indigo : Colors.green)
+                        .withValues(alpha: 0.35)),
+              ),
+              child: AppText(
+                isCustom
+                    ? 'قالب شخصی‌سازی‌شده فعال است — با «بازگشت به پیش‌فرض» به فرم اصلی برنامه برمی‌گردید'
+                    : 'قالب پیش‌فرض برنامه (مطابق فایل ورد) فعال است — هر تغییری بدهید و «ذخیره قالب» بزنید، همان برای چاپ استفاده می‌شود',
+                style: TextStyle(
+                    fontSize: 11.5,
+                    color: isCustom ? Colors.indigo : Colors.green),
+              ),
+            ),
           if (t == null)
             Expanded(
               child: Center(
@@ -385,6 +424,33 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
               icon: const Icon(Icons.qr_code, size: 17),
               label: const Text('QR'),
             ),
+          ]),
+          const SizedBox(height: 8),
+          // v0.14.3 — اجزای جدید فرم‌های ورد
+          Row(children: [
+            OutlinedButton.icon(
+              onPressed: () => _addBlock('lfield'),
+              icon: const Icon(Icons.label, size: 17),
+              label: const Text('فیلد برچسب‌دار'),
+            ),
+            const SizedBox(width: 6),
+            OutlinedButton.icon(
+              onPressed: () => _addBlock('pattern'),
+              icon: const Icon(Icons.pattern, size: 17),
+              label: const Text('پترن قفل'),
+            ),
+            const SizedBox(width: 6),
+            OutlinedButton.icon(
+              onPressed: () => _addBlock('checklist'),
+              icon: const Icon(Icons.checklist, size: 17),
+              label: const Text('چک‌لیست لوازم'),
+            ),
+            const SizedBox(width: 6),
+            OutlinedButton.icon(
+              onPressed: () => _addBlock('workshop_table'),
+              icon: const Icon(Icons.table_rows, size: 17),
+              label: const Text('جدول عیوب و قطعات'),
+            ),
             const SizedBox(width: 6),
             OutlinedButton.icon(
               onPressed: () => _addBlock('items_table'),
@@ -474,8 +540,10 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                   ),
                 ]),
                 const Divider(),
-                if (sel.type == 'text' || sel.type == 'field') ...[
-                  if (sel.type == 'field')
+                if (sel.type == 'text' ||
+                    sel.type == 'field' ||
+                    sel.type == 'lfield') ...[
+                  if (sel.type == 'field' || sel.type == 'lfield')
                     DropdownButtonFormField<String>(
                       initialValue: sel.value,
                       items: [
@@ -492,16 +560,25 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                       decoration: InputDecoration(
                           labelText: 'کدام فیلد چاپ شود'),
                     ),
-                  TextField(
-                    controller:
-                        TextEditingController(text: sel.value),
-                    maxLines: 5,
-                    decoration: InputDecoration(
-                        labelText: sel.type == 'field'
-                            ? 'مقدار ثابت اضافی (اختیاری)'
-                            : 'متن'),
-                    onChanged: (v) => sel.value = v,
-                  ),
+                  // v0.14.3 — برچسب فیلد برچسب‌دار («برچسب: مقدار» مطابق فرم ورد)
+                  if (sel.type == 'lfield')
+                    TextField(
+                      controller:
+                          TextEditingController(text: sel.label),
+                      decoration: const InputDecoration(
+                          labelText: 'برچسب (مانند: نام مشتری)'),
+                      onChanged: (v) => sel.label = v,
+                    ),
+                  // متن تایپی — ویرایش آزاد؛ برای field/lfield مقدار از توکن بالا می‌آید
+                  if (sel.type == 'text')
+                    TextField(
+                      controller:
+                          TextEditingController(text: sel.value),
+                      maxLines: 5,
+                      decoration: const InputDecoration(
+                          labelText: 'متن'),
+                      onChanged: (v) => sel.value = v,
+                    ),
                   const SizedBox(height: 8),
                 ],
                 if (sel.type == 'items_table') ...[
@@ -694,6 +771,10 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
         'sign_seller' || 'sign_customer' => Icons.draw,
         'qr' => Icons.qr_code,
         'items_table' => Icons.table_rows,
+        'workshop_table' => Icons.table_rows,
+        'lfield' => Icons.label,
+        'pattern' => Icons.pattern,
+        'checklist' => Icons.checklist,
         'totals' => Icons.calculate,
         'field' => Icons.data_object,
         _ => Icons.text_fields,
@@ -770,6 +851,117 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
             style: style,
             textAlign: align,
             overflow: TextOverflow.ellipsis);
+      case 'lfield':
+        return Text(
+            '${b.label.isEmpty ? 'برچسب' : b.label}: ${PrintFormService.fieldCatalog[formKey]?[b.value] ?? 'مقدار'}',
+            style: style,
+            textAlign: align,
+            overflow: TextOverflow.ellipsis);
+      case 'pattern':
+        return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          SizedBox(
+            width: 44,
+            child: Table(
+              border: TableBorder.all(color: Colors.grey.shade400, width: 0.6),
+              children: [
+                for (var r = 0; r < 3; r++)
+                  TableRow(children: [
+                    for (var c = 0; c < 3; c++)
+                      Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: Text('•',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: 9, color: Colors.grey.shade600)),
+                      ),
+                  ]),
+              ],
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text('پترن قفل: ۱ - ۵ - ۹',
+              style: TextStyle(fontSize: 8, color: Colors.grey.shade600)),
+        ]);
+      case 'checklist':
+        return Wrap(
+          spacing: 10,
+          runSpacing: 3,
+          alignment: WrapAlignment.end,
+          children: [
+            for (final a in const ['درب پشت', 'باتری', 'مموری', 'سیم کارت'])
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                      border: Border.all(
+                          color: Colors.grey.shade600, width: 0.8)),
+                ),
+                const SizedBox(width: 3),
+                Text(a, style: const TextStyle(fontSize: 8.5)),
+              ]),
+          ],
+        );
+      case 'workshop_table':
+        return Table(
+          border: TableBorder.all(color: Colors.grey.shade400, width: 0.5),
+          columnWidths: const {
+            0: FlexColumnWidth(1),
+            1: FlexColumnWidth(4.2),
+            2: FlexColumnWidth(1.8),
+          },
+          children: [
+            TableRow(
+              decoration: BoxDecoration(color: Colors.grey.shade200),
+              children: const [
+                Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Text('ردیف',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 8))),
+                Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Text('عیوب و قطعات تعویض شده',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 8))),
+                Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Text('مبلغ (تومان)',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 8))),
+              ],
+            ),
+            for (var i = 0; i < 3; i++)
+              TableRow(children: [
+                Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: Text('${i + 1}',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 7.5))),
+                const Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Text('', style: TextStyle(fontSize: 7.5))),
+                const Padding(
+                    padding: EdgeInsets.all(2),
+                    child: Text('', style: TextStyle(fontSize: 7.5))),
+              ]),
+            TableRow(children: [
+              const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Text('', style: TextStyle(fontSize: 7.5))),
+              const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Text('جمع به حروف : … تومان',
+                      textAlign: TextAlign.right,
+                      style: TextStyle(fontSize: 7.5))),
+              const Padding(
+                  padding: EdgeInsets.all(2),
+                  child: Text('۱٬۲۳۴٬۵۶۷',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 7.5))),
+            ]),
+          ],
+        );
       default:
         return Text(b.value.isEmpty ? 'متن تایپی…' : b.value,
             style: style, textAlign: align);

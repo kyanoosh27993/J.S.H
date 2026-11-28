@@ -250,6 +250,7 @@ class TicketRepo {
 
   /// گزارش عملکرد کاربران در بازه تاریخی (بند ۸ — مقایسه عملکرد)
   /// خروجی: نام، تعداد تغییر وضعیت، پذیرش، تحویل، وصولی، سهم درصدی
+  /// v0.14.3 — اکانت سازنده در هیچ گزارشی نمایش داده نمی‌شود (بند ۱ نسخه ۳)
   static Future<List<Map<String, Object?>>> activityReport(
       String fromIso, String toIso) async {
     final db = await Db.instance();
@@ -269,6 +270,7 @@ class TicketRepo {
         (SELECT COALESCE(SUM(p.amount), 0) FROM payments p
           WHERE p.user_id = u.id AND p.created_at >= ? AND p.created_at < ?) AS collected
       FROM users u
+      WHERE u.role != ?
       ORDER BY u.id ASC
     ''', [
       fromIso, toIso,
@@ -276,6 +278,7 @@ class TicketRepo {
       fromIso, toIso,
       fromIso, toIso,
       fromIso, toIso,
+      kRoleCreator,
     ]);
     final total = rows.fold<int>(
         0, (s, r) => s + ((r['collected'] ?? 0) as int));
@@ -331,15 +334,18 @@ class UserRepo {
     );
   }
 
-  /// نام نمایشی کاربر — برای کارت‌های کارتابل و گزارش‌ها
+  /// نام نمایشی کاربر بر اساس شناسه — v0.14.3: برای اکانت سازنده رشته خالی
+  /// برمی‌گردد تا نام «سازنده برنامه» در هیچ گزارش/تاریخچه‌ای ظاهر نشود
+  /// (بند ۱ نسخه ۳؛ فراخوان‌ها به‌جای نام «—» یا «کاربر #N» نشان می‌دهند)
   static Future<String> displayNameOf(int id) async {
     final db = await Db.instance();
     final rows = await db.query('users',
-        columns: ['username', 'display_name'],
+        columns: ['username', 'display_name', 'role'],
         where: 'id = ?',
         whereArgs: [id],
         limit: 1);
     if (rows.isEmpty) return '';
+    if ((rows.first['role'] ?? '') as String == kRoleCreator) return '';
     final dn = (rows.first['display_name'] ?? '') as String;
     return dn.isEmpty ? ((rows.first['username'] ?? '') as String) : dn;
   }

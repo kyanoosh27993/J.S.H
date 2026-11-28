@@ -1,33 +1,33 @@
 # نقشه گراف معماری برنامه (Graphify)
 
-**آخرین به‌روزرسانی:** 2026-11-28T00:00:00
-**فایل‌های Dart:** 74 — **خطوط کد:** 24954 — **لبه‌های وابستگی داخلی:** 339
+**آخرین به‌روزرسانی:** 2026-11-28T16:28:15
+**فایل‌های Dart:** 74 — **خطوط کد:** 25710 — **لبه‌های وابستگی داخلی:** 340
 
 ## چطور استفاده کنم؟
-قبل از هر اصلاح، فایل هدف را در گراف پیدا کن؛ مسیر وابستگی‌هایش نشان می‌دهد چه چیزهایی تحت‌تأثیر قرار می‌گیرند. بعد از اصلاح، دوباره graphify اجرا کن (اسکیل واچر).
+قبل از هر اصلاح، فایل هدف را در گراف پیدا کن؛ مسیر وابستگی‌هایش نشان می‌دهد چه چیزهایی تحت‌تأثیر قرار می‌گیرد. بعد از اصلاح، دوباره graphify اجرا کن (اسکیل واچر).
 
 ## ماژول‌ها
 
 | ماژول | فایل‌ها | خطوط |
 |---|---|---|
-| core/services | 24 | 6123 |
+| core/services | 24 | 6576 |
 | shared/widgets | 10 | 1952 |
-| features/settings | 3 | 1669 |
+| features/settings | 3 | 1861 |
 | features/home | 1 | 1107 |
 | features/intake | 1 | 1073 |
-| core/repos.dart | 1 | 1005 |
+| core/repos | 1 | 1011 |
 | features/users | 2 | 873 |
 | features/dbmanager | 2 | 767 |
+| features/orders | 2 | 740 |
 | shared/charts | 1 | 715 |
-| features/tickets | 1 | 708 |
-| features/orders | 2 | 697 |
+| features/tickets | 1 | 712 |
 | features/board | 1 | 696 |
-| features/shell | 1 | 668 |
+| features/shell | 1 | 669 |
 | features/warranty | 1 | 645 |
 | features/cashbox | 1 | 566 |
 | features/invoices | 1 | 523 |
 | features/calendar | 1 | 517 |
-| core/models.dart | 1 | 470 |
+| core/models | 1 | 470 |
 | core/db | 1 | 466 |
 | core/theme | 1 | 465 |
 | features/activation | 2 | 451 |
@@ -39,9 +39,9 @@
 | features/customers | 1 | 264 |
 | root | 2 | 242 |
 | features/assistant | 1 | 184 |
-| core/warranty.dart | 1 | 125 |
-| core/utils.dart | 1 | 93 |
-| core/constants.dart | 1 | 62 |
+| core/utils | 1 | 150 |
+| core/warranty | 1 | 125 |
+| core/constants | 1 | 62 |
 | shared/data | 1 | 53 |
 
 ## گراف وابستگی‌ها
@@ -51,8 +51,8 @@ flowchart LR
   N0["app"]:::core
   N1["core/constants"]:::core
   N2["core/db/db"]:::data
-  N3["core/models"]:::data
-  N4["core/repos"]:::data
+  N3["core/models"]:::core
+  N4["core/repos"]:::core
   N5["core/services/a5_receipt_service"]:::svc
   N6["core/services/activation_service"]:::svc
   N7["core/services/app_session"]:::svc
@@ -122,64 +122,60 @@ flowchart LR
   N71["shared/widgets/shamsi_calendar"]:::shared
   N72["shared/widgets/shamsi_date_field"]:::shared
   N73["shared/widgets/smart_data_table"]:::shared
-  classDef svc fill:#dbe9ff,stroke:#3b6db5
-  classDef feat fill:#e2f7e2,stroke:#3d9e4f
-  classDef shared fill:#fff3d6,stroke:#c99a2e
-  classDef data fill:#f2dcff,stroke:#8a54b5
-  classDef core fill:#eee,stroke:#555
+
   N0 --> N1
   N0 --> N6
   N0 --> N7
   N0 --> N11
   N0 --> N19
   N0 --> N26
-  N0 --> N29
   N0 --> N32
   N0 --> N33
-  N0 --> N45
   N0 --> N47
   N0 --> N54
-  N0 --> N55
   N0 --> N58
-  N2 --> N10
+  N0 --> N45
+  N0 --> N29
+  N0 --> N55
   N2 --> N18
+  N2 --> N10
   N4 --> N2
   N4 --> N3
   N4 --> N10
   N4 --> N28
   N4 --> N30
   N5 --> N3
+  N5 --> N30
   N5 --> N24
   N5 --> N27
-  N5 --> N30
   N6 --> N1
   N6 --> N3
   N6 --> N4
+  N6 --> N30
   N6 --> N21
   N6 --> N28
-  N6 --> N30
   N7 --> N1
   N7 --> N3
   N7 --> N4
   N7 --> N6
   N7 --> N10
-  N7 --> N11
   N7 --> N19
   N7 --> N21
+  N7 --> N11
   N7 --> N26
   N7 --> N28
-  N8 --> N2
   N8 --> N3
   N8 --> N4
+  N8 --> N30
+  N8 --> N2
   N8 --> N7
   N8 --> N10
   N8 --> N11
   N8 --> N13
-  N8 --> N16
   N8 --> N17
   N8 --> N24
+  N8 --> N16
   N8 --> N26
-  N8 --> N30
   N8 --> N31
   N9 --> N2
   N9 --> N20
@@ -196,22 +192,23 @@ flowchart LR
   N13 --> N30
   N14 --> N3
   N14 --> N4
+  N14 --> N31
   N14 --> N7
   N14 --> N28
-  N14 --> N31
   N16 --> N3
   N16 --> N4
   N16 --> N31
   N17 --> N2
+  N17 --> N10
   N19 --> N1
   N19 --> N21
   N21 --> N1
   N21 --> N4
   N21 --> N30
-  N22 --> N1
   N22 --> N2
   N22 --> N3
   N22 --> N4
+  N22 --> N1
   N22 --> N6
   N22 --> N7
   N23 --> N1
@@ -222,9 +219,9 @@ flowchart LR
   N25 --> N2
   N25 --> N3
   N25 --> N4
+  N25 --> N30
   N25 --> N24
   N25 --> N27
-  N25 --> N30
   N26 --> N1
   N26 --> N2
   N26 --> N3
@@ -244,11 +241,11 @@ flowchart LR
   N33 --> N1
   N33 --> N7
   N33 --> N23
-  N33 --> N54
   N33 --> N58
+  N33 --> N54
   N34 --> N2
-  N34 --> N4
   N34 --> N28
+  N34 --> N4
   N34 --> N29
   N34 --> N30
   N34 --> N64
@@ -261,44 +258,44 @@ flowchart LR
   N36 --> N10
   N36 --> N14
   N36 --> N30
-  N36 --> N57
   N36 --> N64
+  N36 --> N57
   N37 --> N1
   N37 --> N3
   N37 --> N4
   N37 --> N12
   N37 --> N30
-  N37 --> N57
   N37 --> N63
+  N37 --> N57
   N38 --> N3
   N38 --> N4
   N38 --> N7
   N38 --> N30
-  N38 --> N49
   N38 --> N66
   N38 --> N69
+  N38 --> N49
   N39 --> N3
   N39 --> N4
   N39 --> N30
-  N39 --> N57
   N39 --> N66
+  N39 --> N57
   N40 --> N11
   N40 --> N28
   N40 --> N30
-  N40 --> N41
   N40 --> N66
+  N40 --> N41
   N41 --> N28
   N41 --> N30
-  N42 --> N1
   N42 --> N2
-  N42 --> N3
   N42 --> N4
+  N42 --> N3
   N42 --> N7
   N42 --> N10
   N42 --> N16
   N42 --> N17
   N42 --> N29
   N42 --> N30
+  N42 --> N1
   N42 --> N57
   N42 --> N62
   N42 --> N64
@@ -322,11 +319,11 @@ flowchart LR
   N44 --> N9
   N44 --> N25
   N44 --> N30
-  N44 --> N49
-  N44 --> N57
   N44 --> N64
   N44 --> N66
   N44 --> N70
+  N44 --> N49
+  N44 --> N57
   N45 --> N1
   N45 --> N22
   N46 --> N1
@@ -338,34 +335,34 @@ flowchart LR
   N47 --> N21
   N47 --> N30
   N49 --> N1
+  N49 --> N22
   N49 --> N3
   N49 --> N4
   N49 --> N5
   N49 --> N7
   N49 --> N9
-  N49 --> N10
-  N49 --> N22
   N49 --> N25
+  N49 --> N10
   N49 --> N30
-  N49 --> N48
-  N49 --> N57
   N49 --> N64
   N49 --> N66
   N49 --> N69
   N49 --> N70
+  N49 --> N57
+  N49 --> N48
   N50 --> N1
   N50 --> N3
   N50 --> N4
   N50 --> N13
   N50 --> N26
   N50 --> N30
-  N50 --> N57
   N50 --> N72
+  N50 --> N57
   N51 --> N3
   N51 --> N4
-  N51 --> N9
-  N51 --> N24
   N51 --> N25
+  N51 --> N24
+  N51 --> N9
   N51 --> N29
   N51 --> N30
   N51 --> N64
@@ -377,27 +374,29 @@ flowchart LR
   N53 --> N15
   N53 --> N29
   N53 --> N30
-  N53 --> N62
   N53 --> N64
   N53 --> N67
+  N53 --> N62
   N54 --> N1
-  N54 --> N6
-  N54 --> N7
-  N54 --> N21
   N54 --> N29
+  N54 --> N6
+  N54 --> N21
+  N54 --> N7
   N54 --> N30
-  N54 --> N34
+  N54 --> N64
+  N54 --> N67
   N54 --> N35
+  N54 --> N34
+  N54 --> N45
+  N54 --> N46
   N54 --> N36
   N54 --> N37
   N54 --> N38
   N54 --> N39
   N54 --> N40
   N54 --> N42
-  N54 --> N43
   N54 --> N44
-  N54 --> N45
-  N54 --> N46
+  N54 --> N43
   N54 --> N49
   N54 --> N50
   N54 --> N51
@@ -406,8 +405,6 @@ flowchart LR
   N54 --> N56
   N54 --> N59
   N54 --> N60
-  N54 --> N64
-  N54 --> N67
   N55 --> N1
   N56 --> N1
   N56 --> N6
@@ -418,19 +415,19 @@ flowchart LR
   N57 --> N4
   N57 --> N7
   N57 --> N9
+  N57 --> N28
   N57 --> N14
   N57 --> N26
-  N57 --> N28
   N57 --> N30
-  N57 --> N48
   N57 --> N65
   N57 --> N70
+  N57 --> N48
   N58 --> N1
   N58 --> N7
   N58 --> N64
-  N59 --> N4
   N59 --> N7
   N59 --> N10
+  N59 --> N4
   N59 --> N30
   N59 --> N64
   N59 --> N72
@@ -441,9 +438,9 @@ flowchart LR
   N60 --> N29
   N60 --> N30
   N60 --> N31
-  N60 --> N57
   N60 --> N64
   N60 --> N72
+  N60 --> N57
   N61 --> N0
   N61 --> N7
   N61 --> N15
@@ -466,6 +463,11 @@ flowchart LR
   N72 --> N30
   N72 --> N71
   N73 --> N30
+  classDef svc fill:#dbe9ff,stroke:#3b6db5
+  classDef feat fill:#e2f7e2,stroke:#3d9e4f
+  classDef shared fill:#fff3d6,stroke:#c99a2e
+  classDef data fill:#f2dcff,stroke:#8a54b5
+  classDef core fill:#eee,stroke:#555
 ```
 
 ## فایل‌های بدون وابستگی ورودی (ورودی آزاد)

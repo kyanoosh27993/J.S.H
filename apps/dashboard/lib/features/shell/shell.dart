@@ -646,14 +646,15 @@ class _MainShellState extends State<MainShell> {
       // فاز ۹ — بند ۱۸ فایل ۲: صفحه گزارش فعالیت‌ها
       case 16:
         return const ActivityPage();
-      // v0.12.4 — اتصال موبایل (دسکتاپ: سرور پورت 3000) / اسکن و دوربین (اندروید)
+      // v0.14.3 — رفع جابجایی: ایندکس ۱۷ در _items «فرم‌ها و چاپ» است
+      // (v0.14.0 این دو مورد اشتباهی به هم لینک شده بودند)
       case 17:
+        return const PrintFormsPage();
+      // v0.12.4 — اتصال موبایل (دسکتاپ: سرور پورت 3000) / اسکن و دوربین (اندروید)
+      case 18:
         return Platform.isAndroid
             ? const ScannerPage()
             : const MobileLinkPage();
-      // v0.14.0 — تنظیمات فرم‌ها و چاپ
-      case 18:
-        return const PrintFormsPage();
       default:
         return const SizedBox();
     }

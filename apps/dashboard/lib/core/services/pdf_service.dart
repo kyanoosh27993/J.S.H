@@ -17,10 +17,14 @@ import '../utils.dart';
 class PdfService {
   static pw.Font? _regular;
   static pw.Font? _bold;
+  static pw.Font? _symbol;
 
   /// فونت‌های عمومی برای سرویس‌های PDF دیگر (فرم A5)
   static pw.Font get regularFont => _regular!;
   static pw.Font get boldFont => _bold!;
+
+  /// v0.14.3 — فونت نشانه‌ها (تیک ✓ و مربع‌ها) — وزیرمتن این نویسه‌ها را ندارد
+  static pw.Font get symbolFont => _symbol ?? _regular!;
   static bool get fontsReady => _regular != null;
   static Future<void> ensureFonts() => _ensureFonts();
 
@@ -31,6 +35,13 @@ class PdfService {
     final boldData = await rootBundle.load('assets/fonts/Vazirmatn-Bold.ttf');
     _regular = pw.Font.ttf(regData);
     _bold = pw.Font.ttf(boldData);
+    // فونت نشانه اختیاری است — اگر نبود، بدون کرش با فونت فارسی ادامه می‌دهیم
+    try {
+      final symData = await rootBundle.load('assets/fonts/DejaVuSans.ttf');
+      _symbol = pw.Font.ttf(symData);
+    } catch (_) {
+      _symbol = null;
+    }
   }
 
   static Future<pw.MemoryImage?> _logo() async {

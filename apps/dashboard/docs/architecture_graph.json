@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-11-28T00:00:00",
+ "generated_at": "2026-11-28T16:28:15",
  "stats": {
   "files": 74,
-  "loc": 24954,
-  "edges": 339
+  "loc": 25710,
+  "edges": 340
  },
  "modules": {
   "files": {
@@ -12,19 +12,19 @@
    "features/settings": 3,
    "features/home": 1,
    "features/intake": 1,
-   "core/repos.dart": 1,
+   "core/repos": 1,
    "features/users": 2,
    "features/dbmanager": 2,
+   "features/orders": 2,
    "shared/charts": 1,
    "features/tickets": 1,
-   "features/orders": 2,
    "features/board": 1,
    "features/shell": 1,
    "features/warranty": 1,
    "features/cashbox": 1,
    "features/invoices": 1,
    "features/calendar": 1,
-   "core/models.dart": 1,
+   "core/models": 1,
    "core/db": 1,
    "core/theme": 1,
    "features/activation": 2,
@@ -36,30 +36,30 @@
    "features/customers": 1,
    "root": 2,
    "features/assistant": 1,
-   "core/warranty.dart": 1,
-   "core/utils.dart": 1,
-   "core/constants.dart": 1,
+   "core/utils": 1,
+   "core/warranty": 1,
+   "core/constants": 1,
    "shared/data": 1
   },
   "loc": {
-   "core/services": 6123,
+   "core/services": 6576,
    "shared/widgets": 1952,
-   "features/settings": 1669,
+   "features/settings": 1861,
    "features/home": 1107,
    "features/intake": 1073,
-   "core/repos.dart": 1005,
+   "core/repos": 1011,
    "features/users": 873,
    "features/dbmanager": 767,
+   "features/orders": 740,
    "shared/charts": 715,
-   "features/tickets": 708,
-   "features/orders": 697,
+   "features/tickets": 712,
    "features/board": 696,
-   "features/shell": 668,
+   "features/shell": 669,
    "features/warranty": 645,
    "features/cashbox": 566,
    "features/invoices": 523,
    "features/calendar": 517,
-   "core/models.dart": 470,
+   "core/models": 470,
    "core/db": 466,
    "core/theme": 465,
    "features/activation": 451,
@@ -71,29 +71,29 @@
    "features/customers": 264,
    "root": 242,
    "features/assistant": 184,
-   "core/warranty.dart": 125,
-   "core/utils.dart": 93,
-   "core/constants.dart": 62,
+   "core/utils": 150,
+   "core/warranty": 125,
+   "core/constants": 62,
    "shared/data": 53
   }
  },
  "files": {
   "lib/app.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/services/activation_service.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/backup_service.dart",
-    "lib/core/services/install_report_service.dart",
-    "lib/core/services/reminder_service.dart",
-    "lib/core/theme/theme_config.dart",
-    "lib/features/activation/activation_page.dart",
-    "lib/features/activation/pair_page.dart",
-    "lib/features/mobile_link/mobile_link_page.dart",
-    "lib/features/onboarding/onboarding.dart",
-    "lib/features/shell/shell.dart",
-    "lib/features/support/blocked.dart",
-    "lib/features/users/login_page.dart"
+    "core/constants.dart",
+    "core/services/activation_service.dart",
+    "core/services/app_session.dart",
+    "core/services/backup_service.dart",
+    "core/services/install_report_service.dart",
+    "core/services/reminder_service.dart",
+    "features/activation/activation_page.dart",
+    "features/activation/pair_page.dart",
+    "features/onboarding/onboarding.dart",
+    "features/shell/shell.dart",
+    "features/users/login_page.dart",
+    "features/mobile_link/mobile_link_page.dart",
+    "core/theme/theme_config.dart",
+    "features/support/blocked.dart"
    ],
    "loc": 211
   },
@@ -103,8 +103,8 @@
   },
   "lib/core/db/db.dart": {
    "imports": [
-    "lib/core/services/auth_service.dart",
-    "lib/core/services/install_paths.dart"
+    "core/services/install_paths.dart",
+    "core/services/auth_service.dart"
    ],
    "loc": 466
   },
@@ -114,112 +114,112 @@
   },
   "lib/core/repos.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/models.dart",
-    "lib/core/services/auth_service.dart",
-    "lib/core/services/supervisor_service.dart",
-    "lib/core/utils.dart"
+    "core/db/db.dart",
+    "core/models.dart",
+    "core/services/auth_service.dart",
+    "core/services/supervisor_service.dart",
+    "core/utils.dart"
    ],
-   "loc": 1005
+   "loc": 1011
   },
   "lib/core/services/a5_receipt_service.dart": {
    "imports": [
-    "lib/core/models.dart",
-    "lib/core/services/pdf_service.dart",
-    "lib/core/services/shop_settings_service.dart",
-    "lib/core/utils.dart"
+    "core/models.dart",
+    "core/utils.dart",
+    "core/services/pdf_service.dart",
+    "core/services/shop_settings_service.dart"
    ],
    "loc": 678
   },
   "lib/core/services/activation_service.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/license_service.dart",
-    "lib/core/services/supervisor_service.dart",
-    "lib/core/utils.dart"
+    "core/constants.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/utils.dart",
+    "core/services/license_service.dart",
+    "core/services/supervisor_service.dart"
    ],
    "loc": 221
   },
   "lib/core/services/app_session.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/activation_service.dart",
-    "lib/core/services/auth_service.dart",
-    "lib/core/services/backup_service.dart",
-    "lib/core/services/install_report_service.dart",
-    "lib/core/services/license_service.dart",
-    "lib/core/services/reminder_service.dart",
-    "lib/core/services/supervisor_service.dart"
+    "core/constants.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/activation_service.dart",
+    "core/services/auth_service.dart",
+    "core/services/install_report_service.dart",
+    "core/services/license_service.dart",
+    "core/services/backup_service.dart",
+    "core/services/reminder_service.dart",
+    "core/services/supervisor_service.dart"
    ],
    "loc": 194
   },
   "lib/core/services/assistant_service.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/auth_service.dart",
-    "lib/core/services/backup_service.dart",
-    "lib/core/services/daily_report_service.dart",
-    "lib/core/services/forecast_service.dart",
-    "lib/core/services/home_stats_service.dart",
-    "lib/core/services/pdf_service.dart",
-    "lib/core/services/reminder_service.dart",
-    "lib/core/utils.dart",
-    "lib/core/warranty.dart"
+    "core/models.dart",
+    "core/repos.dart",
+    "core/utils.dart",
+    "core/db/db.dart",
+    "core/services/app_session.dart",
+    "core/services/auth_service.dart",
+    "core/services/backup_service.dart",
+    "core/services/daily_report_service.dart",
+    "core/services/home_stats_service.dart",
+    "core/services/pdf_service.dart",
+    "core/services/forecast_service.dart",
+    "core/services/reminder_service.dart",
+    "core/warranty.dart"
    ],
    "loc": 913
   },
   "lib/core/services/attach_service.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/services/license_gate_service.dart",
-    "lib/core/services/supervisor_service.dart"
+    "core/db/db.dart",
+    "core/services/license_gate_service.dart",
+    "core/services/supervisor_service.dart"
    ],
    "loc": 376
   },
   "lib/core/services/auth_service.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/supervisor_service.dart"
+    "core/db/db.dart",
+    "core/repos.dart",
+    "core/services/supervisor_service.dart"
    ],
    "loc": 247
   },
   "lib/core/services/backup_service.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/repos.dart"
+    "core/db/db.dart",
+    "core/repos.dart"
    ],
    "loc": 354
   },
   "lib/core/services/calendar_export_service.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/repos.dart",
-    "lib/core/utils.dart"
+    "core/constants.dart",
+    "core/repos.dart",
+    "core/utils.dart"
    ],
    "loc": 118
   },
   "lib/core/services/daily_report_service.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/utils.dart"
+    "core/db/db.dart",
+    "core/utils.dart"
    ],
    "loc": 262
   },
   "lib/core/services/delivery_service.dart": {
    "imports": [
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/supervisor_service.dart",
-    "lib/core/warranty.dart"
+    "core/models.dart",
+    "core/repos.dart",
+    "core/warranty.dart",
+    "core/services/app_session.dart",
+    "core/services/supervisor_service.dart"
    ],
    "loc": 102
   },
@@ -229,17 +229,18 @@
   },
   "lib/core/services/forecast_service.dart": {
    "imports": [
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/warranty.dart"
+    "core/models.dart",
+    "core/repos.dart",
+    "core/warranty.dart"
    ],
    "loc": 154
   },
   "lib/core/services/home_stats_service.dart": {
    "imports": [
-    "lib/core/db/db.dart"
+    "core/db/db.dart",
+    "core/services/auth_service.dart"
    ],
-   "loc": 148
+   "loc": 153
   },
   "lib/core/services/install_paths.dart": {
    "imports": [],
@@ -247,8 +248,8 @@
   },
   "lib/core/services/install_report_service.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/services/license_service.dart"
+    "core/constants.dart",
+    "core/services/license_service.dart"
    ],
    "loc": 110
   },
@@ -258,267 +259,267 @@
   },
   "lib/core/services/license_service.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/repos.dart",
-    "lib/core/utils.dart"
+    "core/constants.dart",
+    "core/repos.dart",
+    "core/utils.dart"
    ],
    "loc": 189
   },
   "lib/core/services/mobile_link_service.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/db/db.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/activation_service.dart",
-    "lib/core/services/app_session.dart"
+    "core/db/db.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/constants.dart",
+    "core/services/activation_service.dart",
+    "core/services/app_session.dart"
    ],
    "loc": 320
   },
   "lib/core/services/pair_service.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/repos.dart"
+    "core/constants.dart",
+    "core/repos.dart"
    ],
    "loc": 190
   },
   "lib/core/services/pdf_service.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/models.dart",
-    "lib/core/utils.dart"
+    "core/constants.dart",
+    "core/models.dart",
+    "core/utils.dart"
    ],
-   "loc": 226
+   "loc": 237
   },
   "lib/core/services/print_form_service.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/pdf_service.dart",
-    "lib/core/services/shop_settings_service.dart",
-    "lib/core/utils.dart"
+    "core/db/db.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/utils.dart",
+    "core/services/pdf_service.dart",
+    "core/services/shop_settings_service.dart"
    ],
-   "loc": 539
+   "loc": 976
   },
   "lib/core/services/reminder_service.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/db/db.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart"
+    "core/constants.dart",
+    "core/db/db.dart",
+    "core/models.dart",
+    "core/repos.dart"
    ],
    "loc": 166
   },
   "lib/core/services/shop_settings_service.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/repos.dart"
+    "core/constants.dart",
+    "core/repos.dart"
    ],
    "loc": 124
   },
   "lib/core/services/supervisor_service.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/auth_service.dart"
+    "core/db/db.dart",
+    "core/repos.dart",
+    "core/services/auth_service.dart"
    ],
    "loc": 151
   },
   "lib/core/theme/theme_config.dart": {
    "imports": [
-    "lib/core/repos.dart"
+    "core/repos.dart"
    ],
    "loc": 465
   },
   "lib/core/utils.dart": {
    "imports": [],
-   "loc": 93
+   "loc": 150
   },
   "lib/core/warranty.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/repos.dart"
+    "core/db/db.dart",
+    "core/repos.dart"
    ],
    "loc": 125
   },
   "lib/features/activation/activation_page.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/services/activation_service.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/utils.dart"
+    "core/constants.dart",
+    "core/services/activation_service.dart",
+    "core/services/app_session.dart",
+    "core/utils.dart"
    ],
    "loc": 218
   },
   "lib/features/activation/pair_page.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/pair_service.dart",
-    "lib/features/shell/shell.dart",
-    "lib/features/users/login_page.dart"
+    "core/constants.dart",
+    "core/services/app_session.dart",
+    "core/services/pair_service.dart",
+    "features/users/login_page.dart",
+    "features/shell/shell.dart"
    ],
    "loc": 233
   },
   "lib/features/activity/activity_page.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/supervisor_service.dart",
-    "lib/core/theme/theme_config.dart",
-    "lib/core/utils.dart",
-    "lib/shared/widgets/app_text.dart",
-    "lib/shared/widgets/shamsi_date_field.dart"
+    "core/db/db.dart",
+    "core/services/supervisor_service.dart",
+    "core/repos.dart",
+    "core/theme/theme_config.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart",
+    "shared/widgets/shamsi_date_field.dart"
    ],
    "loc": 418
   },
   "lib/features/assistant/assistant_page.dart": {
    "imports": [
-    "lib/core/services/assistant_service.dart"
+    "core/services/assistant_service.dart"
    ],
    "loc": 184
   },
   "lib/features/board/board.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/auth_service.dart",
-    "lib/core/services/delivery_service.dart",
-    "lib/core/utils.dart",
-    "lib/features/tickets/ticket_detail.dart",
-    "lib/shared/widgets/app_text.dart"
+    "core/constants.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/app_session.dart",
+    "core/services/auth_service.dart",
+    "core/services/delivery_service.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart",
+    "features/tickets/ticket_detail.dart"
    ],
    "loc": 696
   },
   "lib/features/calendar/calendar_page.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/calendar_export_service.dart",
-    "lib/core/utils.dart",
-    "lib/features/tickets/ticket_detail.dart",
-    "lib/shared/data/holidays.dart"
+    "core/constants.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/calendar_export_service.dart",
+    "core/utils.dart",
+    "shared/data/holidays.dart",
+    "features/tickets/ticket_detail.dart"
    ],
    "loc": 517
   },
   "lib/features/cashbox/cashbox_page.dart": {
    "imports": [
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/utils.dart",
-    "lib/features/orders/orders_page.dart",
-    "lib/shared/widgets/data_table_pro.dart",
-    "lib/shared/widgets/persian_number_field.dart"
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/app_session.dart",
+    "core/utils.dart",
+    "shared/widgets/data_table_pro.dart",
+    "shared/widgets/persian_number_field.dart",
+    "features/orders/orders_page.dart"
    ],
    "loc": 566
   },
   "lib/features/customers/customers.dart": {
    "imports": [
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/utils.dart",
-    "lib/features/tickets/ticket_detail.dart",
-    "lib/shared/widgets/data_table_pro.dart"
+    "core/models.dart",
+    "core/repos.dart",
+    "core/utils.dart",
+    "shared/widgets/data_table_pro.dart",
+    "features/tickets/ticket_detail.dart"
    ],
    "loc": 264
   },
   "lib/features/dbmanager/db_manager_page.dart": {
    "imports": [
-    "lib/core/services/backup_service.dart",
-    "lib/core/services/supervisor_service.dart",
-    "lib/core/utils.dart",
-    "lib/features/dbmanager/supervisor_gate.dart",
-    "lib/shared/widgets/data_table_pro.dart"
+    "core/services/backup_service.dart",
+    "core/services/supervisor_service.dart",
+    "core/utils.dart",
+    "shared/widgets/data_table_pro.dart",
+    "features/dbmanager/supervisor_gate.dart"
    ],
    "loc": 661
   },
   "lib/features/dbmanager/supervisor_gate.dart": {
    "imports": [
-    "lib/core/services/supervisor_service.dart",
-    "lib/core/utils.dart"
+    "core/services/supervisor_service.dart",
+    "core/utils.dart"
    ],
    "loc": 106
   },
   "lib/features/home/dashboard.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/db/db.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/auth_service.dart",
-    "lib/core/services/forecast_service.dart",
-    "lib/core/services/home_stats_service.dart",
-    "lib/core/theme/theme_config.dart",
-    "lib/core/utils.dart",
-    "lib/features/tickets/ticket_detail.dart",
-    "lib/shared/charts/modern_charts.dart",
-    "lib/shared/widgets/app_text.dart",
-    "lib/shared/widgets/shamsi_date_field.dart"
+    "core/db/db.dart",
+    "core/repos.dart",
+    "core/models.dart",
+    "core/services/app_session.dart",
+    "core/services/auth_service.dart",
+    "core/services/forecast_service.dart",
+    "core/services/home_stats_service.dart",
+    "core/theme/theme_config.dart",
+    "core/utils.dart",
+    "core/constants.dart",
+    "features/tickets/ticket_detail.dart",
+    "shared/charts/modern_charts.dart",
+    "shared/widgets/app_text.dart",
+    "shared/widgets/shamsi_date_field.dart"
    ],
    "loc": 1107
   },
   "lib/features/intake/intake.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/a5_receipt_service.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/attach_service.dart",
-    "lib/core/services/reminder_service.dart",
-    "lib/core/services/shop_settings_service.dart",
-    "lib/core/utils.dart",
-    "lib/shared/widgets/lock_pattern_field.dart",
-    "lib/shared/widgets/persian_number_field.dart",
-    "lib/shared/widgets/shamsi_date_field.dart"
+    "core/constants.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/a5_receipt_service.dart",
+    "core/services/app_session.dart",
+    "core/services/attach_service.dart",
+    "core/services/reminder_service.dart",
+    "core/services/shop_settings_service.dart",
+    "core/utils.dart",
+    "shared/widgets/lock_pattern_field.dart",
+    "shared/widgets/persian_number_field.dart",
+    "shared/widgets/shamsi_date_field.dart"
    ],
    "loc": 1073
   },
   "lib/features/invoices/invoices.dart": {
    "imports": [
-    "lib/core/db/db.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/attach_service.dart",
-    "lib/core/services/print_form_service.dart",
-    "lib/core/utils.dart",
-    "lib/features/orders/orders_page.dart",
-    "lib/features/tickets/ticket_detail.dart",
-    "lib/shared/widgets/app_text.dart",
-    "lib/shared/widgets/data_table_pro.dart",
-    "lib/shared/widgets/qr_box.dart"
+    "core/db/db.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/app_session.dart",
+    "core/services/attach_service.dart",
+    "core/services/print_form_service.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart",
+    "shared/widgets/data_table_pro.dart",
+    "shared/widgets/qr_box.dart",
+    "features/orders/orders_page.dart",
+    "features/tickets/ticket_detail.dart"
    ],
    "loc": 523
   },
   "lib/features/mobile_link/mobile_link_page.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/services/mobile_link_service.dart"
+    "core/constants.dart",
+    "core/services/mobile_link_service.dart"
    ],
    "loc": 148
   },
   "lib/features/mobile_link/scanner_page.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/services/pair_service.dart"
+    "core/constants.dart",
+    "core/services/pair_service.dart"
    ],
    "loc": 198
   },
   "lib/features/onboarding/onboarding.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/install_report_service.dart",
-    "lib/core/services/license_service.dart",
-    "lib/core/utils.dart"
+    "core/constants.dart",
+    "core/repos.dart",
+    "core/services/app_session.dart",
+    "core/services/install_report_service.dart",
+    "core/services/license_service.dart",
+    "core/utils.dart"
    ],
    "loc": 356
   },
@@ -528,185 +529,185 @@
   },
   "lib/features/orders/orders_page.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/a5_receipt_service.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/attach_service.dart",
-    "lib/core/services/auth_service.dart",
-    "lib/core/services/mobile_link_service.dart",
-    "lib/core/services/print_form_service.dart",
-    "lib/core/utils.dart",
-    "lib/features/orders/barcode_scanner.dart",
-    "lib/features/tickets/ticket_detail.dart",
-    "lib/shared/widgets/app_text.dart",
-    "lib/shared/widgets/data_table_pro.dart",
-    "lib/shared/widgets/persian_number_field.dart",
-    "lib/shared/widgets/qr_box.dart"
+    "core/constants.dart",
+    "core/services/mobile_link_service.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/a5_receipt_service.dart",
+    "core/services/app_session.dart",
+    "core/services/attach_service.dart",
+    "core/services/print_form_service.dart",
+    "core/services/auth_service.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart",
+    "shared/widgets/data_table_pro.dart",
+    "shared/widgets/persian_number_field.dart",
+    "shared/widgets/qr_box.dart",
+    "features/tickets/ticket_detail.dart",
+    "features/orders/barcode_scanner.dart"
    ],
-   "loc": 533
+   "loc": 576
   },
   "lib/features/reminders/reminders.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/daily_report_service.dart",
-    "lib/core/services/reminder_service.dart",
-    "lib/core/utils.dart",
-    "lib/features/tickets/ticket_detail.dart",
-    "lib/shared/widgets/shamsi_date_field.dart"
+    "core/constants.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/daily_report_service.dart",
+    "core/services/reminder_service.dart",
+    "core/utils.dart",
+    "shared/widgets/shamsi_date_field.dart",
+    "features/tickets/ticket_detail.dart"
    ],
    "loc": 385
   },
   "lib/features/settings/print_forms.dart": {
    "imports": [
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/attach_service.dart",
-    "lib/core/services/pdf_service.dart",
-    "lib/core/services/print_form_service.dart",
-    "lib/core/theme/theme_config.dart",
-    "lib/core/utils.dart",
-    "lib/shared/widgets/app_text.dart"
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/print_form_service.dart",
+    "core/services/pdf_service.dart",
+    "core/services/attach_service.dart",
+    "core/theme/theme_config.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart"
    ],
-   "loc": 778
+   "loc": 970
   },
   "lib/features/settings/settings.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/shop_settings_service.dart",
-    "lib/core/utils.dart"
+    "core/constants.dart",
+    "core/repos.dart",
+    "core/services/app_session.dart",
+    "core/services/shop_settings_service.dart",
+    "core/utils.dart"
    ],
    "loc": 344
   },
   "lib/features/settings/theme_settings.dart": {
    "imports": [
-    "lib/core/services/font_service.dart",
-    "lib/core/theme/theme_config.dart",
-    "lib/core/utils.dart",
-    "lib/shared/charts/modern_charts.dart",
-    "lib/shared/widgets/app_text.dart",
-    "lib/shared/widgets/hover_tile.dart"
+    "core/services/font_service.dart",
+    "core/theme/theme_config.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart",
+    "shared/widgets/hover_tile.dart",
+    "shared/charts/modern_charts.dart"
    ],
    "loc": 547
   },
   "lib/features/shell/shell.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/services/activation_service.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/license_service.dart",
-    "lib/core/theme/theme_config.dart",
-    "lib/core/utils.dart",
-    "lib/features/activity/activity_page.dart",
-    "lib/features/assistant/assistant_page.dart",
-    "lib/features/board/board.dart",
-    "lib/features/calendar/calendar_page.dart",
-    "lib/features/cashbox/cashbox_page.dart",
-    "lib/features/customers/customers.dart",
-    "lib/features/dbmanager/db_manager_page.dart",
-    "lib/features/home/dashboard.dart",
-    "lib/features/intake/intake.dart",
-    "lib/features/invoices/invoices.dart",
-    "lib/features/mobile_link/mobile_link_page.dart",
-    "lib/features/mobile_link/scanner_page.dart",
-    "lib/features/orders/orders_page.dart",
-    "lib/features/reminders/reminders.dart",
-    "lib/features/settings/print_forms.dart",
-    "lib/features/settings/settings.dart",
-    "lib/features/settings/theme_settings.dart",
-    "lib/features/support/support.dart",
-    "lib/features/users/users_page.dart",
-    "lib/features/warranty/warranty_page.dart",
-    "lib/shared/widgets/app_text.dart",
-    "lib/shared/widgets/hover_tile.dart"
+    "core/constants.dart",
+    "core/theme/theme_config.dart",
+    "core/services/activation_service.dart",
+    "core/services/license_service.dart",
+    "core/services/app_session.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart",
+    "shared/widgets/hover_tile.dart",
+    "features/assistant/assistant_page.dart",
+    "features/activity/activity_page.dart",
+    "features/mobile_link/mobile_link_page.dart",
+    "features/mobile_link/scanner_page.dart",
+    "features/board/board.dart",
+    "features/calendar/calendar_page.dart",
+    "features/cashbox/cashbox_page.dart",
+    "features/customers/customers.dart",
+    "features/dbmanager/db_manager_page.dart",
+    "features/home/dashboard.dart",
+    "features/invoices/invoices.dart",
+    "features/intake/intake.dart",
+    "features/orders/orders_page.dart",
+    "features/reminders/reminders.dart",
+    "features/settings/print_forms.dart",
+    "features/settings/settings.dart",
+    "features/settings/theme_settings.dart",
+    "features/support/support.dart",
+    "features/users/users_page.dart",
+    "features/warranty/warranty_page.dart"
    ],
-   "loc": 668
+   "loc": 669
   },
   "lib/features/support/blocked.dart": {
    "imports": [
-    "lib/core/constants.dart"
+    "core/constants.dart"
    ],
    "loc": 110
   },
   "lib/features/support/support.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/services/activation_service.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/utils.dart"
+    "core/constants.dart",
+    "core/services/activation_service.dart",
+    "core/services/app_session.dart",
+    "core/utils.dart"
    ],
    "loc": 160
   },
   "lib/features/tickets/ticket_detail.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/attach_service.dart",
-    "lib/core/services/delivery_service.dart",
-    "lib/core/services/reminder_service.dart",
-    "lib/core/services/supervisor_service.dart",
-    "lib/core/utils.dart",
-    "lib/features/orders/barcode_scanner.dart",
-    "lib/shared/widgets/attachment_viewer.dart",
-    "lib/shared/widgets/qr_box.dart"
+    "core/constants.dart",
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/app_session.dart",
+    "core/services/attach_service.dart",
+    "core/services/supervisor_service.dart",
+    "core/services/delivery_service.dart",
+    "core/services/reminder_service.dart",
+    "core/utils.dart",
+    "shared/widgets/attachment_viewer.dart",
+    "shared/widgets/qr_box.dart",
+    "features/orders/barcode_scanner.dart"
    ],
-   "loc": 708
+   "loc": 712
   },
   "lib/features/users/login_page.dart": {
    "imports": [
-    "lib/core/constants.dart",
-    "lib/core/services/app_session.dart",
-    "lib/shared/widgets/app_text.dart"
+    "core/constants.dart",
+    "core/services/app_session.dart",
+    "shared/widgets/app_text.dart"
    ],
    "loc": 166
   },
   "lib/features/users/users_page.dart": {
    "imports": [
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/auth_service.dart",
-    "lib/core/utils.dart",
-    "lib/shared/widgets/app_text.dart",
-    "lib/shared/widgets/shamsi_date_field.dart",
-    "lib/shared/widgets/smart_data_table.dart"
+    "core/services/app_session.dart",
+    "core/services/auth_service.dart",
+    "core/repos.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart",
+    "shared/widgets/shamsi_date_field.dart",
+    "shared/widgets/smart_data_table.dart"
    ],
    "loc": 707
   },
   "lib/features/warranty/warranty_page.dart": {
    "imports": [
-    "lib/core/models.dart",
-    "lib/core/repos.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/theme/theme_config.dart",
-    "lib/core/utils.dart",
-    "lib/core/warranty.dart",
-    "lib/features/tickets/ticket_detail.dart",
-    "lib/shared/widgets/app_text.dart",
-    "lib/shared/widgets/shamsi_date_field.dart"
+    "core/models.dart",
+    "core/repos.dart",
+    "core/services/app_session.dart",
+    "core/theme/theme_config.dart",
+    "core/utils.dart",
+    "core/warranty.dart",
+    "shared/widgets/app_text.dart",
+    "shared/widgets/shamsi_date_field.dart",
+    "features/tickets/ticket_detail.dart"
    ],
    "loc": 645
   },
   "lib/main.dart": {
    "imports": [
-    "lib/app.dart",
-    "lib/core/services/app_session.dart",
-    "lib/core/services/font_service.dart",
-    "lib/core/theme/theme_config.dart"
+    "app.dart",
+    "core/services/app_session.dart",
+    "core/services/font_service.dart",
+    "core/theme/theme_config.dart"
    ],
    "loc": 31
   },
   "lib/shared/charts/modern_charts.dart": {
    "imports": [
-    "lib/core/theme/theme_config.dart",
-    "lib/core/utils.dart",
-    "lib/shared/widgets/app_text.dart"
+    "core/theme/theme_config.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart"
    ],
    "loc": 715
   },
@@ -716,23 +717,23 @@
   },
   "lib/shared/widgets/app_text.dart": {
    "imports": [
-    "lib/core/theme/theme_config.dart"
+    "core/theme/theme_config.dart"
    ],
    "loc": 78
   },
   "lib/shared/widgets/attachment_viewer.dart": {
    "imports": [
-    "lib/core/services/attach_service.dart",
-    "lib/core/utils.dart"
+    "core/services/attach_service.dart",
+    "core/utils.dart"
    ],
    "loc": 189
   },
   "lib/shared/widgets/data_table_pro.dart": {
    "imports": [
-    "lib/core/repos.dart",
-    "lib/core/theme/theme_config.dart",
-    "lib/core/utils.dart",
-    "lib/shared/widgets/app_text.dart"
+    "core/repos.dart",
+    "core/theme/theme_config.dart",
+    "core/utils.dart",
+    "shared/widgets/app_text.dart"
    ],
    "loc": 544
   },
@@ -742,39 +743,39 @@
   },
   "lib/shared/widgets/lock_pattern_field.dart": {
    "imports": [
-    "lib/core/utils.dart"
+    "core/utils.dart"
    ],
    "loc": 196
   },
   "lib/shared/widgets/persian_number_field.dart": {
    "imports": [
-    "lib/core/utils.dart"
+    "core/utils.dart"
    ],
    "loc": 122
   },
   "lib/shared/widgets/qr_box.dart": {
    "imports": [
-    "lib/core/utils.dart"
+    "core/utils.dart"
    ],
    "loc": 37
   },
   "lib/shared/widgets/shamsi_calendar.dart": {
    "imports": [
-    "lib/core/utils.dart",
-    "lib/shared/data/holidays.dart"
+    "core/utils.dart",
+    "shared/data/holidays.dart"
    ],
    "loc": 262
   },
   "lib/shared/widgets/shamsi_date_field.dart": {
    "imports": [
-    "lib/core/utils.dart",
-    "lib/shared/widgets/shamsi_calendar.dart"
+    "core/utils.dart",
+    "shared/widgets/shamsi_calendar.dart"
    ],
    "loc": 152
   },
   "lib/shared/widgets/smart_data_table.dart": {
    "imports": [
-    "lib/core/utils.dart"
+    "core/utils.dart"
    ],
    "loc": 299
   }

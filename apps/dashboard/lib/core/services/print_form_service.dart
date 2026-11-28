@@ -29,7 +29,7 @@ import 'shop_settings_service.dart';
 // ── مدل جزء قالب ──
 class PrintBlock {
   String id;
-  String type; // text|field|items_table|logo|stamp|sign_seller|sign_customer|qr|totals
+  String type; // text|field|lfield|pattern|checklist|workshop_table|items_table|logo|stamp|sign_seller|sign_customer|qr|totals
   double x, y, w, h; // درصد نسبت به عرض/ارتفاع صفحه
   double fontSize;
   bool bold;
@@ -37,6 +37,7 @@ class PrintBlock {
   String value; // متن تایپی یا توکن فیلد {…} — چندخطی مجاز
   String columns; // برای items_table — مانند 'desc,qty,price,total'
   String tableTitle;
+  String label; // v0.14.3 — برچسب جزء (برای lfield و checklist)
 
   PrintBlock({
     required this.id,
@@ -51,6 +52,7 @@ class PrintBlock {
     this.value = '',
     this.columns = 'desc,qty,price,total',
     this.tableTitle = '',
+    this.label = '',
   });
 
   Map<String, Object?> toJson() => {
@@ -66,6 +68,7 @@ class PrintBlock {
         'value': value,
         'columns': columns,
         'tableTitle': tableTitle,
+        'label': label,
       };
 
   static PrintBlock fromJson(Map<String, Object?> m) => PrintBlock(
@@ -81,6 +84,7 @@ class PrintBlock {
         value: (m['value'] ?? '') as String,
         columns: (m['columns'] ?? 'desc,qty,price,total') as String,
         tableTitle: (m['tableTitle'] ?? '') as String,
+        label: (m['label'] ?? '') as String,
       );
 }
 
@@ -121,9 +125,13 @@ class PrintFormTemplate {
 
 // ── سرویس ──
 class PrintFormService {
-  /// نام فرم‌ها برای انتخاب در طراح
+  /// نام فرم‌ها برای انتخاب در طراح — v0.14.3: فرم‌های پیش‌فرض فایل ورد
+  /// (رسید سپردن، رسید تعهد، رسید تحویل، فرم تست) همیشه بدون قالب سفارشی هم چاپ می‌شوند
   static const Map<String, String> forms = {
-    'intake': 'رسید پذیرش',
+    'intake': 'رسید سپردن دستگاه (فرم کارگاه)',
+    'intake_commitment': 'رسید تعهد سفارش تعمیرات گوشی',
+    'delivery': 'رسید تحویل گوشی',
+    'test_ok': 'فرم تست کامل گوشی',
     'invoice_pre': 'پیش‌فاکتور',
     'invoice_final': 'فاکتور قطعی',
   };
@@ -131,6 +139,7 @@ class PrintFormService {
   static const _settingsKey = 'print_form_templates';
 
   /// کاتالوگ ریز اقلام قابل درج به تفکیک فرم — توکن → برچسب فارسی
+  /// v0.14.3 — توکن‌های جدید: {due_datetime}، {pattern}، {accessories} و کاتالوگ فرم‌های تعهد/تحویل/تست
   static const Map<String, Map<String, String>> fieldCatalog = {
     'intake': {
       '{code}': 'کد سفارش',
@@ -143,9 +152,46 @@ class PrintFormService {
       '{device_state}': 'وضعیت ظاهری کالا',
       '{intake_date}': 'تاریخ پذیرش',
       '{due_date}': 'تاریخ تحویل',
+      '{due_datetime}': 'تاریخ و ساعت تحویل',
       '{deposit}': 'بیعانه',
       '{tag}': 'برچسب مشتری',
       '{estimate}': 'قیمت احتمالی',
+      '{pattern}': 'پترن قفل (رشته اعداد)',
+      '{accessories}': 'لوازم همراه (انتخاب‌شده)',
+    },
+    'intake_commitment': {
+      '{code}': 'کد سفارش',
+      '{customer_name}': 'نام مشتری',
+      '{phone}': 'تلفن مشتری',
+      '{national_id}': 'کد ملی / شناسه',
+      '{device_model}': 'مدل دستگاه',
+      '{serial}': 'شماره سریال / IMEI',
+      '{defect}': 'عیب اعلامی',
+      '{device_state}': 'وضعیت ظاهری کالا',
+      '{intake_date}': 'تاریخ ثبت سفارش',
+      '{due_datetime}': 'تاریخ و ساعت تقریبی تحویل',
+      '{deposit}': 'بیعانه',
+      '{estimate}': 'هزینه احتمالی',
+      '{accessories}': 'لوازم همراه (انتخاب‌شده)',
+    },
+    'delivery': {
+      '{code}': 'کد سفارش',
+      '{customer_name}': 'نام مشتری',
+      '{phone}': 'تلفن مشتری',
+      '{national_id}': 'شماره / شناسه ملی',
+      '{device_model}': 'مدل دستگاه',
+      '{serial}': 'شماره سریال / IMEI',
+      '{due_datetime}': 'تاریخ و ساعت تحویل',
+      '{accessories}': 'لوازم تحویل‌شده',
+    },
+    'test_ok': {
+      '{code}': 'کد سفارش',
+      '{customer_name}': 'نام مشتری',
+      '{phone}': 'تلفن مشتری',
+      '{national_id}': 'شماره / شناسه ملی',
+      '{device_model}': 'مدل دستگاه',
+      '{serial}': 'شماره سریال / IMEI',
+      '{accessories}': 'لوازم همراه (انتخاب‌شده)',
     },
     'invoice_pre': {
       '{invoice_number}': 'شماره سند',
@@ -173,10 +219,14 @@ class PrintFormService {
     },
   };
 
-  /// برچسب انواع جزء — برای افزودن در طراح
+  /// برچسب انواع جزء — برای افزودن در طراح (v0.14.3: +lfield/pattern/checklist/workshop_table)
   static const Map<String, String> blockTypeLabels = {
     'text': 'متن تایپی (تعهدات/سربرگ…)',
     'field': 'فیلد برنامه (توکن {…})',
+    'lfield': 'فیلد برچسب‌دار (برچسب: مقدار)',
+    'pattern': 'پترن قفل (گراف + رشته اعداد)',
+    'checklist': 'چک‌لیست لوازم همراه',
+    'workshop_table': 'جدول عیوب و قطعات (۵ ردیف + جمع به حروف)',
     'items_table': 'جدول اقلام',
     'logo': 'لوگو',
     'stamp': 'مهر فروشگاه',
@@ -221,7 +271,188 @@ class PrintFormService {
     await SettingsRepo.set(_settingsKey, jsonEncode(all));
   }
 
+  // ═══ قالب‌های پیش‌فرض فایل ورد (v0.14.3) ═══
+  /// این قالب‌ها درون برنامه ساخته شده‌اند تا با نصب برنامه، بدون هیچ
+  /// تنظیمی، فرم‌ها دقیقاً مطابق فایل ورد صاحب برنامه چاپ شوند؛ هر
+  /// فروشگاه می‌تواند از طراح، نسخه شخصی‌سازی‌شده خودش را ذخیره کند و
+  /// با «حذف قالب» به همین پیش‌فرض‌ها برگردد.
+  static PrintFormTemplate? defaultTemplate(String formKey) {
+    List<PrintBlock> blocks;
+    switch (formKey) {
+      case 'intake':
+        blocks = _defaultIntake();
+        break;
+      case 'intake_commitment':
+        blocks = _defaultCommitment();
+        break;
+      case 'delivery':
+        blocks = _defaultDelivery();
+        break;
+      case 'test_ok':
+        blocks = _defaultTestOk();
+        break;
+      default:
+        return null; // فاکتورها قالب پیش‌فرض ورد ندارند — مسیر قدیمی
+    }
+    return PrintFormTemplate(formKey: formKey, page: 'a4', blocks: blocks);
+  }
+
+  /// قالب مؤثر چاپ — قالب سفارشی کاربر در اولویت؛ در نبود آن پیش‌فرض ورد
+  static Future<PrintFormTemplate?> resolve(String formKey) async =>
+      await load(formKey) ?? defaultTemplate(formKey);
+
+  /// فرم ۱ ورد — رسید سپردن دستگاه (فرم کارگاه) با جدول عیوب و قطعات
+  static List<PrintBlock> _defaultIntake() => [
+        lb('lfield', label: 'تاریخ ورود', value: '{intake_date}',
+            x: 51, y: 4, w: 45, h: 3.5),
+        lb('lfield', label: 'تاریخ و ساعت خروج از کارگاه', value: '{due_datetime}',
+            x: 4, y: 4, w: 45, h: 3.5, fontSize: 9.5),
+        lb('lfield', label: 'نام مشتری', value: '{customer_name}',
+            x: 51, y: 8.5, w: 45, h: 3.5),
+        lb('lfield', label: 'تلفن', value: '{phone}',
+            x: 4, y: 8.5, w: 45, h: 3.5),
+        lb('lfield', label: 'مدل', value: '{device_model}',
+            x: 51, y: 13, w: 45, h: 3.5),
+        lb('lfield', label: 'شماره سریال', value: '{serial}',
+            x: 4, y: 13, w: 45, h: 3.5),
+        lb('text', value: 'تعمیر کار: ......................................',
+            x: 51, y: 17.5, w: 45, h: 3.5),
+        lb('text', value: 'کد یا رمز :  ......................................',
+            x: 4, y: 17.5, w: 45, h: 3.5),
+        // محل درج پترن — هم به صورت گراف و هم به صورت رشته‌ای از اعداد (فایل ورد)
+        lb('pattern', x: 38, y: 22, w: 24, h: 17),
+        lb('lfield', label: 'عیب دستگاه', value: '{defect}',
+            x: 4, y: 40.5, w: 92, h: 5),
+        lb('lfield', label: 'وضعیت ظاهری دستگاه', value: '{device_state}',
+            x: 4, y: 46.5, w: 92, h: 4.5),
+        lb('workshop_table', x: 4, y: 52, w: 92, h: 30, fontSize: 10.5),
+        lb('text', value: 'امضاء', x: 76, y: 86, w: 20, h: 4),
+      ];
+
+  /// فرم ۲ ورد — رسید تعهد سفارش تعمیرات گوشی (توجه‌ها + چک‌لیست + اقرار)
+  static List<PrintBlock> _defaultCommitment() => [
+        lb('lfield', label: 'تاریخ ثبت سفارش', value: '{intake_date}',
+            x: 51, y: 4, w: 45, h: 3.5),
+        lb('lfield', label: 'تاریخ و ساعت تقریبی تحویل', value: '{due_datetime}',
+            x: 4, y: 4, w: 45, h: 3.5, fontSize: 9.5),
+        lb('lfield', label: 'نام مشتری', value: '{customer_name}',
+            x: 51, y: 8.5, w: 45, h: 3.5),
+        lb('lfield', label: 'مدل دستگاه', value: '{device_model}',
+            x: 4, y: 8.5, w: 45, h: 3.5),
+        lb('lfield', label: 'شماره سریال', value: '{serial}',
+            x: 51, y: 13, w: 45, h: 3.5),
+        lb('lfield', label: 'هزینه احتمالی', value: '{estimate}',
+            x: 4, y: 13, w: 45, h: 3.5),
+        lb('lfield', label: 'عیب دستگاه', value: '{defect}',
+            x: 51, y: 17.5, w: 45, h: 4.5),
+        lb('lfield', label: 'بیعانه', value: '{deposit}',
+            x: 4, y: 17.5, w: 45, h: 3.5),
+        lb('text',
+            value: 'توجه :\n'
+                '✓ آوردن فیش تعمیر گوشی شناخته می شود .\n'
+                '✓ اعتبار این فیش از تاریخ صدور بعد یکماه می باشد )در غیر اینصورت '
+                'فروشگاه مجاز است قطعات خود را برداشته و خسارت خود را دریافت نماید(\n'
+                '✓ این تعمیرگاه در قبال گوشیهای معیوب (ضربه خورده و آب خورده) '
+                'هیچ\u200cگونه مسئولیتی ندارد.\n'
+                '✓ این تعمیرگاه در قبال گوشیهایی که جعبه\u200cای نمی\u200cباشد '
+                'هیچ\u200cگونه مسئولیتی ندارد.\n'
+                '✓ هزینه تعمیر گوشی تا مبلغ ۲۰۰,۰۰۰ تومان با مشتری هماهنگ نمی\u200cشود.\n'
+                '✓ منطقة تحویل داده شده به مشتری :',
+            x: 4, y: 23.5, w: 92, h: 21, fontSize: 10),
+        // چک‌لیست لوازم — انتخاب‌شده‌ها خودکار تیک می‌خورند
+        lb('checklist', x: 8, y: 46, w: 84, h: 5),
+        lb('text',
+            value: 'اینجانب {customer_name} با کدملی/شناسه : {national_id} '
+                'تمام موارد فوق را با دقت مطالعه نموده و می\u200cپذیرم.',
+            x: 4, y: 53, w: 92, h: 8, fontSize: 11.5),
+        lb('sign_customer', x: 66, y: 78, w: 26, h: 8),
+        lb('text', value: 'امضاء مشتری :', x: 66, y: 86.5, w: 26, h: 4,
+            fontSize: 10.5),
+        lb('text', value: 'نام و امضاء تحویل گیرنده:',
+            x: 8, y: 86.5, w: 40, h: 4, fontSize: 10.5),
+      ];
+
+  /// فرم ۳ ورد — رسید تحویل گوشی (اقلام تحویلی خودکار + اقرار تحویل)
+  static List<PrintBlock> _defaultDelivery() => [
+        lb('text', value: 'اقلام تحویل شده به مشتری:',
+            x: 4, y: 7, w: 60, h: 4.5, bold: true, fontSize: 12),
+        lb('checklist', x: 8, y: 13, w: 84, h: 5),
+        lb('text',
+            value: 'اینجانب آقای / خانم {customer_name} به شماره / شناسه ملی '
+                '{national_id} در صورت بروز هرگونه مشکل و خاموش شدن گوشی خود '
+                'نسبت به این فروشگاه هیچگونه ادعایی ندارم .',
+            x: 4, y: 22, w: 92, h: 10, fontSize: 12),
+        lb('sign_customer', x: 66, y: 74, w: 26, h: 8),
+        lb('text', value: 'امضاء', x: 66, y: 83, w: 26, h: 4, fontSize: 11.5),
+      ];
+
+  /// فرم ۴ ورد — فرم تست کامل گوشی
+  static List<PrintBlock> _defaultTestOk() => [
+        lb('text',
+            value: 'اینجانب آقای / خانم {customer_name} به شماره / شناسه ملی '
+                '{national_id} کلیه قسمت های گوشی خود را تست کرده ام و نسبت به '
+                'این فروشگاه هیچگونه ادعایی ندارم .',
+            x: 4, y: 18, w: 92, h: 10, fontSize: 12),
+        lb('sign_customer', x: 66, y: 72, w: 26, h: 8),
+        lb('text', value: 'امضاء', x: 66, y: 81, w: 26, h: 4, fontSize: 11.5),
+      ];
+
+  /// ساخت کوتاه جزء پیش‌فرض
+  static PrintBlock lb(String type,
+      {String label = '',
+      String value = '',
+      double x = 5,
+      double y = 5,
+      double w = 40,
+      double h = 4,
+      double fontSize = 10.5,
+      bool bold = false}) {
+    final b = PrintBlock(
+      id: 'd${formKeySeq++}',
+      type: type,
+      x: x,
+      y: y,
+      w: w,
+      h: h,
+      fontSize: fontSize,
+      bold: bold,
+    );
+    b.label = label;
+    b.value = value;
+    return b;
+  }
+
+  static int formKeySeq = 0;
+
   // ═══ رندر PDF از قالب ═══
+  /// جای‌گذاری توکن‌های {…} در متن تایپی — v0.14.3 (اقرارنامه‌های فایل ورد)
+  static String _interpolate(String s, Map<String, String> data) {
+    if (!s.contains('{')) return s;
+    var out = s;
+    for (final e in data.entries) {
+      out = out.replaceAll(e.key, e.value);
+    }
+    return out;
+  }
+
+  /// متن با نویسه تیک (✓) که در وزیرمتن نیست — تیک‌ها با فونت نشانه رسم می‌شوند
+  static pw.Widget mixedSymbolText(String text, pw.TextStyle base) {
+    if (!text.contains('✓')) return pw.Text(text, style: base);
+    final spans = <pw.TextSpan>[];
+    for (final part in text.split('✓')) {
+      if (spans.isNotEmpty) {
+        spans.add(pw.TextSpan(
+            text: '✓',
+            style: pw.TextStyle(
+                font: PdfService.symbolFont, fontSize: base.fontSize)));
+      }
+      if (part.isNotEmpty) spans.add(pw.TextSpan(text: part, style: base));
+    }
+    return pw.RichText(
+        text: pw.TextSpan(children: spans),
+        textAlign: pw.TextAlign.right);
+  }
+
   /// [data] نگاشت توکن → مقدار نهایی؛ [items] سطرهای جدول اقلام؛
   /// [signatureBytes] امضای ثبت‌شده پذیرش (اختیاری — جایگزین کادر می‌شود)
   static Future<String> build({
@@ -316,15 +547,180 @@ class PrintFormService {
             color: PdfColors.black,
           );
         case 'text':
-          return pw.Text(b.value,
-              textAlign: align,
-              style: pw.TextStyle(
-                  font: font, fontSize: size, lineSpacing: size * 0.6));
+          // v0.14.3 — متن تایپی هم از توکن‌های {…} پشتیبانی می‌کند (اقرارنامه‌های فرم‌های ورد)
+          final interpolated = _interpolate(b.value, data);
+          return interpolated.contains('✓')
+              ? mixedSymbolText(interpolated,
+                  pw.TextStyle(
+                      font: font, fontSize: size, lineSpacing: size * 0.6))
+              : pw.Text(interpolated,
+                  textAlign: align,
+                  style: pw.TextStyle(
+                      font: font, fontSize: size, lineSpacing: size * 0.6));
         case 'field':
           final resolved = data[b.value] ?? '';
           return pw.Text(resolved,
               textAlign: align,
               style: pw.TextStyle(font: font, fontSize: size));
+        case 'lfield':
+          // v0.14.3 — فیلد برچسب‌دار: «برچسب: مقدار» مطابق سطرهای فایل ورد
+          return pw.Text('${b.label}: ${_interpolate(data[b.value] ?? '', data)}',
+              textAlign: align,
+              style: pw.TextStyle(font: font, fontSize: size));
+        case 'pattern':
+          // v0.14.3 — پترن قفل: هم به صورت گراف (شبکه ۳×۳ با ترتیب مسیر)
+          // و هم به صورت رشته‌ای از اعداد — مطابق فایل ورد
+          final raw = data['{pattern}'] ?? '';
+          final order = raw
+              .split('-')
+              .map((e) => int.tryParse(e.trim()) ?? 0)
+              .where((e) => e >= 1 && e <= 9)
+              .toList();
+          String labelFor(int n) => order.contains(n)
+              ? toPersianDigits('${order.indexOf(n) + 1}')
+              : '•';
+          final grid = pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey500, width: 0.6),
+            children: [
+              for (var r = 0; r < 3; r++)
+                pw.TableRow(children: [
+                  for (var c = 0; c < 3; c++)
+                    pw.Padding(
+                      padding: const pw.EdgeInsets.all(3),
+                      child: pw.Text(
+                          labelFor(r * 3 + c + 1),
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(
+                              font: order.contains(r * 3 + c + 1)
+                                  ? PdfService.boldFont
+                                  : PdfService.regularFont,
+                              fontSize: size,
+                              color: order.contains(r * 3 + c + 1)
+                                  ? PdfColors.blue800
+                                  : PdfColors.grey600)),
+                    ),
+                ]),
+            ],
+          );
+          final nums = order.isEmpty
+              ? 'ثبت نشده'
+              : toPersianDigits(order.join(' - '));
+          return pw.Column(
+            mainAxisSize: pw.MainAxisSize.min,
+            children: [
+              pw.SizedBox(
+                width: double.infinity,
+                child: pw.Center(child: pw.SizedBox(width: size * 6, child: grid)),
+              ),
+              pw.SizedBox(height: 3),
+              pw.Text('پترن قفل: $nums',
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(
+                      font: PdfService.regularFont, fontSize: size - 1.5,
+                      color: PdfColors.grey700)),
+            ],
+          );
+        case 'checklist':
+          // v0.14.3 — چک‌لیست لوازم همراه: اقلام فروشگاه + تیک خودکار انتخاب‌شده‌ها
+          final allAcc = (data['{accessories_all}'] ?? '')
+              .split('|')
+              .map((e) => e.trim())
+              .where((e) => e.isNotEmpty)
+              .toList();
+          final selAcc = (data['{accessories}'] ?? '')
+              .split('|')
+              .map((e) => e.trim())
+              .where((e) => e.isNotEmpty)
+              .toSet();
+          if (allAcc.isEmpty) return pw.SizedBox();
+          return pw.Wrap(
+            spacing: size * 1.6,
+            runSpacing: 4,
+            alignment: pw.WrapAlignment.end,
+            children: [
+              for (final a in allAcc)
+                pw.Row(mainAxisSize: pw.MainAxisSize.min, children: [
+                  pw.Container(
+                    width: size * 0.95,
+                    height: size * 0.95,
+                    decoration: pw.BoxDecoration(
+                      border: pw.Border.all(
+                          color: PdfColors.grey600, width: 0.8),
+                    ),
+                    alignment: pw.Alignment.center,
+                    child: selAcc.contains(a)
+                        ? pw.Text('✓',
+                            style: pw.TextStyle(
+                                font: PdfService.symbolFont,
+                                fontSize: size * 0.85,
+                                color: PdfColors.black))
+                        : null,
+                  ),
+                  pw.SizedBox(width: 4),
+                  pw.Text(a,
+                      style: pw.TextStyle(
+                          font: PdfService.regularFont, fontSize: size)),
+                ]),
+            ],
+          );
+        case 'workshop_table':
+          // v0.14.3 — جدول فرم کارگاه فایل ورد: ردیف | عیوب و قطعات تعویض شده | مبلغ (تومان)
+          // با ۵ ردیف شماره‌دار + سطر جمع به حروف (خودکار) + جمع عددی
+          final sum = items.fold<int>(0, (s, r) => s + (int.tryParse(r[3]) ?? 0));
+          final minRows = 5;
+          final dataRows = items.length < minRows ? minRows : items.length;
+          pw.Widget cell(String text, pw.Font f, double fs,
+                  {pw.TextAlign ta = pw.TextAlign.center}) =>
+              pw.Padding(
+                padding: const pw.EdgeInsets.all(3),
+                child: pw.Text(text,
+                    textAlign: ta,
+                    style: pw.TextStyle(font: f, fontSize: fs)),
+              );
+          return pw.Table(
+            border: pw.TableBorder.all(color: PdfColors.grey700, width: 0.6),
+            columnWidths: const {
+              0: pw.FlexColumnWidth(1),
+              1: pw.FlexColumnWidth(4.2),
+              2: pw.FlexColumnWidth(1.8),
+            },
+            children: [
+              pw.TableRow(
+                decoration: const pw.BoxDecoration(color: PdfColors.grey200),
+                children: [
+                  cell('ردیف', PdfService.boldFont, size),
+                  cell('عیوب و قطعات تعویض شده', PdfService.boldFont, size),
+                  cell('مبلغ (تومان)', PdfService.boldFont, size),
+                ],
+              ),
+              for (var i = 0; i < dataRows; i++)
+                pw.TableRow(children: [
+                  cell(toPersianDigits('${i + 1}'),
+                      PdfService.regularFont, size - 0.5),
+                  cell(
+                      i < items.length
+                          ? (int.tryParse(items[i][1]) ?? 0) > 1
+                              ? '${items[i][0]} × ${toPersianDigits(items[i][1])}'
+                              : items[i][0]
+                          : '',
+                      PdfService.regularFont, size - 0.5,
+                      ta: pw.TextAlign.right),
+                  cell(
+                      i < items.length && (int.tryParse(items[i][3]) ?? 0) > 0
+                          ? money(int.tryParse(items[i][3]) ?? 0)
+                          : '',
+                      PdfService.regularFont, size - 0.5),
+                ]),
+              // سطر جمع به حروف — مطابق فایل ورد: «جمع به حروف : …» + جمع عددی
+              pw.TableRow(children: [
+                cell('', PdfService.regularFont, size - 0.5),
+                cell('جمع به حروف : ${numberToPersianWords(sum)} تومان',
+                    PdfService.boldFont, size - 0.5,
+                    ta: pw.TextAlign.right),
+                cell(sum > 0 ? money(sum) : '', PdfService.boldFont, size - 0.5),
+              ]),
+            ],
+          );
         case 'totals':
           final lines = <pw.Widget>[];
           pw.Widget line(String l, String v) => pw.Row(
@@ -461,6 +857,11 @@ class PrintFormService {
     required Device device,
     Map<String, String> shop = const {},
   }) async {
+    // v0.14.3 — تاریخ و ساعت تحویل (با حالت بی‌تاریخ بند ۱۰) + پترن قفل + لوازم
+    final dueDateTime = ticket.dueUnknown
+        ? 'بعد از بررسی دستگاه به مشتری اعلام می گردد'
+        : '${shamsiDate(ticket.dueDate)} — ${toPersianDigits(ticket.dueTime)}';
+    final accAll = await ShopSettingsService.loadAccessories();
     return {
       '{code}': ticket.code,
       '{customer_name}': customer.name,
@@ -472,6 +873,7 @@ class PrintFormService {
       '{device_state}': ticket.phoneState,
       '{intake_date}': shamsiDate(ticket.intakeDate),
       '{due_date}': shamsiDate(ticket.dueDate),
+      '{due_datetime}': dueDateTime,
       '{deposit}': ticket.depositAmount > 0
           ? moneyToman(ticket.depositAmount)
           : '—',
@@ -479,7 +881,42 @@ class PrintFormService {
       '{estimate}': ticket.estimateAmount > 0
           ? moneyToman(ticket.estimateAmount)
           : '—',
+      '{pattern}': ticket.lockPattern,
+      '{accessories}': ticket.accessories.join('|'),
+      '{accessories_all}': accAll.join('|'),
     };
+  }
+
+  /// v0.14.3 — چاپ یکی از فرم‌های پیش‌فرض/سفارشی برای یک سفارش
+  /// (رسید سپردن / رسید تعهد / رسید تحویل / فرم تست — فایل ورد صاحب برنامه)
+  static Future<String> buildForTicket({
+    required String formKey,
+    required Ticket ticket,
+    required Customer customer,
+    required Device device,
+    Map<String, String> shop = const {},
+  }) async {
+    final t = await resolve(formKey);
+    if (t == null) throw Exception('قالب چاپ «$formKey» یافت نشد');
+    final data = await intakeData(
+        ticket: ticket, customer: customer, device: device, shop: shop);
+    // جدول کارگاه فقط در رسید سپردن پر می‌شود — از اقلام ثبت‌شده سفارش
+    final items = formKey == 'intake' && ticket.id != null
+        ? await invoiceItemsRows(ticket.id!)
+        : const <List<String>>[];
+    Uint8List? sig;
+    try {
+      if (ticket.signaturePath.isNotEmpty) {
+        sig = await File(ticket.signaturePath).readAsBytes();
+      }
+    } catch (_) {}
+    return build(
+      t: t,
+      data: data,
+      items: items,
+      tableTitle: 'اقلام سفارش',
+      signatureBytes: sig,
+    );
   }
 
   /// اقلام پذیرش — لیست لوازم همراه

@@ -30,6 +30,63 @@ String money(num v) {
 
 String moneyToman(num v) => '${money(v)} تومان';
 
+/// مبلغ به حروف فارسی (برای «جمع به حروف» فرم‌های چاپ — v0.14.3)
+/// مثال: 2500000 → «دو میلیون و پانصد هزار»
+String numberToPersianWords(int n) {
+  if (n == 0) return 'صفر';
+  if (n < 0) return 'منفی ${numberToPersianWords(-n)}';
+  const ones = [
+    '', 'یک', 'دو', 'سه', 'چهار', 'پنج', 'شش', 'هفت', 'هشت', 'نه',
+  ];
+  const teens = [
+    'ده', 'یازده', 'دوازده', 'سیزده', 'چهارده', 'پانزده', 'شانزده',
+    'هفده', 'هجده', 'نوزده',
+  ];
+  const tens = [
+    '', '', 'بیست', 'سی', 'چهل', 'پنجاه', 'شصت', 'هفتاد', 'هشتاد', 'نود',
+  ];
+  const hundreds = [
+    '', 'صد', 'دویست', 'سیصد', 'چهارصد', 'پانصد', 'ششصد', 'هفتصد',
+    'هشتصد', 'نهصد',
+  ];
+  const scales = ['', ' هزار', ' میلیون', ' میلیارد'];
+
+  String threeDigits(int v) {
+    final parts = <String>[];
+    final h = v ~/ 100;
+    final rest = v % 100;
+    if (h > 0) parts.add(hundreds[h]);
+    if (rest >= 10 && rest < 20) {
+      parts.add(teens[rest - 10]);
+    } else {
+      final t = rest ~/ 10;
+      final o = rest % 10;
+      if (t > 0) parts.add(tens[t]);
+      if (o > 0) parts.add(ones[o]);
+    }
+    return parts.join(' و ');
+  }
+
+  final groups = <int>[];
+  var v = n;
+  while (v > 0) {
+    groups.add(v % 1000);
+    v ~/= 1000;
+  }
+  final words = <String>[];
+  for (var i = groups.length - 1; i >= 0; i--) {
+    final g = groups[i];
+    if (g == 0) continue;
+    // هزار تک‌خانگی: «یک هزار» نمی‌گوییم — «هزار» درست است
+    if (i == 1 && g == 1) {
+      words.add('هزار');
+    } else {
+      words.add('${threeDigits(g)}${scales[i]}');
+    }
+  }
+  return words.join(' و ');
+}
+
 /// تاریخ شمسی از DateTime
 String shamsiDate(DateTime dt) {
   final d = j.Jalali.fromDateTime(dt);

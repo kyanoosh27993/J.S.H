@@ -539,7 +539,10 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                   future: uid == null || uid == 0
                       ? Future.value('سیستم')
                       : UserRepo.displayNameOf(uid),
-                  builder: (_, snap) => ListTile(
+                  builder: (_, snap) {
+                    // v0.14.3 — نام سازنده هرگز در تاریخچه نمایش داده نمی‌شود
+                    final who = (snap.data ?? '').isEmpty ? '—' : snap.data!;
+                    return ListTile(
                     dense: true,
                     leading: const Icon(Icons.flag, size: 18),
                     title: Text(hasFrom
@@ -547,7 +550,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                         : statusLabel(to)),
                     subtitle: Text(
                       [
-                        'کاربر: ${snap.data ?? '...'}',
+                        'کاربر: $who',
                         if (reason.isNotEmpty) 'دلیل: $reason',
                         if (note.isNotEmpty) note,
                         // بند ۱۸ نسخه ۳ — تاریخ شمسی در تاریخچه وضعیت‌ها
@@ -557,8 +560,9 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                       ].join(' — '),
                       style: const TextStyle(fontSize: 11.5),
                     ),
-                  ),
-                );
+                    );
+                  },
+                ),
               }),
             ],
           ),

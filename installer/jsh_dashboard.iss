@@ -10,6 +10,9 @@
 ;     v0.14.2: اگر کاربر پوشه‌ای بدون دسترسی نوشتن (مثل Program Files با نصب
 ;     «همه کاربران») انتخاب کند، برنامه به‌طور خودکار داده‌ها را در AppData
 ;     ذخیره می‌کند و خطای SQLite کد ۱۴ دیگر رخ نمی‌دهد — نصاب هم هشدار می‌دهد.
+;     v0.14.3: فرم‌های پیش‌فرض چاپ مطابق فایل ورد صاحب برنامه (رسید سپردن،
+;     رسید تعهد، رسید تحویل، فرم تست) + رفع جابجایی منوی «فرم‌ها و چاپ» و
+;     «اتصال موبایل» + حذف کامل نام سازنده از همه گزارش‌ها.
 ;   • بند ۰: دیتابیس در همان پوشه نصب — پس از کپی فایل‌ها، فایل خالی
 ;     portable.marker کنار exe نوشته می‌شود؛ برنامه
 ;     (lib/core/services/install_paths.dart) با دیدن این نشانگر، بانک
@@ -25,7 +28,7 @@
 #define MyAppName "J.S.H Service Dashboard"
 #define MyAppNameFa "داشبورد تعمیرات و خدمات"
 ; هم‌گام با version در apps/dashboard/pubspec.yaml و AppInfo.version
-#define MyAppVersion "0.14.2"
+#define MyAppVersion "0.14.3"
 #define MyAppPublisher "آورین سگال بی همتا"
 #define MyAppExeName "jsh_service_dashboard.exe"
 #define MyAppDbName "jsh_dashboard.db"

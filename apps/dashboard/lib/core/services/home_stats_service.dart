@@ -4,6 +4,7 @@
 library;
 
 import '../db/db.dart';
+import 'auth_service.dart' show kRoleCreator;
 
 /// ── خلاصه مالی بازه ──
 class FinancialSummary {
@@ -83,11 +84,15 @@ class HomeStatsService {
   /// شاخص عملکرد کاربران در بازه (بند ۱۴/۹)
   /// سفارش‌های ثبت‌شده (tickets.created_by)، تحویل‌شده‌ها (وضعیت delivered با
   /// updated_at در بازه) و ابطال‌ها؛ سهم درصدی تحویل هر کاربر از کل تحویل‌ها.
+  /// v0.14.3 — اکانت سازنده در شاخص عملکرد نمایش داده نمی‌شود (بند ۱ نسخه ۳)
   static Future<List<EmployeeKpi>> employeeKpis(
       DateTime? from, DateTime? to) async {
     final db = await Db.instance();
     final users = await db.query('users',
-        columns: ['id', 'username', 'display_name'], orderBy: 'id ASC');
+        columns: ['id', 'username', 'display_name', 'role'],
+        where: 'role != ?',
+        whereArgs: [kRoleCreator],
+        orderBy: 'id ASC');
     final whereT = <String>['1 = 1'];
     final args = <Object?>[];
     if (from != null) {

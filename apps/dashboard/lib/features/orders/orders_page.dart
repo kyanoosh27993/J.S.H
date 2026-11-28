@@ -4,9 +4,10 @@
 /// باز کردن سند با تایپ شماره (بند ۶ جدید).
 library;
 
+
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show kIsWeb, Uint8List;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
@@ -135,8 +136,39 @@ Future<_Financials?> showFinancialsDialog(
   );
 }
 
-/// چاپ/PDF رسید سه‌برگی سفارش — بند ۱۰.۷۱ (بدون دیالوگ؛ برگ مشتری)
-Future<void> printTicketReceipt(BuildContext context, Ticket t) async {
+/// چاپ/PDF رسید سفارش — بند ۱۰.۷۱ (بدون دیالوگ؛ برگ مشتری)
+/// v0.14.3 — پیش‌فرض چاپ، فرم‌های فایل ورد است (رسید سپردن/تعهد/تحویل/تست)
+/// که بدون هیچ قالب سفارشی هم کار می‌کنند؛ اگر کاربر قالب شخصی ساخته باشد
+/// همان جانمایی شخصی استفاده می‌شود. [formKey] یکی از کلیدهای PrintFormService.forms.
+Future<void> printTicketReceipt(BuildContext context, Ticket t,
+    {String formKey = 'intake'}) async {
+  final mess = ScaffoldMessenger.of(context);
+  try {
+    final customer = await CustomerRepo.byId(t.customerId);
+    final device = await DeviceRepo.byId(t.deviceId);
+    if (customer == null || device == null) {
+      throw Exception('مشتری یا دستگاه سفارش یافت نشد');
+    }
+    final path = await PrintFormService.buildForTicket(
+      formKey: formKey,
+      ticket: t,
+      customer: customer,
+      device: device,
+    );
+    mess.showSnackBar(SnackBar(
+        content:
+            Text('PDF «${PrintFormService.forms[formKey] ?? formKey}» ذخیره شد')));
+    await AttachService.openSystem(path);
+  } catch (e) {
+    mess.showSnackBar(SnackBar(
+      content: Text('خطا در ساخت PDF: $e'),
+      backgroundColor: Colors.red,
+    ));
+  }
+}
+
+/// چاپ رسید سه‌برگی کلاسیک A5 — برگ مشتری (مسیر قدیمی برای انتخاب کاربر)
+Future<void> printTicketA5Sheets(BuildContext context, Ticket t) async {
   final mess = ScaffoldMessenger.of(context);
   try {
     final shop = await SettingsRepo.all();
@@ -146,39 +178,6 @@ Future<void> printTicketReceipt(BuildContext context, Ticket t) async {
       throw Exception('مشتری یا دستگاه سفارش یافت نشد');
     }
     final items = await TicketItemRepo.byTicket(t.id!);
-    // v0.14.0 — اگر کاربر قالب چاپ سفارشی برای رسید پذیرش ساخته باشد،
-    // خروجی با همان جانمایی (سربرگ/مهر/امضا/لوازم) تولید می‌شود
-    final tpl = await PrintFormService.load('intake');
-    if (tpl != null) {
-      Uint8List? sig;
-      try {
-        if (t.signaturePath.isNotEmpty) {
-          sig = await File(t.signaturePath).readAsBytes();
-        }
-      } catch (_) {}
-      final data = await PrintFormService.intakeData(
-          ticket: t, customer: customer, device: device, shop: shop);
-      final path = await PrintFormService.build(
-        t: tpl,
-        data: data,
-        items: [
-          for (final i in items)
-            [
-              i.description,
-              '${i.qty}',
-              '${i.price}',
-              '${i.qty * i.price}',
-              i.kind == 'part' ? 'قطعه' : 'خدمات',
-            ]
-        ],
-        tableTitle: 'اقلام سفارش',
-        signatureBytes: sig,
-      );
-      mess.showSnackBar(SnackBar(
-          content: Text('PDF رسید با قالب سفارشی ذخیره شد')));
-      await AttachService.openSystem(path);
-      return;
-    }
     final path = await A5ReceiptService.build(
       shop: shop,
       ticket: t,
@@ -189,11 +188,56 @@ Future<void> printTicketReceipt(BuildContext context, Ticket t) async {
     );
     mess.showSnackBar(SnackBar(
         content: Text('PDF رسید ذخیره شد: ${toPersianDigits(path)}')));
+    await AttachService.openSystem(path);
   } catch (e) {
     mess.showSnackBar(SnackBar(
       content: Text('خطا در ساخت PDF: $e'),
       backgroundColor: Colors.red,
     ));
+  }
+}
+
+/// منوی انتخاب فرم چاپ — v0.14.3: چهار فرم فایل ورد + رسید سه‌برگی کلاسیک
+Future<void> showPrintMenu(BuildContext context, Ticket t) async {
+  final choice = await showModalBottomSheet<String>(
+    context: context,
+    builder: (ctx) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: SafeArea(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Text('چاپ فرم سفارش',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+          ),
+          for (final e in const [
+            MapEntry('intake', 'رسید سپردن دستگاه (فرم کارگاه)'),
+            MapEntry('intake_commitment', 'رسید تعهد سفارش تعمیرات گوشی'),
+            MapEntry('delivery', 'رسید تحویل گوشی'),
+            MapEntry('test_ok', 'فرم تست کامل گوشی'),
+          ])
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf, size: 19),
+              title: Text(e.value, style: const TextStyle(fontSize: 13)),
+              onTap: () => Navigator.pop(ctx, e.key),
+            ),
+          const Divider(height: 8),
+          ListTile(
+            leading: const Icon(Icons.copy_all, size: 19),
+            title: const Text('رسید سه‌برگی کلاسیک (A5)',
+                style: TextStyle(fontSize: 13)),
+            onTap: () => Navigator.pop(ctx, 'a5'),
+          ),
+          const SizedBox(height: 6),
+        ]),
+      ),
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  if (choice == 'a5') {
+    await printTicketA5Sheets(context, t);
+  } else {
+    await printTicketReceipt(context, t, formKey: choice);
   }
 }
 
@@ -501,12 +545,12 @@ class _OrdersPageState extends State<OrdersPage> {
                               QrBox(
                                   data:
                                       '${t.code} ${(invoicesByTicket[t.id]?['number'] ?? '')}'),
-                              // بند ۱۰.۷۱ — چاپ/PDF رسید از لیست سفارشات
+                              // بند ۱۰.۷۱ + v0.14.3 — منوی چاپ فرم‌های ورد + رسید سه‌برگی
                               IconButton(
-                                tooltip: 'چاپ/PDF رسید',
+                                tooltip: 'چاپ/PDF فرم‌های سفارش',
                                 icon: const Icon(Icons.picture_as_pdf,
                                     size: 18),
-                                onPressed: () => printTicketReceipt(context, t),
+                                onPressed: () => showPrintMenu(context, t),
                               ),
                               if (me?.can('action.invoice.edit') ?? false)
                                 IconButton(
