@@ -82,10 +82,164 @@ class _DbManagerPageState extends State<DbManagerPage> {
     if (!ok2) return;
     setState(() => busy = true);
     try {
-      await BackupService.restoreBackup(b.path);
+      final report = await BackupService.restoreBackup(b.path);
       await AuditRepo.log('restore_backup', b.path);
       if (!mounted) return;
-      setState(() => message = 'بازیابی انجام شد. برای اطمینان، برنامه را یک‌بار ببندید و باز کنید.');
+      setState(() =>
+          message = 'بازیابی کامل انجام شد — گزارش در پنجره نمایش داده شد.');
+      await _showReport('گزارش بازیابی — ${b.name}', report,
+          remindRestart: true);
+    } catch (e) {
+      if (mounted) setState(() => message = 'خطا: $e');
+    } finally {
+      _load();
+    }
+  }
+
+  /// v0.14.1 — گزارش شفاف بازیابی/سلامت: رکورد هر جدول + فایل‌های اتچ
+  Future<void> _showReport(String title, RestoreReport r,
+      {bool remindRestart = false}) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title, style: const TextStyle(fontSize: 15)),
+        content: SizedBox(
+          width: 420,
+          child: ListView(shrinkWrap: true, children: [
+            Row(children: [
+              Icon(
+                r.integrityOk ? Icons.verified : Icons.error,
+                size: 20,
+                color: r.integrityOk ? Colors.green : Colors.red,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(r.integrityOk
+                    ? 'یکپارچگی فایل بک‌آپ: سالم (integrity_check = ok)'
+                    : 'فایل بک‌آپ سالم نیست!'),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            const Text('رکوردهای بازیابی‌شده به تفکیک:',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+            const SizedBox(height: 4),
+            for (final e in r.tableCounts.entries)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 1),
+                child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(_faTable(e.key),
+                          style: const TextStyle(fontSize: 12.5)),
+                      Text(toPersianDigits('${e.value}'),
+                          style: const TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.bold)),
+                    ]),
+              ),
+            const SizedBox(height: 10),
+            Row(children: [
+              Icon(
+                r.attachmentsMirrorFound
+                    ? Icons.image
+                    : Icons.image_not_supported,
+                size: 20,
+                color: r.attachmentsMirrorFound
+                    ? Colors.green
+                    : Colors.orange,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  r.attachmentsMirrorFound
+                      ? 'عکس‌ها و اسناد اتچ‌شده: ${toPersianDigits('${r.attachmentsRestored}')} فایل بازیابی/همگام شد'
+                      : 'آینه فایل‌های اتچ برای این بک‌آپ یافت نشد — عکس‌ها برگردانده نشدند',
+                  style: const TextStyle(fontSize: 12.5),
+                ),
+              ),
+            ]),
+            for (final w in r.warnings)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(w,
+                    style: const TextStyle(
+                        fontSize: 12, color: Colors.orange)),
+              ),
+            if (remindRestart) const SizedBox(height: 10),
+            if (remindRestart)
+              const Text(
+                  'برای اطمینان کامل، برنامه را یک‌بار ببندید و باز کنید.',
+                  style: TextStyle(fontSize: 12, color: Colors.blueGrey)),
+          ]),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('بستن'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _faTable(String t) => switch (t) {
+        'customers' => 'مشتریان',
+        'devices' => 'دستگاه‌ها',
+        'tickets' => 'سفارشات',
+        'ticket_items' => 'اقلام سفارشات',
+        'invoices' => 'فاکتورها',
+        'payments' => 'پرداخت‌ها',
+        'parts' => 'قطعات',
+        'reminders' => 'یادآوری‌ها',
+        'warranties' => 'گارانتی‌ها',
+        'attachments' => 'اتچمنتها (ردیف بانک)',
+        'ticket_status_log' => 'تاریخچه وضعیت‌ها',
+        'settings' => 'تنظیمات',
+        'users' => 'کاربران',
+        _ => t,
+      };
+
+  /// v0.14.1 — بررسی سلامت یک فایل بک‌آپ بدون بازیابی
+  Future<void> _verify(BackupInfo b) async {
+    setState(() => busy = true);
+    try {
+      final r = await BackupService.verifyBackup(b.path);
+      if (!mounted) return;
+      await _showReport('بررسی سلامت — ${b.name}', r);
+    } catch (e) {
+      if (mounted) setState(() => message = 'خطا: $e');
+    } finally {
+      setState(() => busy = false);
+    }
+  }
+
+  /// v0.14.1 — بازیابی از فایل دلخواه (پوشه دیگری/حافظه اکسترنال)
+  Future<void> _restoreFromFile() async {
+    final opened = await fs.openFile();
+    if (opened == null) return;
+    if (!opened.path.endsWith('.db')) {
+      setState(() => message =
+          'فایل انتخاب‌شده بک‌آپ بانک نیست (پسوند .db انتظار می‌رود)');
+      return;
+    }
+    final ok1 = await _confirm(
+      'بازیابی از فایل دلخواه',
+      'همه اطلاعات فعلی با محتوای «${p.basename(opened.path)}» جایگزین می‌شود. ادامه؟',
+    );
+    if (!ok1) return;
+    final ok2 = await _confirm(
+        'تایید نهایی بازیابی', 'مطمئن هستید؟ این عملیات بازگشت‌ناپذیر است.');
+    if (!ok2) return;
+    setState(() => busy = true);
+    try {
+      final report = await BackupService.restoreBackup(opened.path);
+      await AuditRepo.log('restore_backup', opened.path);
+      if (!mounted) return;
+      setState(() => message = 'بازیابی کامل انجام شد');
+      await _showReport(
+          'گزارش بازیابی — ${p.basename(opened.path)}', report,
+          remindRestart: true);
     } catch (e) {
       if (mounted) setState(() => message = 'خطا: $e');
     } finally {
@@ -191,6 +345,41 @@ class _DbManagerPageState extends State<DbManagerPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            // v0.14.1 — کارت نمایان بازیابی: همیشه بالای صفحه در دسترس است
+            Card(
+              color: Colors.blue.withValues(alpha: 0.05),
+              margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(children: [
+                  const Icon(Icons.restore, size: 22, color: Colors.blue),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('بازیابی اطلاعات',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 13.5)),
+                      const SizedBox(height: 3),
+                      Text(
+                          'از فهرست پایین روی «بررسی سلامت» و بعد «بازیابی» هر بک‌آپ بزنید؛ '
+                          'پس از بازیابی، گزارش کامل (رکورد هر جدول + عکس‌های اتچ‌شده) نمایش داده می‌شود. '
+                          'فایل بک‌آپ سالم نباشد، بازیابی متوقف می‌شود و هیچ چیزی خراب نمی‌شود.',
+                          style: TextStyle(
+                              fontSize: 11.5,
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant)),
+                    ]),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton.icon(
+                    onPressed: _restoreFromFile,
+                    icon: const Icon(Icons.folder_open, size: 17),
+                    label: const Text('بازیابی از فایل دلخواه'),
+                  ),
+                ]),
+              ),
+            ),
             // منوی آبشاری بخش‌های ماژول — قاعده ۱۱
             Row(
               children: [
@@ -314,6 +503,11 @@ class _DbManagerPageState extends State<DbManagerPage> {
             rowAction: (b) => Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                IconButton(
+                  tooltip: 'بررسی سلامت فایل',
+                  icon: const Icon(Icons.health_and_safety, size: 19),
+                  onPressed: () => _verify(b),
+                ),
                 IconButton(
                   tooltip: 'بازیابی',
                   icon: const Icon(Icons.restore, size: 19),

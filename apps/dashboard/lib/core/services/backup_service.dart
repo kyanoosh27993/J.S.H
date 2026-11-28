@@ -7,6 +7,7 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../db/db.dart';
 import '../repos.dart';
@@ -49,7 +50,113 @@ class BackupInfo {
   }
 }
 
+/// گزارش کامل بازیابی (v0.14.1) — شفافیت کامل: کاربر می‌بیند چه چیزی
+/// و با چند رکورد بازیابی شده و آیا فایل بک‌آپ سالم بوده یا نه
+class RestoreReport {
+  final bool integrityOk;
+  final Map<String, int> tableCounts; // جدول → تعداد رکورد بازیابی‌شده
+  final int attachmentsRestored; // تعداد فایل عکس/سند بازیابی‌شده
+  final bool attachmentsMirrorFound;
+  final List<String> warnings;
+
+  RestoreReport({
+    required this.integrityOk,
+    required this.tableCounts,
+    required this.attachmentsRestored,
+    required this.attachmentsMirrorFound,
+    required this.warnings,
+  });
+}
+
 class BackupService {
+  /// جدول‌های اصلی برای شمارش رکوردها در گزارش بازیابی/سلامت
+  static const List<String> _countTables = [
+    'customers', 'devices', 'tickets', 'ticket_items', 'invoices',
+    'payments', 'parts', 'reminders', 'warranties', 'attachments',
+    'ticket_status_log', 'settings', 'users',
+  ];
+
+  /// بررسی سلامت فایل بک‌آپ (v0.14.1) — PRAGMA integrity_check روی نسخه کپی
+  /// + شمارش رکورد هر جدول. فایل اصلی دست‌نخورده می‌ماند.
+  static Future<RestoreReport> verifyBackup(String path) async {
+    final f = File(path);
+    if (!await f.exists()) throw Exception('فایل بک‌آپ یافت نشد');
+    final tmp = Directory.systemTemp.createTempSync('jsh_verify');
+    final dbFile = File(p.join(tmp.path, 'verify.db'));
+    try {
+      await f.copy(dbFile.path);
+      final db = await openDatabase(dbFile.path, readOnly: true);
+      final integ =
+          ((await db.rawQuery('PRAGMA integrity_check')).first.values.first
+                  as String)
+              .toLowerCase();
+      final counts = <String, int>{};
+      for (final t in _countTables) {
+        try {
+          final r = await db.rawQuery('SELECT COUNT(*) c FROM `$t`');
+          counts[t] = (r.first['c'] ?? 0) as int;
+        } catch (_) {}
+      }
+      await db.close();
+      // آینه اتچمنتها کنار فایل بک‌آپ یا در پوشه بک‌آپ تنظیم‌شده
+      final mirror = _mirrorFor(path);
+      final mirrorFound = mirror != null && await Directory(mirror).exists();
+      var attCount = 0;
+      if (mirrorFound) {
+        await for (final e in Directory(mirror).list(recursive: true)) {
+          if (e is File) attCount++;
+        }
+      }
+      return RestoreReport(
+        integrityOk: integ == 'ok',
+        tableCounts: counts,
+        attachmentsRestored: attCount,
+        attachmentsMirrorFound: mirrorFound,
+        warnings: [
+          if (integ != 'ok')
+            'فایل بک‌آپ از نظر یکپارچگی سالم نیست — از فایل دیگری استفاده کنید!',
+          if (!mirrorFound)
+            'آینه فایل‌های اتچ کنار این بک‌آپ یافت نشد؛ عکس‌ها/اسناد این بک‌آپ بازیابی نمی‌شوند.',
+        ],
+      );
+    } finally {
+      try {
+        tmp.deleteSync(recursive: true);
+      } catch (_) {}
+    }
+  }
+
+  /// آینه اتچمنتها — اول کنار خود فایل بک‌آپ (پورتابل)، بعد پوشه بک‌آپ تنظیم‌شده
+  static String? _mirrorFor(String backupPath) {
+    final beside = p.join(p.dirname(backupPath), 'attachments_mirror');
+    if (p.basename(p.dirname(backupPath)) == 'attachments_mirror') return null;
+    return beside;
+  }
+
+  /// بازیابی کامل فایل‌های اتچ از آینه بک‌آپ به پوشه برنامه — برگرداندن تعداد
+  static Future<int> _restoreAttachments(String backupPath) async {
+    final mirror = _mirrorFor(backupPath);
+    if (mirror == null || !await Directory(mirror).exists()) return 0;
+    final docs = await getApplicationDocumentsDirectory();
+    final destRoot = p.join(docs.path, 'attachments');
+    var restored = 0;
+    await for (final e in Directory(mirror).list(recursive: true)) {
+      if (e is! File) continue;
+      final rel = p.relative(e.path, from: mirror);
+      final dest = File(p.join(destRoot, rel));
+      try {
+        await dest.parent.create(recursive: true);
+        // فقط اگر فایل مقصد موجود نیست یا کوتاه‌تر است (جلوگیری از بازنویسی جدیدتر)
+        if (!await dest.exists() ||
+            await dest.length() < await e.length()) {
+          await e.copy(dest.path);
+          restored++;
+        }
+      } catch (_) {}
+    }
+    return restored;
+  }
+
   /// پوشه بک‌آپ: انتخاب کاربر از تنظیمات؛ پیش‌فرض: اسناد/JSH_backups
   static Future<String> backupDir() async {
     final configured = await SettingsRepo.get('backup_dir');
@@ -177,11 +284,18 @@ class BackupService {
     if (await f.exists()) await f.delete();
   }
 
-  /// بازیابی — بانک می‌بندد، فایل جایگزین و دوباره باز می‌شود
+  /// بازیابی کامل (v0.14.1) — بانک + فایل‌های اتچ، با بررسی سلامت قبلی
   /// اتمیک: ابتدا در فایل موقت کپی و سپس rename — قطع وسط کار بانک را خراب نمی‌کند
-  static Future<void> restoreBackup(String path) async {
+  /// خروجی: گزارش شفاف شمارش رکوردها/اتچمنتها برای نمایش به کاربر
+  static Future<RestoreReport> restoreBackup(String path) async {
     final f = File(path);
     if (!await f.exists()) throw Exception('فایل بک‌آپ یافت نشد');
+    // گام ۱ — سلامت فایل قبل از هر تغییری؛ اگر خراب بود هیچ‌چیز دست نمی‌خورد
+    final verify = await verifyBackup(path);
+    if (!verify.integrityOk) {
+      throw Exception(
+          'فایل بک‌آپ سالم نیست (integrity_check ناموفق) — بازیابی انجام نشد');
+    }
     await Db.reset();
     final target = await Db.dbPath();
     final tmp = File('$target.restore_tmp');
@@ -192,7 +306,36 @@ class BackupService {
     }
     if (await File(target).exists()) await File(target).delete();
     await tmp.rename(target);
-    await Db.instance();
+    final db = await Db.instance();
+    // گام ۲ — بازیابی فایل‌های اتچ (عکس‌ها و اسناد) از آینه کنار بک‌آپ
+    var attRestored = 0;
+    try {
+      attRestored = await _restoreAttachments(path);
+    } catch (_) {}
+    // گام ۳ — شمارش رکوردهای واقعی بانک بازیابی‌شده برای گزارش
+    final counts = <String, int>{};
+    for (final t in _countTables) {
+      try {
+        final r = await db.rawQuery('SELECT COUNT(*) c FROM `$t`');
+        counts[t] = (r.first['c'] ?? 0) as int;
+      } catch (_) {}
+    }
+    final mirror = _mirrorFor(path);
+    final mirrorFound =
+        mirror != null && await Directory(mirror).exists();
+    return RestoreReport(
+      integrityOk: true,
+      tableCounts: counts,
+      attachmentsRestored: attRestored,
+      attachmentsMirrorFound: mirrorFound,
+      warnings: [
+        if (!mirrorFound)
+          'آینه فایل‌های اتچ کنار این بک‌آپ یافت نشد؛ دیتابیس بازیابی شد '
+              'ولی عکس‌ها/اسناد از این بک‌آپ برگردانده نشدند.',
+        if (mirrorFound && attRestored == 0)
+          'همه فایل‌های اتچ این بک‌آپ از قبل در برنامه موجود بودند.',
+      ],
+    );
   }
 
   /// پاک‌سازی کامل دیتابیس (فقط سوپروایزر) — رکورد لایسنس حفظ می‌شود
