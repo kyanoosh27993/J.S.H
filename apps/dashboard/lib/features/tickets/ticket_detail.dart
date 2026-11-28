@@ -562,7 +562,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                     ),
                     );
                   },
-                ),
+                );
               }),
             ],
           ),
