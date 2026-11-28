@@ -56,6 +56,7 @@ jobs:
 
   build-windows:
     name: بیلد Windows exe (فاز ۳)
+    needs: [flutter-test, license-core-test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     defaults:
@@ -98,6 +99,7 @@ jobs:
 
   build-license-gen:
     name: بیلد مولد کد فعال‌سازی — Windows exe (فاز ۱ نسخه ۲)
+    needs: [flutter-test, license-core-test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     defaults:
@@ -124,6 +126,7 @@ jobs:
 
   build-license-gen-android:
     name: بیلد مولد کد فعال‌سازی — Android APK
+    needs: [flutter-test, license-core-test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     defaults:
@@ -165,6 +168,7 @@ jobs:
 
   build-android:
     name: بیلد Android APK (فاز ۳)
+    needs: [flutter-test, license-core-test]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     defaults:

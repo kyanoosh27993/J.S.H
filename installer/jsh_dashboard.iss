@@ -7,6 +7,9 @@
 ;     پیش‌فرض: {autopf}\JSHDashboard — با PrivilegesRequired=lowest در حالت
 ;     بدون مجوز مدیر، {autopf} به %LOCALAPPDATA%\Programs اشاره می‌کند،
 ;     پس کاربر بدون UAC هم می‌تواند در هر پوشه دلخواه نصب کند.
+;     v0.14.2: اگر کاربر پوشه‌ای بدون دسترسی نوشتن (مثل Program Files با نصب
+;     «همه کاربران») انتخاب کند، برنامه به‌طور خودکار داده‌ها را در AppData
+;     ذخیره می‌کند و خطای SQLite کد ۱۴ دیگر رخ نمی‌دهد — نصاب هم هشدار می‌دهد.
 ;   • بند ۰: دیتابیس در همان پوشه نصب — پس از کپی فایل‌ها، فایل خالی
 ;     portable.marker کنار exe نوشته می‌شود؛ برنامه
 ;     (lib/core/services/install_paths.dart) با دیدن این نشانگر، بانک
@@ -22,7 +25,7 @@
 #define MyAppName "J.S.H Service Dashboard"
 #define MyAppNameFa "داشبورد تعمیرات و خدمات"
 ; هم‌گام با version در apps/dashboard/pubspec.yaml و AppInfo.version
-#define MyAppVersion "0.14.1"
+#define MyAppVersion "0.14.2"
 #define MyAppPublisher "آورین سگال بی همتا"
 #define MyAppExeName "jsh_service_dashboard.exe"
 #define MyAppDbName "jsh_dashboard.db"
@@ -76,11 +79,26 @@ Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppNameFa
 [Code]
 // فاز ۸ — بند ۰: پس از کپی فایل‌ها، نشانگر «حالت پرتابل» کنار exe نوشته می‌شود.
 // برنامه با دیدن این فایل، پایگاه‌داده را در همین پوشه نصب می‌سازد.
+// v0.14.2 — اگر پوشه نصب برای کاربر عادی قابل نوشتن نباشد (مثلاً Program Files
+// در نصب «همه کاربران»)، نصاب هشدار می‌دهد که برنامه داده‌ها را خودکار در
+// AppData ذخیره می‌کند تا خطای SQLite کد ۱۴ رخ ندهد.
 procedure CurStepChanged(CurStep: TSetupStep);
+var
+  Probe: string;
 begin
   if CurStep = ssPostInstall then
+  begin
+    Probe := ExpandConstant('{app}\.jsh_install_probe');
+    if SaveStringToFile(Probe, 'probe', False) then
+      DeleteFile(Probe)
+    else
+      MsgBox('پوشه نصب انتخاب‌شده برای کاربر عادی قابل نوشتن نیست.' #13#10 #13#10 +
+             'برنامه به‌طور خودکار داده‌ها (دیتابیس) را در مسیر امن کاربر (AppData) ذخیره می‌کند و بدون مشکل اجرا می‌شود.' #13#10 +
+             'اگر می‌خواهید داده‌ها کنار برنامه در همین پوشه بمانند، نصب را در مسیری دیگر (مثل %LOCALAPPDATA%\Programs) دوباره انجام دهید.',
+             mbInformation, MB_OK);
     SaveStringToFile(ExpandConstant('{app}\portable.marker'),
       'JSH portable install — database stays in this folder', False);
+  end;
 end;
 
 // فاز ۸ — بند ۰.۲: هنگام حذف برنامه از کاربر پرسیده می‌شود که داده‌ها

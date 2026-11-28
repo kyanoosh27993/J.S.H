@@ -143,17 +143,24 @@ class _RootGateState extends State<_RootGate> {
   Widget build(BuildContext context) {
     final s = widget.session;
     // ۰) خطای راه‌اندازی اولیه — نمایش صریح به‌جای صفحه سیاه
+    // v0.14.2 — پیام راهنمادار برای خطای SQLite کد ۱۴ (پوشه داده بدون
+    // دسترسی نوشتن، مثلاً نصب داخل Program Files) + جزئیات فنی قابل کپی
     if (widget.bootError != null) {
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Material(
           child: BlockedPage(
             title: 'خطا در راه‌اندازی برنامه',
-            message: 'برنامه نتوانست پایگاه‌داده محلی را باز کند:\n'
-                '${widget.bootError}\n\n'
-                'لطفاً از نصب کامل فایل نصبی مطمئن شوید و دوباره تلاش کنید. '
-                'اگر مشکل ادامه داشت با پشتیبانی تماس بگیرید.',
+            message: 'برنامه نتوانست پایگاه‌داده محلی را باز کند.\n\n'
+                'راهکارهای سریع:\n'
+                '۱) اگر برنامه داخل Program Files نصب شده، یک‌بار آن را با '
+                '«Run as administrator» اجرا کنید، یا نصب را در مسیر پیش‌فرض '
+                '(%LOCALAPPDATA%\\Programs\\JSHDashboard) دوباره انجام دهید.\n'
+                '۲) مطمئن شوید فایل نصبی کامل است (نسخه نصب‌کننده در GitHub Releases).\n'
+                '۳) اگر مشکل ادامه داشت، با پشتیبانی تماس بگیرید و متن فنی زیر را بفرستید.',
+            details: widget.bootError.toString(),
             showRetry: true,
+            retryLabel: 'تلاش دوباره',
             onRetry: () async {
               try {
                 await s.init();

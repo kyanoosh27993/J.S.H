@@ -5,6 +5,10 @@ analyzer:
     strict-casts: false
   errors:
     unused_import: warning
+  exclude:
+    - build/**
+    - android/**
+    - windows/**
 
 linter:
   rules:

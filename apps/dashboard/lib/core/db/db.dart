@@ -10,6 +10,29 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import '../services/install_paths.dart';
 import '../services/auth_service.dart' show AuthSeed;
 
+/// v0.14.2 — استثنای روشن برای خطای باز کردن بانک:
+/// پیام کاربرپسند + مسیر + دلیل فنی، به‌جای استثنای خام SqliteFfiException
+/// (خطای SQLite کد ۱۴ = SQLITE_CANTOPEN یعنی پوشه/فایل بانک قابل ساخت نیست)
+class DbOpenException implements Exception {
+  /// مسیری که تلاش شد بانک در آن باز شود
+  final String path;
+
+  /// توضیح تصمیم مسیر (پرتابل/fallback/عادی)
+  final String note;
+
+  /// متن فنی استثنای اصلی (برای پشتیبانی)
+  final String technical;
+
+  DbOpenException({required this.path, required this.note, required this.technical});
+
+  @override
+  String toString() =>
+      'باز کردن پایگاه‌داده ممکن نشد (خطای SQLite کد ۱۴ — دسترسی نوشتن به پوشه داده‌ها).\n'
+      'مسیر داده‌ها: $path\n'
+      '$note\n'
+      'جزئیات فنی: $technical';
+}
+
 /// DDL کامل — جدول‌های فازهای بعدی هم از الان ساخته می‌شوند تا مهاجرت لازم نباشد.
 const String kSchema = '''
 CREATE TABLE IF NOT EXISTS settings (
@@ -225,12 +248,28 @@ class Db {
     sqfliteFfiInit();
     databaseFactory = databaseFactoryFfi;
     // فاز ۸ — بند ۰: در حالت پرتابل، بانک در پوشه نصب ساخته می‌شود
+    // v0.14.2: اگر پوشه نصب بدون مجوز نوشتن باشد، InstallPaths به‌صورت خودکار
+    // به مسیر امن کاربر برمی‌گردد (رفع خطای SQLite کد ۱۴)
     final baseDir = await InstallPaths.resolveBaseDir();
+    // اطمینان از وجود پوشه پایه (پروب نصب‌کننده ممکن است فایل‌ساز نباشد)
+    try {
+      final d = Directory(baseDir);
+      if (!await d.exists()) await d.create(recursive: true);
+    } catch (_) {}
     final path = p.join(baseDir, 'jsh_dashboard.db');
-    final db = await databaseFactory.openDatabase(
-      path,
-      options: OpenDatabaseOptions(version: 1),
-    );
+    final Database db;
+    try {
+      db = await databaseFactory.openDatabase(
+        path,
+        options: OpenDatabaseOptions(version: 1),
+      );
+    } catch (e) {
+      throw DbOpenException(
+        path: path,
+        note: InstallPaths.lastNote,
+        technical: e.toString(),
+      );
+    }
     await db.execute('PRAGMA foreign_keys = ON');
     await db.execute(kSchema);
     await _migrate(db);
@@ -399,7 +438,25 @@ SELECT id, ticket_id, number, total, discount, paid, remaining, issued_at, pdf_p
   }
 
   /// پشتیبان دستی ساده به مسیر دلخواه (توسعه S-19 در فاز ۴)
+  ///
+  /// v0.14.2 — اسنپ‌شات یکپارچه: ابتدا `VACUUM INTO` اجرا می‌شود که
+  /// کپی‌ای سازگار (consistent) حتی حین اتصال فعال می‌سازد و همه تراکنش‌های
+  /// ثبت‌شده را قطعی شامل است؛ اگر SQLite/مسیر اجازه نداد، به روش کپی فایل
+  /// برمی‌گردیم (رفتار قبلی).
   static Future<String> backupTo(String targetPath) async {
+    final db = _db;
+    if (db != null) {
+      try {
+        final target = File(targetPath);
+        if (await target.exists()) await target.delete();
+        // VACUUM INTO روی مسیر موجود خطا می‌دهد — ابتدا پاک می‌کنیم
+        final safe = targetPath.replaceAll("'", "''");
+        await db.execute("VACUUM INTO '$safe'");
+        return targetPath;
+      } catch (_) {
+        // افتادن به کپی فایل (رفتار قبلی)
+      }
+    }
     final src = await dbPath();
     final srcFile = File(src);
     if (!await srcFile.exists()) throw Exception('بانک اطلاعاتی یافت نشد');

@@ -8,8 +8,10 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:jsh_service_dashboard/core/db/db.dart';
+import 'package:jsh_service_dashboard/core/models.dart';
 import 'package:jsh_service_dashboard/core/repos.dart';
 import 'package:jsh_service_dashboard/core/services/backup_service.dart';
 
@@ -143,5 +145,34 @@ void main() {
     expect(attFile.existsSync(), isTrue,
         reason: 'عکس اتچ‌شده باید با بازیابی برگردد');
     expect(await attFile.readAsBytes(), [1, 2, 3, 4, 5, 6, 7, 8]);
+  });
+
+  test('v0.14.2 — بک‌آپ حین اتصال باز، آخرین تراکنش‌ها را کامل دارد (VACUUM INTO)',
+      () async {
+    final db = await Db.instance();
+    // رکورد تازه درست قبل از بک‌آپ — باید در اسنپ‌شات باشد
+    final cid = await CustomerRepo.insert(
+        Customer(name: 'تراکنش لحظه بک‌آپ', phone: '09140000000'));
+
+    final backupPath = await Db.backupTo(p.join(
+        await BackupService.backupDir(), 'JSH_snapshot_test.db'));
+    expect(File(backupPath).existsSync(), isTrue);
+
+    // اسنپ‌شات مستقل را باز می‌کنیم و رکورد لحظه‌ای را چک می‌کنیم
+    final snap = await openDatabase(backupPath, readOnly: true);
+    final rows = await snap.rawQuery(
+        "SELECT COUNT(*) c FROM customers WHERE name = 'تراکنش لحظه بک‌آپ'");
+    expect((rows.first['c'] ?? 0) as int, 1,
+        reason:
+            'بک‌آپ VACUUM INTO باید همه تراکنش‌های ثبت‌شده را شامل باشد');
+    final integ = ((await snap.rawQuery('PRAGMA integrity_check'))
+            .first
+            .values
+            .first as String)
+        .toLowerCase();
+    expect(integ, 'ok');
+    await snap.close();
+    // رکورد منبع هنوز سر جایش است
+    expect(await CustomerRepo.byId(cid), isNotNull);
   });
 }
