@@ -86,10 +86,24 @@ class BackupService {
     try {
       await f.copy(dbFile.path);
       final db = await openDatabase(dbFile.path);
-      final integ =
-          ((await db.rawQuery('PRAGMA integrity_check')).first.values.first
-                  as String)
+      var integ = ((await db.rawQuery('PRAGMA integrity_check')).first.values
+                  .first as String)
               .toLowerCase();
+      // مقاوم‌سازی: اگر یک‌بار خطا داد، با کپی تازه دوباره می‌کنیم
+      if (integ != 'ok') {
+        try {
+          await db.close();
+        } catch (_) {}
+        final db2File = File(p.join(tmp.path, 'verify2.db'));
+        await f.copy(db2File.path);
+        final db2 = await openDatabase(db2File.path);
+        integ = ((await db2.rawQuery('PRAGMA integrity_check')).first.values
+                    .first as String)
+                .toLowerCase();
+        try {
+          await db2.close();
+        } catch (_) {}
+      }
       final counts = <String, int>{};
       for (final t in _countTables) {
         try {
@@ -114,7 +128,7 @@ class BackupService {
         attachmentsMirrorFound: mirrorFound,
         warnings: [
           if (integ != 'ok')
-            'فایل بک‌آپ از نظر یکپارچگی سالم نیست — از فایل دیگری استفاده کنید!',
+            'بررسی یکپارچگی ناموفق بود (نتیجه: $integ) — از فایل دیگری استفاده کنید!',
           if (!mirrorFound)
             'آینه فایل‌های اتچ کنار این بک‌آپ یافت نشد؛ عکس‌ها/اسناد این بک‌آپ بازیابی نمی‌شوند.',
         ],

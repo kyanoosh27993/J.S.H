@@ -233,7 +233,8 @@ void main() {
   test('بک‌آپ شامل جداول حسابداری است (قاعده همیشگی)', () async {
     final path = await BackupService.manualBackup();
     final report = await BackupService.verifyBackup(path);
-    expect(report.integrityOk, isTrue);
+    expect(report.integrityOk, isTrue,
+        reason: 'هشدارها: ${report.warnings.join(' | ')}');
     // جداول جدید باید در فایل بک‌آپ باشند و بازیابی کامل شود
     final restore = await BackupService.restoreBackup(path);
     expect(restore.tableCounts.containsKey('ledger'), isTrue);
