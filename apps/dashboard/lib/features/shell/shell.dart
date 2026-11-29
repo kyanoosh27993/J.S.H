@@ -522,11 +522,12 @@ class _MainShellState extends State<MainShell> {
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Row(
-                mainAxisAlignment:
-                    MainAxisAlignment.center,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  // v0.15.1 — در حالت جمع‌شده فقط نقطه تم فعال (رفع سرریز ۱۲px)
                   for (final preset in ThemePreset.values)
-                    _themeDot(preset, cfg, open),
+                    if (open || cfg.preset == preset.key)
+                      _themeDot(preset, cfg, open),
                 ],
               ),
             ),
