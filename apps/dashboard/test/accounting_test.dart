@@ -237,9 +237,13 @@ void main() {
         reason: 'هشدارها: ${report.warnings.join(' | ')}');
     // جداول جدید باید در فایل بک‌آپ باشند و بازیابی کامل شود
     final restore = await BackupService.restoreBackup(path);
-    expect(restore.tableCounts.containsKey('ledger'), isTrue);
-    expect(restore.tableCounts.containsKey('purchase_invoices'), isTrue);
-    expect(restore.tableCounts.containsKey('account_ops'), isTrue);
-    expect(restore.tableCounts['purchase_invoices'], greaterThanOrEqualTo(1));
+    expect(restore.tableCounts.containsKey('ledger'), isTrue,
+        reason: 'جدول‌ها: ${restore.tableCounts} | هشدارها: ${restore.warnings.join(' | ')}');
+    expect(restore.tableCounts.containsKey('purchase_invoices'), isTrue,
+        reason: 'جدول‌ها: ${restore.tableCounts}');
+    expect(restore.tableCounts.containsKey('account_ops'), isTrue,
+        reason: 'جدول‌ها: ${restore.tableCounts}');
+    expect(restore.tableCounts['purchase_invoices'], greaterThanOrEqualTo(1),
+        reason: 'جدول‌ها: ${restore.tableCounts}');
   });
 }
