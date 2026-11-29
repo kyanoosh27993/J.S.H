@@ -182,7 +182,10 @@ void main() {
   test('۶) دستیار داخلی: کار روتین «پرینت فیش» و گزارش مالی', () async {
     final tickets = await TicketRepo.all();
     final code = tickets.first.code;
-    final r1 = await AssistantService.handle('پرینت فیش شماره $code');
+    // فاز ۱۳ (K-8) — چاپ از مسیر Registry: اول درخواست تایید، بعد اجرا
+    final ask = await AssistantService.handle('پرینت فیش شماره $code');
+    expect(ask.text, contains('تایید'));
+    final r1 = await AssistantService.handle('تایید');
     expect(r1.text, contains('ساخته شد'));
 
     final r2 = await AssistantService.handle('چقدر قابل وصول داریم؟');

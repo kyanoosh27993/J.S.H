@@ -19,6 +19,7 @@ import 'auth_service.dart';
 import 'backup_service.dart';
 import 'daily_report_service.dart';
 import 'home_stats_service.dart';
+import 'assistant_registry.dart';
 import 'pdf_service.dart';
 import 'forecast_service.dart';
 import 'reminder_service.dart';
@@ -89,6 +90,36 @@ class AssistantService {
       final picked = _pickClarification(norm);
       _lastOptions = const [];
       if (picked != null) return picked.run();
+    }
+
+    // ── فاز ۱۳ (K-8) — معماری Registry: اکشن‌های ثبت‌شده ماژول‌ها ──
+    // اکشن‌های تغییردهنده (چاپ/…) فقط با پیام «تایید» اجرا می‌شوند؛
+    // نتیجه یا خطای هر اجرا در پاسخ گزارش می‌شود.
+    if (AssistantRegistry.pendingConfirm != null) {
+      final a = AssistantRegistry.pendingConfirm!;
+      final params = AssistantRegistry.pendingParams;
+      if (norm == 'تایید' || norm == 'بله' || norm.contains('تایید')) {
+        AssistantRegistry.pendingConfirm = null;
+        AssistantRegistry.pendingParams = const {};
+        final res = await AssistantRegistry.run(a, params);
+        return AssistantReply(res.message);
+      }
+      // پیام دیگر — درخواست تایید منقضی می‌شود
+      AssistantRegistry.pendingConfirm = null;
+      AssistantRegistry.pendingParams = const {};
+    }
+    final registryMatch = AssistantRegistry.match(norm);
+    if (registryMatch != null) {
+      final (a, params) = registryMatch;
+      if (a.needsConfirm) {
+        AssistantRegistry.pendingConfirm = a;
+        AssistantRegistry.pendingParams = params;
+        return AssistantReply(
+            'درخواست: ${a.titleFa}.\nبرای اجرا بنویسید: «تایید» — '
+            'یا دستور دیگری بدهید تا لغو شود.');
+      }
+      final res = await AssistantRegistry.run(a, params);
+      return AssistantReply(res.message);
     }
 
     final code = _codeIn(norm);
