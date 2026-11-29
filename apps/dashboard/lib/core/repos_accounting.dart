@@ -6,10 +6,6 @@
 /// قواعد پست‌کردن در docs/v0.15_PHASES.md (فاز ۰) ثبت شده است.
 library;
 
-
-
-import 'dart:io';
-
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'db/db.dart';
@@ -174,6 +170,118 @@ class AccountingRepo {
     await db.delete('purchase_items', where: 'invoice_id=?', whereArgs: [id]);
     await db.delete('overhead_costs', where: 'invoice_id=?', whereArgs: [id]);
     await db.delete('purchase_invoices', where: 'id=?', whereArgs: [id]);
+  }
+
+  /// فاز ۷ (K-4): اصلاح سربرگ فاکتور خرید (شماره/تاریخ/تخفیف/یادداشت).
+  /// تغییر تخفیف، بستانکاری فروشنده در دفتر حساب را هم هم‌زمان اصلاح می‌کند
+  /// (بستانکار = کل − تخفیف) و در audit_log ثبت می‌شود.
+  static Future<void> updatePurchaseInvoiceMeta({
+    required int id,
+    String? number,
+    DateTime? date,
+    int? discount,
+    String? note,
+    int? userId,
+  }) async {
+    final db = await Db.instance();
+    final rows =
+        await db.query('purchase_invoices', where: 'id=?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) throw Exception('فاکتور خرید یافت نشد');
+    final inv = rows.first;
+    final upd = <String, Object?>{};
+    final changes = <String>[];
+    if (number != null && number.trim().isNotEmpty && number.trim() != '${inv['number']}') {
+      upd['number'] = number.trim();
+      changes.add('شماره: ${inv['number']} ← ${number.trim()}');
+    }
+    if (date != null) {
+      final d = date.toIso8601String();
+      if (d != '${inv['date']}') {
+        upd['date'] = d;
+        changes.add('تاریخ ← $d');
+      }
+    }
+    if (note != null && note != '${inv['note']}') {
+      upd['note'] = note;
+      changes.add('یادداشت ویرایش شد');
+    }
+    if (discount != null) {
+      if (discount < 0) throw Exception('تخفیف منفی مجاز نیست');
+      final oldD = ((inv['discount'] ?? 0) as num).toInt();
+      if (discount != oldD) {
+        if (discount > ((inv['total'] ?? 0) as num).toInt()) {
+          throw Exception('تخفیف نمی‌تواند از مبلغ کل بیشتر باشد');
+        }
+        upd['discount'] = discount;
+        // اصلاح بستانکاری فروشنده در دفتر حساب (بستانکار = کل − تخفیف)
+        final total = ((inv['total'] ?? 0) as num).toInt();
+        await db.update('ledger', {'credit': total - discount},
+            where: "ref_kind='purchase' AND ref_id=? AND credit>0",
+            whereArgs: [id]);
+        changes.add('تخفیف: $oldD ← $discount');
+      }
+    }
+    if (upd.isEmpty) return;
+    await db.update('purchase_invoices', upd, where: 'id=?', whereArgs: [id]);
+    await db.insert('audit_log', {
+      'action': 'purchase_meta_edit',
+      'detail': 'اصلاح فاکتور خرید #${inv['number']} — ${changes.join('، ')}'
+          '${userId != null ? ' — کاربر #$userId' : ''}',
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
+
+  /// فاز ۷ (K-4): تغییر گارانتی / انبار ذخیره یک قلم فاکتور خرید.
+  /// تغییر انبار، گردش انبار همان قلم از این فاکتور را همگام می‌کند و
+  /// هر دو تغییر در audit_log ثبت می‌شوند.
+  static Future<void> updatePurchaseItemFlags({
+    required int itemId,
+    required int invoiceId,
+    int? warrantyMonths,
+    bool? hasWarranty,
+    int? warehouseId,
+    int? userId,
+  }) async {
+    final db = await Db.instance();
+    final rows = await db
+        .query('purchase_items', where: 'id=?', whereArgs: [itemId], limit: 1);
+    if (rows.isEmpty) throw Exception('قلم یافت نشد');
+    final it = rows.first;
+    final changes = <String>[];
+    if (hasWarranty != null || warrantyMonths != null) {
+      final oldM = ((it['warranty_months'] ?? 0) as num).toInt();
+      final hw = (hasWarranty ??
+              (((it['has_warranty'] ?? 0) as num).toInt() == 1))
+          ? 1
+          : 0;
+      final wm = warrantyMonths ?? oldM;
+      if (wm < 0) throw Exception('مدت گارانتی منفی مجاز نیست');
+      await db.update('purchase_items', {'has_warranty': hw, 'warranty_months': wm},
+          where: 'id=?', whereArgs: [itemId]);
+      if (oldM != wm || hw != ((it['has_warranty'] ?? 0) as num).toInt()) {
+        changes.add('گارانتی: ${hw == 1 ? '$wm ماه' : 'بدون گارانتی'}');
+      }
+    }
+    if (warehouseId != null &&
+        warehouseId != ((it['warehouse_id'] ?? 0) as num).toInt()) {
+      await db.update('purchase_items', {'warehouse_id': warehouseId},
+          where: 'id=?', whereArgs: [itemId]);
+      // همگام‌سازی گردش انبار همان قلم از این فاکتور
+      await db.rawUpdate(
+          "UPDATE inventory_moves SET warehouse_id=? "
+          "WHERE ref_kind='purchase' AND ref_id=? AND item_name=? "
+          "AND COALESCE(part_id,-1)=?",
+          [warehouseId, invoiceId, it['name'], (it['part_id'] as int?) ?? -1]);
+      changes.add('انبار ذخیره ← انبار #$warehouseId');
+    }
+    if (changes.isEmpty) return;
+    await db.insert('audit_log', {
+      'action': 'purchase_item_edit',
+      'detail': 'قلم «${it['name']}» فاکتور خرید #$invoiceId — '
+          '${changes.join('، ')}'
+          '${userId != null ? ' — کاربر #$userId' : ''}',
+      'created_at': DateTime.now().toIso8601String(),
+    });
   }
 
   // ── دفتر حساب ──

@@ -28,12 +28,26 @@ class ProColumn<T> {
   });
 }
 
+/// فاز ۷ (K-4) — ستون عملیات مستقل با عنوان خودش
+/// (مطابق عکس «لیست خرید از فروشندگان»: سه ستون عملیات چاپ PDF/اکسل/پرینت)
+class ProActionColumn<T> {
+  final String label;
+  final double width;
+  final Widget Function(T) builder;
+  const ProActionColumn({
+    required this.label,
+    required this.builder,
+    this.width = 58,
+  });
+}
+
 class DataTablePro<T> extends StatefulWidget {
   final List<T> rows;
   final List<ProColumn<T>> columns;
   final String tableId; // برای پایدارسازی چیدمان
   final String Function(T)? searchIndex;
   final Widget Function(T)? rowAction;
+  final List<ProActionColumn<T>> actionColumns;
   final void Function(T)? onRowTap;
   final String sumLabel;
   final bool showSums;
@@ -45,6 +59,7 @@ class DataTablePro<T> extends StatefulWidget {
     required this.tableId,
     this.searchIndex,
     this.rowAction,
+    this.actionColumns = const [],
     this.onRowTap,
     this.sumLabel = 'جمع',
     this.showSums = true,
@@ -262,6 +277,18 @@ class _DataTableProState<T> extends State<DataTablePro<T>> {
         children: [
           for (final i in visibleIdx)
             _headerCell(i, cfg, p),
+          for (final ac in widget.actionColumns)
+            SizedBox(
+              width: ac.width,
+              height: 40,
+              child: Center(
+                child: AppText(ac.label,
+                    style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        color: p.textPrimary)),
+              ),
+            ),
           if (widget.rowAction != null)
             const SizedBox(width: 62, height: 40),
         ],
@@ -485,6 +512,11 @@ class _DataTableProState<T> extends State<DataTablePro<T>> {
                   ),
                 ),
               ),
+            for (final ac in widget.actionColumns)
+              SizedBox(
+                width: ac.width,
+                child: Center(child: ac.builder(row)),
+              ),
             if (widget.rowAction != null)
               SizedBox(width: 62, child: widget.rowAction!(row)),
           ],
@@ -520,6 +552,7 @@ class _DataTableProState<T> extends State<DataTablePro<T>> {
                 ),
               ),
             ),
+          for (final ac in widget.actionColumns) SizedBox(width: ac.width),
           if (widget.rowAction != null) const SizedBox(width: 62),
         ],
       ),

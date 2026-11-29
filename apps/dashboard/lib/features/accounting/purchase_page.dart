@@ -89,7 +89,7 @@ class _PurchasePageState extends State<PurchasePage> {
       barrierDismissible: false,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
-        child: _NewInvoiceDialog(
+        child: NewPurchaseInvoiceDialog(
           vendors: vendors,
           units: units,
           parts: parts,
@@ -553,7 +553,8 @@ class _PurchasePageState extends State<PurchasePage> {
 }
 
 // ═══ دیالوگ ثبت فاکتور خرید ═══
-class _NewInvoiceDialog extends StatefulWidget {
+// فاز ۷ (K-4): عمومی شد تا از تب‌های «خرید تسویه‌نشده/شده» صفحه فاکتورها هم استفاده شود
+class NewPurchaseInvoiceDialog extends StatefulWidget {
   final List<Map<String, Object?>> vendors;
   final List<Map<String, Object?>> units;
   final List<Map<String, Object?>> parts;
@@ -561,7 +562,7 @@ class _NewInvoiceDialog extends StatefulWidget {
   final List<Map<String, Object?>> banks;
   final List<Map<String, Object?>> warehouses;
 
-  const _NewInvoiceDialog({
+  const NewPurchaseInvoiceDialog({super.key,
     required this.vendors,
     required this.units,
     required this.parts,
@@ -570,10 +571,11 @@ class _NewInvoiceDialog extends StatefulWidget {
     required this.warehouses,
   });
   @override
-  State<_NewInvoiceDialog> createState() => _NewInvoiceDialogState();
+  State<NewPurchaseInvoiceDialog> createState() =>
+      _NewPurchaseInvoiceDialogState();
 }
 
-class _NewInvoiceDialogState extends State<_NewInvoiceDialog> {
+class _NewPurchaseInvoiceDialogState extends State<NewPurchaseInvoiceDialog> {
   Map<String, Object?>? vendor;
   final numberCtrl = TextEditingController();
   final noteCtrl = TextEditingController();

@@ -84,6 +84,7 @@ class ListPagePro<T> extends StatelessWidget {
   final String searchLabel;
   final String Function(T)? searchIndex;
   final Widget Function(T)? rowAction;
+  final List<ProActionColumn<T>> actionColumns; // فاز ۷ (K-4)
   final void Function(T)? onRowTap;
   final DateTime? from;
   final DateTime? to;
@@ -103,6 +104,7 @@ class ListPagePro<T> extends StatelessWidget {
     this.searchIndex,
     this.searchLabel = 'جستجو…',
     this.rowAction,
+    this.actionColumns = const [],
     this.onRowTap,
     this.from,
     this.to,
@@ -184,6 +186,7 @@ class ListPagePro<T> extends StatelessWidget {
           tableId: tableId,
           searchIndex: searchIndex,
           rowAction: rowAction,
+          actionColumns: actionColumns,
           onRowTap: onRowTap,
         ),
       ),

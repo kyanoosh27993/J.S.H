@@ -1,5 +1,5 @@
-/// فاکتورها — فاز ۵ (بند ۱۳)
-/// سربرگ‌های مجزا: پیش‌فاکتورها | فاکتورها | ابطال‌شده‌ها
+/// فاکتورها — فاز ۵ (بند ۱۳) + فاز ۷ (K-4)
+/// سربرگ‌های مجزا: پیش‌فاکتورها | فاکتورها | خرید تسویه‌نشده | خرید تسویه‌شده | ابطال‌شده‌ها
 /// هیچ فاکتوری حذف نمی‌شود؛ فقط ابطال می‌شود و به بخش ابطالی می‌رود.
 /// حذف کامل فقط توسط مدیر اصلی برنامه (بند ۱۳) + QR و باز کردن با شماره (بند ۶).
 library;
@@ -20,6 +20,7 @@ import '../../shared/widgets/list_page_pro.dart';
 import '../../shared/widgets/qr_box.dart';
 import '../orders/orders_page.dart' show printTicketReceipt, showFinancialsDialog;
 import '../tickets/ticket_detail.dart';
+import 'purchase_tabs.dart' show PurchaseTabView;
 
 class _InvoiceRow {
   final Map<String, Object?> inv;
@@ -348,7 +349,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: DefaultTabController(
-        length: 3,
+        length: 5,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -374,9 +375,12 @@ class _InvoicesPageState extends State<InvoicesPage> {
               ),
               const SizedBox(height: 6),
               const TabBar(
+                isScrollable: true,
                 tabs: [
                   Tab(text: 'پیش‌فاکتورها'),
                   Tab(text: 'فاکتورها'),
+                  Tab(text: 'خرید تسویه‌نشده'),
+                  Tab(text: 'خرید تسویه‌شده'),
                   Tab(text: 'ابطال‌شده‌ها'),
                 ],
               ),
@@ -386,6 +390,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
                     : TabBarView(children: [
                         _tab(pre, 'invoices_pre'),
                         _tab(fin, 'invoices_final'),
+                        const PurchaseTabView(settled: false),
+                        const PurchaseTabView(settled: true),
                         _tab(cancelled, 'invoices_cancelled', cancelled: true),
                       ]),
               ),
