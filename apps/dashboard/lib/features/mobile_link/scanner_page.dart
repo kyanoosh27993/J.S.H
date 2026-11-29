@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/db/db.dart';
+import '../../core/repos.dart';
 import '../accounting/purchase_page.dart';
 import '../tickets/ticket_detail.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -41,7 +42,24 @@ class _ScannerPageState extends State<ScannerPage> {
   Future<void> _onDetect(BarcodeCapture cap) async {
     final code = cap.barcodes.isEmpty ? null : cap.barcodes.first.rawValue;
     if (code == null || code.isEmpty || _busy) return;
+    // فاز ۳ (K-11) — QR جفت‌سازی دسکتاپ: JSH-PAIR:http://ip:port|CODE
+    if (await _tryPairingQr(code)) return;
     await _lookup(code);
+  }
+
+  /// خواندن QR جفت‌سازی از PC — ذخیره هاست + نمایش کد
+  Future<bool> _tryPairingQr(String raw) async {
+    final parsed = PairService.parsePairingQr(raw);
+    if (parsed == null) return false;
+    final (host, pairCode) = parsed;
+    await SettingsRepo.set(PairService.keyHost, host);
+    if (!mounted) return true;
+    setState(() {
+      _busy = false;
+      _message = 'اتصال به PC ذخیره شد: $host'
+          '${pairCode.isEmpty ? '' : ' — کد جفت‌سازی: $pairCode'}';
+    });
+    return true;
   }
 
   // v0.15 فاز ۹ — هدایت مستقیم فاکتور: QR/بارکد فاکتور خرید یا فروش
@@ -113,6 +131,8 @@ WHERE i.number = ? LIMIT 1''', [q]);
         });
         return;
       }
+      // فاز ۳ (K-11) — QR جفت‌سازی از گالری هم پشتیبانی می‌شود
+      if (await _tryPairingQr(code)) return;
       await _lookup(code);
     } catch (e) {
       if (!mounted) return;

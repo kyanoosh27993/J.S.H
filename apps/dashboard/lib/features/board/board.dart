@@ -181,13 +181,52 @@ class _BoardPageState extends State<BoardPage> {
                 ],
               ),
             ),
+            // فاز ۳ (K-10) — برچسب فیلترهای فعال + دکمه پاک‌سازی سریع
+            if (query.isNotEmpty || statusFilter != 'all' || userFilter != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Wrap(spacing: 6, runSpacing: 4, children: [
+                  if (query.isNotEmpty)
+                    _filterChip('جستجو: $query', () => setState(() => query = '')),
+                  if (statusFilter != 'all')
+                    _filterChip('وضعیت: ${statusLabel(statusFilter)}',
+                        () => setState(() => statusFilter = 'all')),
+                  if (userFilter != null)
+                    _filterChip(
+                        'مسئول: ${userNames[userFilter] ?? '-'}',
+                        () => setState(() => userFilter = null)),
+                  ActionChip(
+                    avatar: const Icon(Icons.filter_alt_off, size: 15),
+                    label: const Text('پاک‌سازی همه فیلترها',
+                        style: TextStyle(fontSize: 11.5)),
+                    onPressed: () => setState(() {
+                      query = '';
+                      statusFilter = 'all';
+                      userFilter = null;
+                    }),
+                  ),
+                ]),
+              ),
             const SizedBox(height: 10),
             Expanded(
               child: loading
                   ? const Center(child: CircularProgressIndicator())
                   : _filtered.isEmpty
-                      ? const Center(
-                          child: Text('سفارشی با این فیلترها نیست'),
+                      ? Center(
+                          child: Column(mainAxisSize: MainAxisSize.min, children: [
+                            const Text('سفارشی با این فیلترها نیست'),
+                            // فاز ۳ (K-10) — دکمه پاک‌سازی فیلتر در حالت خالی
+                            const SizedBox(height: 8),
+                            OutlinedButton.icon(
+                              icon: const Icon(Icons.filter_alt_off, size: 17),
+                              label: const Text('پاک‌سازی فیلترها و نمایش همه'),
+                              onPressed: () => setState(() {
+                                query = '';
+                                statusFilter = 'all';
+                                userFilter = null;
+                              }),
+                            ),
+                          ]),
                         )
                       : ListView.builder(
                           padding: const EdgeInsets.only(bottom: 12),
@@ -199,6 +238,16 @@ class _BoardPageState extends State<BoardPage> {
           ],
         ),
       ),
+    );
+  }
+
+  // فاز ۳ (K-10) — چیپ برچسب فیلتر فعال با دکمه حذف
+  Widget _filterChip(String label, VoidCallback onRemove) {
+    return ActionChip(
+      visualDensity: VisualDensity.compact,
+      avatar: const Icon(Icons.close, size: 14),
+      label: Text(label, style: const TextStyle(fontSize: 11.5)),
+      onPressed: onRemove,
     );
   }
 

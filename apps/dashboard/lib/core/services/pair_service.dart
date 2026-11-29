@@ -43,6 +43,18 @@ class PairService {
     return h.trim();
   }
 
+  /// فاز ۳ (K-11) — رمزگشایی QR جفت‌سازی دسکتاپ
+  /// قالب: JSH-PAIR:http://ip:port|کد۶رقمی
+  static (String host, String code)? parsePairingQr(String raw) {
+    if (!raw.startsWith('JSH-PAIR:')) return null;
+    final body = raw.substring('JSH-PAIR:'.length);
+    final parts = body.split('|');
+    final host = parts.isEmpty ? '' : normalizeHost(parts.first.trim());
+    if (host.isEmpty) return null;
+    final code = parts.length > 1 ? parts[1].trim() : '';
+    return (host, code);
+  }
+
   static Future<String?> host() async {
     final v = await SettingsRepo.get(keyHost, '');
     if (v.isEmpty) return null;

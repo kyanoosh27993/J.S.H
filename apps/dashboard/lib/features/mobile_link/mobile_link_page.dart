@@ -6,6 +6,8 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../../shared/widgets/qr_box.dart';
+
 import '../../core/constants.dart';
 import '../../core/services/mobile_link_service.dart';
 
@@ -96,6 +98,18 @@ class _MobileLinkPageState extends State<MobileLinkPage> {
                         letterSpacing: 6,
                         fontWeight: FontWeight.bold),
                   ),
+                  // فاز ۳ (K-11) — QR جفت‌سازی روی دسکتاپ: گوشی با اسکن
+                  // همین کد، آدرس PC و کد جفت‌سازی را یک‌جا می‌گیرد
+                  if (st.running && st.pairingCode.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    const Text('اسکن با گوشی — بدون تایپ:',
+                        style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 6),
+                    QrBox(
+                      data: 'JSH-PAIR:${st.url}|${st.pairingCode}',
+                      size: 120,
+                    ),
+                  ],
                 ],
               ),
             ),
