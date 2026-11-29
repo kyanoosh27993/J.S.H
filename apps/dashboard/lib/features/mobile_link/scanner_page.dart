@@ -7,6 +7,10 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+
+import '../../core/db/db.dart';
+import '../accounting/purchase_page.dart';
+import '../tickets/ticket_detail.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/constants.dart';
@@ -40,11 +44,44 @@ class _ScannerPageState extends State<ScannerPage> {
     await _lookup(code);
   }
 
+  // v0.15 فاز ۹ — هدایت مستقیم فاکتور: QR/بارکد فاکتور خرید یا فروش
+  Map<String, Object?>? _purchaseHit;
+  Map<String, Object?>? _saleHit;
+
   Future<void> _lookup(String q) async {
     setState(() {
       _busy = true;
       _message = 'در حال جستجوی «$q»…';
+      _purchaseHit = null;
+      _saleHit = null;
     });
+    final db = await Db.instance();
+    final pur = await db.query('purchase_invoices',
+        where: 'number=?', whereArgs: [q], limit: 1);
+    if (pur.isNotEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _purchaseHit = pur.first;
+        _message = 'فاکتور خرید «$q» پیدا شد';
+      });
+      return;
+    }
+    final sale = await db.rawQuery('''
+SELECT i.number, t.id tid, t.code tcode, c.name cname
+FROM invoices i
+JOIN tickets t ON t.id = i.ticket_id
+JOIN customers c ON c.id = t.customer_id
+WHERE i.number = ? LIMIT 1''', [q]);
+    if (sale.isNotEmpty) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _saleHit = sale.first;
+        _message = 'فاکتور «$q» مربوط به سفارش ${sale.first['tcode']} پیدا شد';
+      });
+      return;
+    }
     final res = await PairService.scan(q);
     if (!mounted) return;
     setState(() {
@@ -53,6 +90,50 @@ class _ScannerPageState extends State<ScannerPage> {
       _selected = res.isNotEmpty ? res.first : null;
       _message = res.isEmpty ? 'سفارشی برای «$q» یافت نشد' : null;
     });
+  }
+
+  /// اسکن QR/بارکد از عکس داخل گوشی (گالری)
+  Future<void> _scanFromGallery() async {
+    try {
+      final f = await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (f == null || !mounted) return;
+      setState(() {
+        _busy = true;
+        _message = 'در حال خواندن تصویر…';
+      });
+      final cap = await MobileScannerController().analyzeImage(f.path);
+      final code = cap?.barcodes.isNotEmpty == true
+          ? cap!.barcodes.first.rawValue
+          : null;
+      if (!mounted) return;
+      if (code == null || code.isEmpty) {
+        setState(() {
+          _busy = false;
+          _message = 'در این تصویر QR/بارکد قابل خواندن پیدا نشد';
+        });
+        return;
+      }
+      await _lookup(code);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _message = 'خطا در خواندن تصویر: $e';
+      });
+    }
+  }
+
+  Future<void> _openPurchaseHit() async {
+    await Navigator.push(
+        context, MaterialPageRoute(builder: (_) => const PurchasePage()));
+    _lookup('${_purchaseHit?['number']}');
+  }
+
+  Future<void> _openSaleHit() async {
+    final tid = _saleHit?['tid'] as int?;
+    if (tid == null) return;
+    await Navigator.push(context,
+        MaterialPageRoute(builder: (_) => TicketDetailPage(ticketId: tid)));
   }
 
   Future<void> _pickAndUpload(bool fromCamera) async {
@@ -109,12 +190,55 @@ class _ScannerPageState extends State<ScannerPage> {
                 ),
               ]),
             ),
+            // v0.15 — بنر هدایت مستقیم به فاکتور پس از اسکن
+            if (_purchaseHit != null)
+              Card(
+                color: Colors.teal.shade50,
+                child: ListTile(
+                  dense: true,
+                  leading: const Icon(Icons.shopping_cart_rounded,
+                      color: Colors.teal),
+                  title: Text('فاکتور خرید ${_purchaseHit!['number']}',
+                      style: const TextStyle(fontSize: 13)),
+                  subtitle: Text('${_purchaseHit!['vendor_name']}',
+                      style: const TextStyle(fontSize: 11.5)),
+                  trailing: FilledButton(
+                      onPressed: _openPurchaseHit,
+                      child: const Text('نمایش', style: TextStyle(fontSize: 12))),
+                ),
+              ),
+            if (_saleHit != null)
+              Card(
+                color: Colors.blue.shade50,
+                child: ListTile(
+                  dense: true,
+                  leading:
+                      const Icon(Icons.receipt_long_rounded, color: Colors.blue),
+                  title: Text(
+                      'فاکتور ${_saleHit!['number']} — سفارش ${_saleHit!['tcode']}',
+                      style: const TextStyle(fontSize: 13)),
+                  subtitle: Text('${_saleHit!['cname']}',
+                      style: const TextStyle(fontSize: 11.5)),
+                  trailing: FilledButton(
+                      onPressed: _openSaleHit,
+                      child: const Text('نمایش', style: TextStyle(fontSize: 12))),
+                ),
+              ),
             Expanded(
               flex: 5,
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
                   children: [
+                    Row(children: [
+                      OutlinedButton.icon(
+                        icon: const Icon(Icons.image_search, size: 16),
+                        label: const Text('اسکن از گالری',
+                            style: TextStyle(fontSize: 12)),
+                        onPressed: _busy ? null : _scanFromGallery,
+                      ),
+                    ]),
+                    const SizedBox(height: 8),
                     Row(children: [
                       Expanded(
                         child: TextField(

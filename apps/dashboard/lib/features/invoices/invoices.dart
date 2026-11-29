@@ -10,11 +10,13 @@ import '../../core/db/db.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
+import '../../core/services/xlsx_export_service.dart';
 import '../../core/services/attach_service.dart';
 import '../../core/services/print_form_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
+import '../../shared/widgets/list_page_pro.dart';
 import '../../shared/widgets/qr_box.dart';
 import '../orders/orders_page.dart' show printTicketReceipt, showFinancialsDialog;
 import '../tickets/ticket_detail.dart';
@@ -394,12 +396,80 @@ class _InvoicesPageState extends State<InvoicesPage> {
     );
   }
 
+  // v0.15 فاز ۸ — الگوی عمومی لیست: بازه تاریخی + خروجی اکسل
+  DateTime? _from;
+  DateTime? _to;
+
+  List<_InvoiceRow> _rangeFilter(List<_InvoiceRow> list) {
+    if (_from == null && _to == null) return list;
+    return list.where((r) {
+      final d = DateTime.tryParse('${r.inv['issued_at']}');
+      if (d == null) return true;
+      if (_from != null && d.isBefore(_from!)) return false;
+      if (_to != null &&
+          d.isAfter(_to!.add(const Duration(days: 1)))) return false;
+      return true;
+    }).toList();
+  }
+
+  Future<void> _exportExcel(List<_InvoiceRow> list, String title) async {
+    try {
+      final rows = _rangeFilter(list);
+      final path = await saveXlsxReport(
+        baseName: 'invoices',
+        title: title,
+        header: ['شماره سند', 'مشتری', 'تاریخ', 'مبلغ', 'تخفیف', 'مانده'],
+        rows: [
+          for (final r in rows)
+            [
+              r.number,
+              r.customer,
+              shamsiDate(DateTime.tryParse('${r.inv['issued_at']}') ?? DateTime.now()),
+              '${r.total}',
+              '${r.discount}',
+              '${(r.total - r.discount - r.paid).clamp(0, 1 << 62)}',
+            ],
+        ],
+        sumRow: [
+          'جمع', '', '',
+          '${rows.fold<int>(0, (s, r) => s + r.total)}',
+          '${rows.fold<int>(0, (s, r) => s + r.discount)}',
+          '${rows.fold<int>(0, (s, r) => s + (r.total - r.discount - r.paid).clamp(0, 1 << 62))}',
+        ],
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('اکسل ذخیره شد: $path')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('خطا: $e')));
+    }
+  }
+
   Widget _tab(List<_InvoiceRow> list, String tableId,
       {bool cancelled = false}) {
+    final filtered = _rangeFilter(list);
     return Column(
       children: [
-        _summaryBar(list, cancelledTab: cancelled),
-        Expanded(child: _table(list, tableId)),
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          DateRangeBar(
+            from: _from,
+            to: _to,
+            onChanged: (f, t) => setState(() {
+              _from = f;
+              _to = t;
+            }),
+          ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.table_view, size: 16),
+            label: const Text('خروجی اکسل'),
+            onPressed: () =>
+                _exportExcel(list, cancelled ? 'فاکتورهای ابطالی' : 'فاکتورها'),
+          ),
+        ]),
+        _summaryBar(filtered, cancelledTab: cancelled),
+        Expanded(child: _table(filtered, tableId)),
       ],
     );
   }
