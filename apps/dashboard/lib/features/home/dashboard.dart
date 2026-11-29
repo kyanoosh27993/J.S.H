@@ -255,11 +255,14 @@ class _DashboardPageState extends State<DashboardPage> {
       child: ListView(
         padding: const EdgeInsets.all(18),
         children: [
+          // v0.15.1 — Flexible: در پنجره باریک، متن دو خطی می‌شود نه سرریز
           Row(
             children: [
-              AppText('سلام! وضعیت امروز فروشگاه',
-                  style: Theme.of(context).textTheme.titleLarge),
-              const Spacer(),
+              Flexible(
+                child: AppText('سلام! وضعیت امروز فروشگاه',
+                    style: Theme.of(context).textTheme.titleLarge),
+              ),
+              const SizedBox(width: 10),
               Card(
                 child: Padding(
                   padding:
