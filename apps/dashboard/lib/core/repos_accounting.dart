@@ -345,8 +345,9 @@ FROM ledger GROUP BY party_type, party_id ORDER BY balance DESC''');
 // ═══ موتور حسابداری — پست‌کردن خودکار ═══
 class AccountingService {
   /// ثبت فاکتور خرید: بستانکار شدن فروشنده + ورود کالا به انبار
-  /// [items]: {name, qty, unitId, unitName, unitCost, partId?, hasWarranty,
-  /// warrantyMonths, note}
+  /// [items]: {name, qty, unitId, unitName, unitCost, partId?,
+  /// has_warranty/hasWarranty, warranty_months/warrantyMonths, note}
+  /// (فاز ۹: هر دو قرارداد کلید پذیرفته می‌شود — فرم خرید snake_case است)
   /// [initialPays]: {amount, source('cashbox'|'bank'), sourceId, fishNo, date}
   static Future<int> createPurchaseInvoice({
     required String number,
@@ -394,9 +395,18 @@ class AccountingService {
         'unit_id': it['unitId'],
         'unit_name': it['unitName'] ?? 'عدد',
         'unit_cost': unitCost,
+        // فاز ۹: هر دو کلید has_warranty/hasWarranty پذیرفته می‌شود
         'has_warranty':
-            (it['has_warranty'] == true || it['has_warranty'] == 1) ? 1 : 0,
-        'warranty_months': ((it['warranty_months'] as num?)?.toInt() ?? 0),
+            (it['has_warranty'] == true ||
+                    it['has_warranty'] == 1 ||
+                    it['hasWarranty'] == true ||
+                    it['hasWarranty'] == 1)
+                ? 1
+                : 0,
+        'warranty_months':
+            (((it['warranty_months'] ?? it['warrantyMonths']) as num?)
+                        ?.toInt() ??
+                    0),
         'cost_price': unitCost,
         'warehouse_id': itemWh,
         'note': it['note'] ?? '',

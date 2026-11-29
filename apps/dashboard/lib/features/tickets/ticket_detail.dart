@@ -16,6 +16,7 @@ import '../attachments/desktop_camera_page.dart';
 import '../../core/services/supervisor_service.dart';
 import '../../core/services/delivery_service.dart';
 import '../../core/services/reminder_service.dart';
+import '../../core/services/warranty_guard_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/attachment_viewer.dart';
 import '../../shared/widgets/qr_box.dart';
@@ -283,7 +284,50 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
         : int.tryParse(toEnglishDigits(itemQty.text)) ?? 1;
     // تخفیف با قیمت منفی ذخیره می‌شود تا از جمع کم شود
     final price = isDiscount ? -amount : amount;
+    final months = (isDiscount || isDamage)
+        ? 0
+        : int.tryParse(toEnglishDigits(warrantyMonths.text)) ?? 0;
     if (itemDesc.text.trim().isEmpty || amount <= 0) return;
+    // فاز ۹ (K-6) — هشدار «گارانتی ما > گارانتی فروشنده» با تایید کاربر + لاگ
+    final monthsOut = months;
+    if (await WarrantyGuardService.needsWarning(
+        name: itemDesc.text.trim(), saleMonths: monthsOut)) {
+      if (!mounted) return;
+      final vendor = await WarrantyGuardService.vendorMonthsFor(
+          name: itemDesc.text.trim());
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('هشدار گارانتی'),
+            content: Text(
+                'گارانتی ما (${toPersianDigits('$monthsOut')} ماه) بیشتر از '
+                'گارانتی فروشنده (${toPersianDigits('${vendor ?? 0}')} ماه) '
+                'برای «${itemDesc.text.trim()}» است.\n\n'
+                'در صورت تایید، این انتخاب در لاگ حسابرسی ثبت می‌شود.'),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('اصلاح مدت')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('تایید و ادامه')),
+            ],
+          ),
+        ),
+      );
+      if (ok != true) return;
+      final me = AppSession.I.currentUser;
+      await WarrantyGuardService.acknowledgeOverWarranty(
+        ticketId: widget.ticketId,
+        itemName: itemDesc.text.trim(),
+        saleMonths: monthsOut,
+        vendorMonths: vendor ?? 0,
+        userId: me?.id ?? 0,
+        userName: me?.username ?? 'کاربر #${me?.id ?? 0}',
+      );
+    }
     await TicketItemRepo.insert(TicketItem(
       ticketId: widget.ticketId,
       kind: itemKind == 'part' ? 'part' : 'service',
@@ -291,9 +335,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
       description: itemDesc.text.trim(),
       qty: qty,
       price: price,
-      warrantyMonths: (isDiscount || isDamage)
-          ? 0
-          : int.tryParse(toEnglishDigits(warrantyMonths.text)) ?? 0,
+      warrantyMonths: monthsOut,
     ));
     itemDesc.clear();
     itemPrice.clear();

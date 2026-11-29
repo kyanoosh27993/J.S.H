@@ -1,13 +1,17 @@
-/// ماژول گارانتی — فاز ۲ + فاز ۶ (بند ۱۵) + فاز ۹ (بند ۲۵)
+/// ماژول گارانتی — فاز ۲ + فاز ۶ (بند ۱۵) + فاز ۹ (بند ۲۵، K-6)
 /// دفتر گارانتی قلم‌به‌قلم: هر قلم گارانتی‌دار سفارش‌های تحویل‌شده و
 /// رکوردهای warranty_records در یک فهرست گروه‌بندی‌شده بر پایه سفارش؛
 /// روز باقیمانده رنگ‌بندی‌شده، دو تب «فعال» و «منقضی/غیرفعال» (بند ۲۵:
 /// منقضی‌ها در تب غیرفعال)، برگه اقدام هر ردیف: مشاهده سفارش / مشاهده فاکتور /
 /// کاهش یا ابطال گارانتی / افزایش مدت — ثبت در warranty_adjusts + حسابرسی.
+/// فاز ۹ (K-6): دو لیست جدا «فروخته‌شده ما / خریداری‌شده از فروشنده» +
+/// اقلام گارانتی‌دار فاکتورهای ابطالی در هیچ لیستی (فلگ status) +
+/// هشدار «گارانتی ما > گارانتی فروشنده» با تایید کاربر و لاگ (در فرم اقلام سفارش).
 library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/db/db.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
@@ -70,6 +74,39 @@ class _LedgerRow {
   }
 }
 
+/// فاز ۹ (K-6) — یک ردیف گارانتی خرید از فروشنده (لیست «خریداری‌شده از فروشنده»)
+class _PurchaseWRow {
+  final String invoiceNumber;
+  final String vendorName;
+  final DateTime date;
+  final String itemName;
+  final int qty;
+  final int months;
+  final int unitCost;
+  _PurchaseWRow({
+    required this.invoiceNumber,
+    required this.vendorName,
+    required this.date,
+    required this.itemName,
+    required this.qty,
+    required this.months,
+    required this.unitCost,
+  });
+  DateTime get end =>
+      DateTime(date.year, date.month + months, date.day);
+  int get daysLeft => end.difference(DateTime.now()).inDays;
+  String get daysFa {
+    if (daysLeft < 0) return 'منقضی — ${toPersianDigits('${-daysLeft}')} روز پیش';
+    return '${toPersianDigits('$daysLeft')} روز';
+  }
+
+  String get statusFa {
+    if (daysLeft < 0) return 'منقضی';
+    if (daysLeft <= 30) return 'نزدیک انقضا';
+    return 'فعال';
+  }
+}
+
 class WarrantyPage extends StatefulWidget {
   const WarrantyPage({super.key});
 
@@ -79,8 +116,10 @@ class WarrantyPage extends StatefulWidget {
 
 class _WarrantyPageState extends State<WarrantyPage> {
   List<_LedgerRow> allRows = [];
+  List<_PurchaseWRow> purchaseRows = []; // فاز ۹ (K-6)
   bool loading = true;
   bool showInactive = false; // بند ۲۵ — تب فعال / منقضی و غیرفعال
+  bool showPurchase = false; // فاز ۹ — دو لیست جدا
   String query = '';
   int defaultMonths = 6;
 
@@ -95,6 +134,21 @@ class _WarrantyPageState extends State<WarrantyPage> {
     final cNames = await CustomerRepo.nameMap();
     final out = <_LedgerRow>[];
 
+    // فاز ۹ (K-6) — اقلام گارانتی‌دار فاکتورهای ابطال‌شده در هیچ لیست
+    // گارانتی نمی‌آیند: سفارشی که همه فاکتورهایش ابطالی‌اند حذف می‌شود
+    final db = await Db.instance();
+    final invRows =
+        await db.query('invoices', columns: ['ticket_id', 'status']);
+    final hasAnyInvoice = <int>{};
+    final hasActiveInvoice = <int>{};
+    for (final r in invRows) {
+      final tid = (r['ticket_id'] ?? 0) as int;
+      if (tid <= 0) continue;
+      hasAnyInvoice.add(tid);
+      if ('${r['status']}' != 'cancelled') hasActiveInvoice.add(tid);
+    }
+    bool excludedByCancel(int ticketId) =>
+        hasAnyInvoice.contains(ticketId) && !hasActiveInvoice.contains(ticketId);
     // بند ۲۵ — فرمول شروع قلم، همان فرمول WarrantyRepo.upsertForTicket است:
     // شروع = لحظه تحویل (آخرین به‌روزرسانی وضعیت سفارش = updatedAt هنگام
     // ثبت وضعیت delivered) و پایان = ماه شروع + ماه‌های گارانتی قلم.
@@ -102,6 +156,7 @@ class _WarrantyPageState extends State<WarrantyPage> {
     // تأیید شود — گارانتی قلم فقط از اقلام تحویل‌شده ساخته می‌شود.
     for (final t in tickets) {
       if (t.status != 'delivered') continue;
+      if (excludedByCancel(t.id!)) continue; // فاز ۹ — فاکتور ابطالی
       final its = await TicketItemRepo.byTicket(t.id!);
       final start = DateTime.tryParse(t.updatedAt) ?? DateTime.now();
       final adjusts = await WarrantyAdjustRepo.forTicket(t.id!);
@@ -154,10 +209,35 @@ class _WarrantyPageState extends State<WarrantyPage> {
       if (c != 0) return c;
       return a.daysLeft.compareTo(b.daysLeft);
     });
+
+    // فاز ۹ (K-6) — لیست گارانتی‌های خریداری‌شده از فروشنده
+    // (اقلام گارانتی‌دار فاکتورهای خرید؛ فاکتور حذف‌شده اصلاً ردیف ندارد)
+    final purRows = await db.rawQuery('''
+      SELECT pi.name AS item_name, pi.qty, pi.warranty_months,
+             pi.unit_cost, pin.number, pin.vendor_name, pin.date
+      FROM purchase_items pi
+      JOIN purchase_invoices pin ON pin.id = pi.invoice_id
+      WHERE pi.has_warranty = 1 AND pi.warranty_months > 0
+      ORDER BY pin.date DESC, pi.id DESC
+    ''');
+    final pur = [
+      for (final r in purRows)
+        _PurchaseWRow(
+          invoiceNumber: '${r['number']}',
+          vendorName: '${r['vendor_name']}',
+          date: DateTime.tryParse('${r['date']}') ?? DateTime.now(),
+          itemName: '${r['item_name']}',
+          qty: ((r['qty'] ?? 1) as num).toInt(),
+          months: ((r['warranty_months'] ?? 0) as num).toInt(),
+          unitCost: ((r['unit_cost'] ?? 0) as num).toInt(),
+        ),
+    ];
+
     final months = await WarrantyRepo.defaultMonths();
     if (!mounted) return;
     setState(() {
       allRows = out;
+      purchaseRows = pur;
       defaultMonths = months;
       loading = false;
     });
@@ -436,62 +516,121 @@ class _WarrantyPageState extends State<WarrantyPage> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(
+            // قاعده ۴ — سربرگ Wrap است تا در عرض باریک هم سرریز نکند
+            Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
                 AppText('دفتر گارانتی — قلم‌به‌قلم (بند ۲۵)',
                     style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(width: 10),
-                _chip('فعال', _nActive, p.success),
-                _chip('نزدیک انقضا', _nExpiring, p.warning),
-                _chip('منقضی/غیرفعال', _nInactive, p.danger),
-                const Spacer(),
-                SizedBox(
-                  width: 200,
-                  child: TextField(
-                    onChanged: (v) => setState(() => query = v),
-                    decoration: const InputDecoration(
-                      isDense: true,
-                      prefixIcon: Icon(Icons.search, size: 18),
-                      hintText: 'جستجوی سفارش/مشتری/قلم',
-                      border: OutlineInputBorder(),
+                // فاز ۹ (K-6) — دو لیست جدا: فروخته‌شده ما / خریداری‌شده از فروشنده
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(
+                        value: false,
+                        label: Text('فروخته‌شده ما'),
+                        icon: Icon(Icons.sell_outlined, size: 15)),
+                    ButtonSegment(
+                        value: true,
+                        label: Text('خریداری‌شده از فروشنده'),
+                        icon: Icon(Icons.storefront_outlined, size: 15)),
+                  ],
+                  selected: {showPurchase},
+                  onSelectionChanged: (s) =>
+                      setState(() => showPurchase = s.first),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            if (!showPurchase) ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  _chip('فعال', _nActive, p.success),
+                  _chip('نزدیک انقضا', _nExpiring, p.warning),
+                  _chip('منقضی/غیرفعال', _nInactive, p.danger),
+                  SizedBox(
+                    width: 200,
+                    child: TextField(
+                      onChanged: (v) => setState(() => query = v),
+                      decoration: const InputDecoration(
+                        isDense: true,
+                        prefixIcon: Icon(Icons.search, size: 18),
+                        hintText: 'جستجوی سفارش/مشتری/قلم',
+                        border: OutlineInputBorder(),
+                      ),
                     ),
                   ),
-                ),
-                IconButton(
-                  tooltip: 'به‌روزرسانی',
-                  icon: const Icon(Icons.refresh, size: 18),
-                  onPressed: () {
-                    setState(() => loading = true);
-                    _load();
-                  },
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            SegmentedButton<bool>(
-              segments: const [
-                ButtonSegment(value: false, label: Text('فعال')),
-                ButtonSegment(value: true, label: Text('منقضی/غیرفعال')),
-              ],
-              selected: {showInactive},
-              onSelectionChanged: (s) => setState(() => showInactive = s.first),
-            ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 6),
-              child: AppText(
-                'هنگام تحویل، گارانتی کل سفارش و هر قلم گارانتی‌دار جدا ثبت می‌شود؛ '
-                'کلیک روی هر ردیف: مشاهده سفارش، مشاهده فاکتور، کاهش/ابطال یا افزایش مدت '
-                '(تاریخ پایان آخرین تنظیم حاکم است).',
-                style: TextStyle(
-                    fontSize: 12, height: 1.7, color: p.textSecondary),
+                  IconButton(
+                    tooltip: 'به‌روزرسانی',
+                    icon: const Icon(Icons.refresh, size: 18),
+                    onPressed: () {
+                      setState(() => loading = true);
+                      _load();
+                    },
+                  ),
+                ],
               ),
-            ),
-            Expanded(
-              child: loading
-                  ? const Center(child: CircularProgressIndicator())
-                  : _buildLedger(p),
-            ),
+              const SizedBox(height: 8),
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: false, label: Text('فعال')),
+                  ButtonSegment(value: true, label: Text('منقضی/غیرفعال')),
+                ],
+                selected: {showInactive},
+                onSelectionChanged: (s) => setState(() => showInactive = s.first),
+              ),
+              const SizedBox(height: 8),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: AppText(
+                  'هنگام تحویل، گارانتی کل سفارش و هر قلم گارانتی‌دار جدا ثبت می‌شود؛ '
+                  'کلیک روی هر ردیف: مشاهده سفارش، مشاهده فاکتور، کاهش/ابطال یا افزایش مدت '
+                  '(تاریخ پایان آخرین تنظیم حاکم است). اقلام گارانتی‌دار فاکتورهای ابطالی '
+                  'در هیچ لیستی نمی‌آیند (فاز ۹).',
+                  style: TextStyle(
+                      fontSize: 12, height: 1.7, color: p.textSecondary),
+                ),
+              ),
+              Expanded(
+                child: loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _buildLedger(p),
+              ),
+            ] else ...[
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'به‌روزرسانی',
+                    icon: const Icon(Icons.refresh, size: 18),
+                    onPressed: () {
+                      setState(() => loading = true);
+                      _load();
+                    },
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: AppText(
+                  'گارانتی‌هایی که فروشنده به ما داده است (اقلام گارانتی‌دار فاکتورهای خرید) — '
+                  'پایان گارانتی از تاریخ خرید + مدت؛ اقلام فاکتورهای حذف‌شده در لیست نیستند.',
+                  style: TextStyle(
+                      fontSize: 12, height: 1.7, color: p.textSecondary),
+                ),
+              ),
+              Expanded(
+                child: loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : _buildPurchaseList(p),
+              ),
+            ],
           ],
         ),
       ),
@@ -639,6 +778,100 @@ class _WarrantyPageState extends State<WarrantyPage> {
             color: color),
         label: AppNumText('$label: ${toPersianDigits('$n')}',
             style: TextStyle(fontSize: 11.5, color: color)),
+      ),
+    );
+  }
+
+  // ── فاز ۹ (K-6) — لیست گارانتی‌های خریداری‌شده از فروشنده ──
+  List<_PurchaseWRow> get _purchaseFiltered {
+    final q = toEnglishDigits(query.trim().toLowerCase());
+    if (q.isEmpty) return purchaseRows;
+    return purchaseRows
+        .where((r) => '${r.invoiceNumber} ${r.vendorName} ${r.itemName}'
+            .toLowerCase()
+            .contains(q))
+        .toList();
+  }
+
+  Widget _buildPurchaseList(p) {
+    final rows = _purchaseFiltered;
+    if (rows.isEmpty) {
+      return Center(
+        child: AppText(
+          'گارانتی خریداری‌شده از فروشنده ثبت نشده — در فاکتور خرید برای هر قلم گارانتی و مدت آن را ثبت کنید',
+          style: TextStyle(color: p.textSecondary, fontSize: 13),
+        ),
+      );
+    }
+    return ListView(
+      children: [
+        for (final r in rows) _purchaseCard(r, p),
+      ],
+    );
+  }
+
+  Widget _purchaseCard(_PurchaseWRow r, p) {
+    final color = r.daysLeft < 0
+        ? p.danger
+        : r.daysLeft <= 30
+            ? p.warning
+            : p.success;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(
+          children: [
+            Icon(Icons.storefront_outlined, size: 17, color: p.textSecondary),
+            const SizedBox(width: 8),
+            Expanded(
+              flex: 4,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AppText(r.itemName,
+                      style: const TextStyle(
+                          fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  Text(
+                      'فروشنده: ${r.vendorName} | فاکتور: ${toPersianDigits(r.invoiceNumber)} | '
+                      '${toPersianDigits('${r.qty}')} عدد — ${r.months} ماه گارانتی فروشنده',
+                      style: TextStyle(
+                          fontSize: 10.5, color: p.textSecondary)),
+                ],
+              ),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text('خرید: ${shamsiDate(r.date)}',
+                  style: const TextStyle(fontSize: 11.5)),
+            ),
+            Expanded(
+              flex: 2,
+              child: Text('پایان: ${shamsiDate(r.end)}',
+                  style: const TextStyle(fontSize: 11.5)),
+            ),
+            Expanded(
+              flex: 2,
+              child: Container(
+                margin: const EdgeInsets.symmetric(horizontal: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: color.withValues(alpha: 0.45)),
+                ),
+                child: Text(
+                  '${r.daysFa} — ${r.statusFa}',
+                  style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: color),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
