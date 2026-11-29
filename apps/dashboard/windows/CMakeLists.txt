@@ -2,6 +2,10 @@
 cmake_minimum_required(VERSION 3.14)
 project(jsh_service_dashboard LANGUAGES CXX)
 
+# v0.15.1 — برخی پلاگین‌ها (مثل local_auth_windows) از experimental/coroutine
+# استفاده می‌کنند که MSVC 18 آن را خطا می‌شمارد؛ این ماکرو هشدارش را سرکوب می‌کند
+add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "jsh_service_dashboard")

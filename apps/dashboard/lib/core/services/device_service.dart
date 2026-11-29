@@ -219,13 +219,8 @@ try {
   /// درخواست اثر انگشت — true یعنی کاربر با موفقیت تایید شد
   static Future<bool> authenticateFingerprint(String reason) async {
     try {
-      return await _bio.authenticate(
-        localizedReason: reason,
-        options: const AuthenticationOptions(
-          biometricOnly: false,
-          stickyAuth: false,
-        ),
-      );
+      // local_auth 3.x — AuthenticationOptions حذف شده؛ فراخوانی ساده
+      return await _bio.authenticate(localizedReason: reason);
     } catch (_) {
       return false;
     }
