@@ -34,6 +34,7 @@ import '../settings/print_forms.dart';
 import '../settings/settings.dart';
 import '../accounting/definitions_page.dart';
 import '../intake/intake_list.dart';
+import '../accounting/cash_ops_page.dart';
 import '../accounting/purchase_page.dart';
 import '../accounting/pending_pages.dart';
 import '../settings/theme_settings.dart';
@@ -803,11 +804,7 @@ class _MainShellState extends State<MainShell> {
       case 20:
         return const PurchasePage();
       case 21:
-        return const PendingPage(
-            title: 'عملیات صندوق',
-            phaseNote:
-                'در فاز ۶ کامل می‌شود — دو سربرگ فاکتورهای باز خرید/فروش + ثبت پرداخت و دریافت با شماره فیش',
-            icon: Icons.account_balance_wallet_rounded);
+        return const CashOpsPage();
       case 22:
         return const PendingPage(
             title: 'عملیات انبار',
