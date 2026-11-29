@@ -132,8 +132,38 @@ class AccountingRepo {
       (await (await Db.instance()).query('overhead_costs',
           where: 'invoice_id=?', whereArgs: [invoiceId])).toList();
 
+  /// حذف فاکتور خرید فقط وقتی پرداخت یا سربار نداشته باشد — وگرنه استثنا
+  /// (تا دفتر حساب و موجودی صندوق/بانک خراب نشود)؛ در حذف، گردش انبار و
+  /// دفتر حساب فروشنده هم برمی‌گردد.
   static Future<void> deletePurchaseInvoice(int id) async {
     final db = await Db.instance();
+    final ops = await db.query('account_ops',
+        where: "ref_kind='purchase' AND ref_id=?", whereArgs: [id]);
+    if (ops.isNotEmpty) {
+      throw Exception('این فاکتور پرداخت/سربار ثبت‌شده دارد؛ ابتدا از بخش عملیات صندوق پرداخت‌ها را بررسی کنید');
+    }
+    final heads = await db
+        .query('overhead_costs', where: 'invoice_id=?', whereArgs: [id]);
+    if (heads.isNotEmpty) {
+      throw Exception('این فاکتور هزینه سربار دارد؛ حذف برای حفظ صحت بهای تمام‌شده مجاز نیست');
+    }
+    // برگشت گردش انبار — ورودهای این فاکتور حذف و موجودی قطعات اصلاح می‌شود
+    final moves = await db.query('inventory_moves',
+        where: "ref_kind='purchase' AND ref_id=?", whereArgs: [id]);
+    for (final mv in moves) {
+      final partId = mv['part_id'] as int?;
+      final qty = ((mv['qty'] ?? 0) as num).toInt();
+      if (partId != null) {
+        await db.rawUpdate(
+            'UPDATE parts SET qty = MAX(0, qty - ?) WHERE id = ?',
+            [qty, partId]);
+      }
+    }
+    await db.delete('inventory_moves',
+        where: "ref_kind='purchase' AND ref_id=?", whereArgs: [id]);
+    // برگشت دفتر حساب فروشنده
+    await db.delete('ledger',
+        where: "ref_kind='purchase' AND ref_id=?", whereArgs: [id]);
     await db.delete('purchase_items', where: 'invoice_id=?', whereArgs: [id]);
     await db.delete('overhead_costs', where: 'invoice_id=?', whereArgs: [id]);
     await db.delete('purchase_invoices', where: 'id=?', whereArgs: [id]);

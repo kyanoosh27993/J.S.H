@@ -33,6 +33,7 @@ import '../reminders/reminders.dart';
 import '../settings/print_forms.dart';
 import '../settings/settings.dart';
 import '../accounting/definitions_page.dart';
+import '../accounting/purchase_page.dart';
 import '../accounting/pending_pages.dart';
 import '../settings/theme_settings.dart';
 import '../support/support.dart';
@@ -799,11 +800,7 @@ class _MainShellState extends State<MainShell> {
             : const MobileLinkPage();
       // ═══ نسخه ۰.۱۵ — حسابداری و انبارداری ═══
       case 20:
-        return const PendingPage(
-            title: 'فاکتور خرید',
-            phaseNote:
-                'در فاز ۴ نقشه راه v0.15 کامل می‌شود — ثبت خرید با واحد، سربار و گارانتی',
-            icon: Icons.shopping_cart_rounded);
+        return const PurchasePage();
       case 21:
         return const PendingPage(
             title: 'عملیات صندوق',
