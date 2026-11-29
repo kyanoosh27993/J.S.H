@@ -35,6 +35,7 @@ import '../settings/settings.dart';
 import '../accounting/definitions_page.dart';
 import '../intake/intake_list.dart';
 import '../accounting/cash_ops_page.dart';
+import '../accounting/reports_page.dart';
 import '../accounting/purchase_page.dart';
 import '../accounting/pending_pages.dart';
 import '../settings/theme_settings.dart';
@@ -814,22 +815,11 @@ class _MainShellState extends State<MainShell> {
       case 23:
         return const DefinitionsPage();
       case 24:
-        return const PendingPage(
-            title: 'دفتر حساب',
-            phaseNote:
-                'در فاز ۷ کامل می‌شود — ریز اقلام حسابداری هر شخص با چاپ PDF و خروجی اکسل',
-            icon: Icons.menu_book_rounded);
+        return const LedgerPage();
       case 25:
-        return const PendingPage(
-            title: 'بدهکاران و بستانکاران',
-            phaseNote: 'در فاز ۷ کامل می‌شود',
-            icon: Icons.swap_vert_rounded);
+        return const DebtorsPage();
       case 26:
-        return const PendingPage(
-            title: 'سود و زیان',
-            phaseNote:
-                'در فاز ۷ کامل می‌شود — بازه‌های زمانی، سهم کاربران، مقایسه و نمودار',
-            icon: Icons.trending_up_rounded);
+        return const PnlPage();
       default:
         return const SizedBox();
     }
