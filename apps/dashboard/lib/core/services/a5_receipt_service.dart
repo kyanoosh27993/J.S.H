@@ -77,8 +77,12 @@ class A5ReceiptService {
     List<String>? selectedAccessories,
   }) async {
     await PdfService.ensureFonts();
+    // فاز ۱۱ — کلید سربرگ: خاموش → سربرگ فروشگاه (نام/آدرس/تلفن/لوگو) حذف می‌شود
+    final lhOn = await ShopSettingsService.letterheadEnabled();
+    if (!lhOn) shop = await ShopSettingsService.applyLetterhead(shop);
+    final logoBytes =
+        (withLogo && lhOn) ? await ShopSettingsService.bytesOf(ShopImage.logo) : null;
     final doc = pw.Document();
-    final logoBytes = withLogo ? await ShopSettingsService.bytesOf(ShopImage.logo) : null;
     final stampBytes = withStamp ? await ShopSettingsService.bytesOf(ShopImage.stamp) : null;
     final sigBytes =
         withSignature ? await ShopSettingsService.bytesOf(ShopImage.signature) : null;

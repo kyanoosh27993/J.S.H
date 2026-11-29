@@ -134,6 +134,9 @@ class PrintFormService {
     'test_ok': 'فرم تست کامل گوشی',
     'invoice_pre': 'پیش‌فاکتور',
     'invoice_final': 'فاکتور قطعی',
+    // فاز ۱۱ — قالب‌های خرید
+    'purchase_pre': 'پیش‌فاکتور خرید',
+    'purchase_invoice': 'فاکتور خرید',
   };
 
   static const _settingsKey = 'print_form_templates';
@@ -217,6 +220,37 @@ class PrintFormService {
       '{discount}': 'تخفیف',
       '{net}': 'مبلغ نهایی',
     },
+    // فاز ۱۱ — کاتالوگ فاکتور خرید (با توکن‌های سربرگ)
+    'purchase_pre': {
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{p_number}': 'شماره فاکتور خرید',
+      '{p_date}': 'تاریخ خرید',
+      '{vendor_name}': 'فروشنده',
+      '{p_total}': 'مبلغ کل خرید',
+      '{p_discount}': 'تخفیف',
+      '{p_overhead}': 'هزینه سربار',
+      '{p_paid}': 'پرداخت‌شده',
+      '{p_remaining}': 'مانده',
+      '{p_note}': 'یادداشت',
+    },
+    'purchase_invoice': {
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{p_number}': 'شماره فاکتور خرید',
+      '{p_date}': 'تاریخ خرید',
+      '{vendor_name}': 'فروشنده',
+      '{p_total}': 'مبلغ کل خرید',
+      '{p_discount}': 'تخفیف',
+      '{p_overhead}': 'هزینه سربار',
+      '{p_paid}': 'پرداخت‌شده',
+      '{p_remaining}': 'مانده',
+      '{p_note}': 'یادداشت',
+    },
   };
 
   /// برچسب انواع جزء — برای افزودن در طراح (v0.14.3: +lfield/pattern/checklist/workshop_table)
@@ -291,11 +325,61 @@ class PrintFormService {
       case 'test_ok':
         blocks = _defaultTestOk();
         break;
+      // فاز ۱۱ — قالب پیش‌فرض پیش‌فاکتور/فاکتور خرید
+      case 'purchase_pre':
+        blocks = _defaultPurchase('پیش‌فاکتور خرید');
+        break;
+      case 'purchase_invoice':
+        blocks = _defaultPurchase('فاکتور خرید');
+        break;
       default:
-        return null; // فاکتورها قالب پیش‌فرض ورد ندارند — مسیر قدیمی
+        return null; // فاکتور فروش قالب پیش‌فرض ورد ندارند — مسیر قدیمی
     }
     return PrintFormTemplate(formKey: formKey, page: 'a4', blocks: blocks);
   }
+
+  /// فاز ۱۱ — قالب پیش‌فرض خرید: سربرگ فروشگاه + مشخصات سند + جدول اقلام
+  /// + جمع/تخفیف/سربار/پرداخت‌شده/مانده + یادداشت + امضاها
+  static List<PrintBlock> _defaultPurchase(String title) => [
+        // سربرگ — با کلید سربرگ خاموش/روشن می‌شود
+        lb('logo', x: 3, y: 2, w: 11, h: 11),
+        lb('lfield', label: '', value: '{shop_name}',
+            x: 55, y: 3, w: 42, h: 5, bold: true, fontSize: 13),
+        lb('lfield', label: '', value: '{shop_address}',
+            x: 55, y: 8, w: 42, h: 3.5, fontSize: 8.5),
+        lb('lfield', label: '', value: '{shop_mobile}',
+            x: 4, y: 8, w: 42, h: 3.5, fontSize: 8.5),
+        lb('lfield', label: '', value: '{shop_phone}',
+            x: 4, y: 11.5, w: 42, h: 3.5, fontSize: 8.5),
+        // عنوان
+        lb('text', value: title,
+            x: 35, y: 16, w: 30, h: 6, bold: true, fontSize: 15),
+        // مشخصات سند
+        lb('lfield', label: 'شماره سند', value: '{p_number}',
+            x: 55, y: 23, w: 42, h: 4),
+        lb('lfield', label: 'تاریخ', value: '{p_date}',
+            x: 4, y: 23, w: 42, h: 4),
+        lb('lfield', label: 'فروشنده', value: '{vendor_name}',
+            x: 4, y: 27, w: 92, h: 4),
+        // جدول اقلام — ستون نوع: انبار مقصد
+        lb('items_table', x: 4, y: 33, w: 92, h: 30, fontSize: 10)
+          ..columns = 'desc,qty,price,total,type'
+          ..tableTitle = 'اقلام خرید',
+        // جمع‌ها
+        lb('lfield', label: 'سربار', value: '{p_overhead}',
+            x: 55, y: 66, w: 40, h: 4),
+        lb('lfield', label: 'پرداخت‌شده', value: '{p_paid}',
+            x: 55, y: 70, w: 40, h: 4),
+        lb('lfield', label: 'مانده', value: '{p_remaining}',
+            x: 55, y: 74, w: 40, h: 4, bold: true),
+        // یادداشت + امضاها
+        lb('lfield', label: 'یادداشت', value: '{p_note}',
+            x: 4, y: 82, w: 92, h: 4),
+        lb('text', value: 'امضای فروشنده: ............................................',
+            x: 55, y: 90, w: 42, h: 4.5),
+        lb('text', value: 'امضای خریدار: ............................................',
+            x: 4, y: 90, w: 42, h: 4.5),
+      ];
 
   /// قالب مؤثر چاپ — قالب سفارشی کاربر در اولویت؛ در نبود آن پیش‌فرض ورد
   static Future<PrintFormTemplate?> resolve(String formKey) async =>
@@ -463,8 +547,10 @@ class PrintFormService {
     Uint8List? signatureBytes,
   }) async {
     await PdfService.ensureFonts();
-    final logo = await ShopSettingsService.bytesOf(ShopImage.logo);
-    final stamp = await ShopSettingsService.bytesOf(ShopImage.stamp);
+    // فاز ۱۱ — کلید سربرگ: خاموش → لوگو/مهر فروشگاه در همه قالب‌ها حذف می‌شود
+    final letterheadOn = await ShopSettingsService.letterheadEnabled();
+    final logo = letterheadOn ? await ShopSettingsService.bytesOf(ShopImage.logo) : null;
+    final stamp = letterheadOn ? await ShopSettingsService.bytesOf(ShopImage.stamp) : null;
     final seller = await ShopSettingsService.bytesOf(ShopImage.signature);
 
     pw.MemoryImage? logoImg;
@@ -947,6 +1033,76 @@ class PrintFormService {
       }
     } catch (_) {}
     return rows;
+  }
+
+  /// فاز ۱۱ — اقلام فاکتور خرید برای items_table قالب خرید
+  /// [name, qty, unitCost, total, انبار مقصد]
+  static List<List<String>> purchaseItemsRows(
+      List<Map<String, Object?>> items) => [
+        for (final it in items)
+          [
+            '${it['name']}',
+            '${it['qty'] ?? 1}',
+            '${((it['unit_cost'] ?? 0) as num).toInt()}',
+            '${((it['unit_cost'] ?? 0) as num).toInt() * ((it['qty'] ?? 1) as num).toInt()}',
+            '${it['warehouse_name'] ?? 'انبار مرکزی'}',
+          ],
+      ];
+
+  /// فاز ۱۱ — داده فاکتور خرید برای قالب (توکن‌های p_* + توکن‌های سربرگ)
+  static Future<Map<String, String>> purchaseData({
+    required Map<String, Object?> inv,
+    required List<Map<String, Object?>> items,
+    List<Map<String, Object?>> overheads = const [],
+    Map<String, String> shop = const {},
+  }) async {
+    final total = ((inv['total'] ?? 0) as num).toInt();
+    final disc = ((inv['discount'] ?? 0) as num).toInt();
+    final paid = ((inv['paid'] ?? 0) as num).toInt();
+    final overheadSum = overheads
+        .fold<int>(0, (s, h) => s + ((h['amount'] ?? 0) as num).toInt());
+    final remaining = total - disc - paid;
+    final date = DateTime.tryParse('${inv['date']}') ?? DateTime.now();
+    final shopMap = await ShopSettingsService.applyLetterhead(shop);
+    return {
+      '{shop_name}': shopMap['name'] ?? '',
+      '{shop_address}': shopMap['address'] ?? '',
+      '{shop_mobile}': shopMap['mobile'] ?? '',
+      '{shop_phone}': shopMap['phone'] ?? '',
+      '{p_number}': '${inv['number'] ?? ''}',
+      '{p_date}': shamsiDate(date),
+      '{vendor_name}': '${inv['vendor_name'] ?? ''}',
+      '{p_total}': moneyToman(total),
+      '{p_discount}': disc > 0 ? moneyToman(disc) : '—',
+      '{p_overhead}': overheadSum > 0 ? moneyToman(overheadSum) : '—',
+      '{p_paid}': moneyToman(paid),
+      '{p_remaining}': moneyToman(remaining.clamp(0, 1 << 62)),
+      '{p_note}': '${inv['note'] ?? ''}',
+      // هم‌ارزها برای جزء totals
+      '{total}': moneyToman(total),
+      '{discount}': disc > 0 ? moneyToman(disc) : '',
+      '{net}': moneyToman(remaining.clamp(0, 1 << 62)),
+    };
+  }
+
+  /// فاز ۱۱ — چاپ فاکتور خرید با موتور قالب (قالب سفارشی یا پیش‌فرض)
+  static Future<String> buildForPurchase({
+    required String formKey,
+    required Map<String, Object?> inv,
+    required List<Map<String, Object?>> items,
+    List<Map<String, Object?>> overheads = const [],
+    Map<String, String> shop = const {},
+  }) async {
+    final t = await resolve(formKey);
+    if (t == null) throw Exception('قالب چاپ «$formKey» یافت نشد');
+    final data = await purchaseData(
+        inv: inv, items: items, overheads: overheads, shop: shop);
+    return build(
+      t: t,
+      data: data,
+      items: purchaseItemsRows(items),
+      tableTitle: 'اقلام خرید',
+    );
   }
 
   /// داده فاکتور — از ردیف invoices

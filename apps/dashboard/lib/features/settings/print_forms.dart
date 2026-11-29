@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/print_form_service.dart';
+import '../../core/services/shop_settings_service.dart';
 import '../../core/services/pdf_service.dart';
 import '../../core/services/attach_service.dart';
 import '../../core/theme/theme_config.dart';
@@ -172,6 +173,25 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                 _load();
               },
               underline: const SizedBox(),
+            ),
+            const SizedBox(width: 10),
+            // فاز ۱۱ — کلید سربرگ برای همه قالب‌ها (لوگو/نام/آدرس/تلفن)
+            FutureBuilder<bool>(
+              future: ShopSettingsService.letterheadEnabled(),
+              initialData: true,
+              builder: (ctx, snap) => Row(mainAxisSize: MainAxisSize.min, children: [
+                Switch(
+                  value: snap.data ?? true,
+                  onChanged: (v) async {
+                    await ShopSettingsService.setLetterhead(v);
+                    setState(() {});
+                  },
+                ),
+                const SizedBox(width: 2),
+                AppText('سربرگ روی همه فرم‌ها',
+                    style: TextStyle(
+                        fontSize: 11.5, color: p.textSecondary)),
+              ]),
             ),
             const SizedBox(width: 12),
             if (t == null)

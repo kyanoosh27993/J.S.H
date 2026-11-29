@@ -102,8 +102,12 @@ class _LedgerPageState extends State<LedgerPage> {
   Future<void> _printPdf() async {
     try {
       await PdfService.ensureFonts();
-      final shop = await SettingsRepo.all();
-      final logoBytes = await ShopSettingsService.bytesOf(ShopImage.logo);
+      // فاز ۱۱ — کلید سربرگ: خاموش → سربرگ فروشگاه حذف می‌شود
+      final shop =
+          await ShopSettingsService.applyLetterhead(await SettingsRepo.all());
+      final logoBytes = await ShopSettingsService.letterheadEnabled()
+          ? await ShopSettingsService.bytesOf(ShopImage.logo)
+          : null;
       pw.MemoryImage? logo;
       if (logoBytes != null && logoBytes.isNotEmpty) {
         try {

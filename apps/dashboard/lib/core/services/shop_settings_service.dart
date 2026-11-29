@@ -34,6 +34,28 @@ class ShopSettingsService {
   // ── لوازم همراه — قابل ویرایش (بند ۱۰) ──
   static const String accessoriesKey = 'accessories_list';
 
+  // ── فاز ۱۱ — کلید سربرگ برای همه قالب‌های چاپ (لوگو/نام/آدرس/تلفن) ──
+  static const String letterheadKey = 'print_letterhead';
+
+  /// سربرگ روشن است؟ (پیش‌فرض: روشن)
+  static Future<bool> letterheadEnabled() async =>
+      (await SettingsRepo.get(letterheadKey, '1')) == '1';
+
+  static Future<void> setLetterhead(bool on) async =>
+      await SettingsRepo.set(letterheadKey, on ? '1' : '0');
+
+  /// نقشه سربرگ را با کلید هماهنگ می‌کند — خاموش → فیلدهای سربرگ خالی می‌شوند
+  /// تا همه خروجی‌های چاپ (PDF/قالب‌ها) یکدست بدون سربرگ شوند
+  static Future<Map<String, String>> applyLetterhead(
+      Map<String, String> shop) async {
+    if (await letterheadEnabled()) return shop;
+    const headKeys = {'name', 'address', 'mobile', 'phone'};
+    return {
+      for (final e in shop.entries)
+        if (!headKeys.contains(e.key)) e.key: e.value,
+    };
+  }
+
   static Future<List<String>> loadAccessories() async {
     final raw = await SettingsRepo.get(accessoriesKey);
     if (raw.trim().isEmpty) return List<String>.from(Accessory.all);

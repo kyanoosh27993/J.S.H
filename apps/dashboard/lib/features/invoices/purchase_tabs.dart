@@ -17,6 +17,7 @@ import '../../core/repos_accounting.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/attach_service.dart';
 import '../../core/services/pdf_service.dart';
+import '../../core/services/print_form_service.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/services/xlsx_export_service.dart';
 import '../../core/utils.dart';
@@ -102,6 +103,27 @@ class _PurchaseTabViewState extends State<PurchaseTabView> {
       final items = await AccountingRepo.purchaseItems(id);
       final heads = await AccountingRepo.overheads(id);
       final shop = await SettingsRepo.all();
+      // فاز ۱۱ — اول با موتور قالب چاپ (قالب سفارشی یا پیش‌فرض خرید)
+      try {
+        final tplKey = widget.settled ? 'purchase_invoice' : 'purchase_pre';
+        final path = await PrintFormService.buildForPurchase(
+          formKey: tplKey,
+          inv: r,
+          items: items,
+          overheads: heads,
+          shop: shop,
+        );
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(forPrint
+              ? 'PDF با قالب «${PrintFormService.forms[tplKey]}» ساخته شد — در برنامه PDF گزینه Print را بزنید'
+              : 'PDF با قالب «${PrintFormService.forms[tplKey]}» ذخیره شد: $path'),
+        ));
+        await AttachService.openSystem(path);
+        return;
+      } catch (_) {
+        // خطا در قالب — به PDF سربرگ‌دار پیش‌فرض برمی‌گردیم
+      }
       Uint8List? logoBytes;
       try {
         final b = await ShopSettingsService.bytesOf(ShopImage.logo);

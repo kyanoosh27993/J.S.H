@@ -13,6 +13,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../constants.dart';
 import '../models.dart';
 import '../utils.dart';
+import 'shop_settings_service.dart';
 
 class PdfService {
   static pw.Font? _regular;
@@ -84,7 +85,10 @@ class PdfService {
     required Uint8List signatureBytes,
   }) async {
     await _ensureFonts();
-    final logo = await _logo();
+    // فاز ۱۱ — کلید سربرگ: خاموش → سربرگ فروشگاه در رسید هم حذف می‌شود
+    final lhOn = await ShopSettingsService.letterheadEnabled();
+    final shop2 = lhOn ? shop : await ShopSettingsService.applyLetterhead(shop);
+    final logo = lhOn ? await _logo() : null;
     final doc = pw.Document();
 
     final accessories = ticket.accessories.isEmpty
@@ -148,10 +152,10 @@ class PdfService {
               pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.start,
                 children: [
-                  pw.Text(shop['name'] ?? '',
+                  pw.Text(shop2['name'] ?? '',
                       style: pw.TextStyle(font: _bold, fontSize: 14)),
                   pw.Text(
-                      'آدرس: ${shop['address'] ?? ''} — تلفن: ${toPersianDigits(shop['phone'] ?? '')}',
+                      'آدرس: ${shop2['address'] ?? ''} — تلفن: ${toPersianDigits(shop2['phone'] ?? '')}',
                       style: pw.TextStyle(font: _regular, fontSize: 8)),
                 ],
               ),
@@ -245,6 +249,10 @@ class PdfService {
     Uint8List? logoBytes,
   }) async {
     await ensureFonts();
+    // فاز ۱۱ — کلید سربرگ: خاموش → سربرگ و لوگو حذف می‌شود
+    final lhOn = await ShopSettingsService.letterheadEnabled();
+    final shop2 = lhOn ? shop : await ShopSettingsService.applyLetterhead(shop);
+    if (!lhOn) logoBytes = null;
     final doc = pw.Document();
     pw.MemoryImage? logo;
     if (logoBytes != null && logoBytes.isNotEmpty) {
@@ -273,19 +281,19 @@ class PdfService {
             pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.start,
               children: [
-                pw.Text(shop['name'] ?? '',
+                pw.Text(shop2['name'] ?? '',
                     style: pw.TextStyle(
                         font: boldFont, fontSize: 14)),
-                if ((shop['address'] ?? '').toString().isNotEmpty)
-                  pw.Text('آدرس: ${shop['address']}',
+                if ((shop2['address'] ?? '').toString().isNotEmpty)
+                  pw.Text('آدرس: ${shop2['address']}',
                       style: pw.TextStyle(
                           font: regularFont, fontSize: 8.5)),
-                if ((shop['mobile'] ?? '').toString().isNotEmpty)
-                  pw.Text('همراه: ${toPersianDigits('${shop['mobile']}')}',
+                if ((shop2['mobile'] ?? '').toString().isNotEmpty)
+                  pw.Text('همراه: ${toPersianDigits('${shop2['mobile']}')}',
                       style: pw.TextStyle(
                           font: regularFont, fontSize: 8.5)),
-                if ((shop['phone'] ?? '').toString().isNotEmpty)
-                  pw.Text('تلفن: ${toPersianDigits('${shop['phone']}')}',
+                if ((shop2['phone'] ?? '').toString().isNotEmpty)
+                  pw.Text('تلفن: ${toPersianDigits('${shop2['phone']}')}',
                       style: pw.TextStyle(
                           font: regularFont, fontSize: 8.5)),
               ],
