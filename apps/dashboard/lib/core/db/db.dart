@@ -303,6 +303,7 @@ CREATE TABLE IF NOT EXISTS purchase_items (
   has_warranty INTEGER DEFAULT 0,
   warranty_months INTEGER DEFAULT 0,
   cost_price INTEGER DEFAULT 0,
+  warehouse_id INTEGER,
   note TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_purchase_items_invoice ON purchase_items(invoice_id);
@@ -467,6 +468,10 @@ class Db {
         'cost',
         'damage',
         'damage_user',
+      ],
+      // فاز ۶-بقایا — K-1: انبار مقصد هر قلم فاکتور خرید (inventory_moves ردیفی)
+      'purchase_items': [
+        'warehouse_id',
       ],
     };
     for (final e in textCols.entries) {

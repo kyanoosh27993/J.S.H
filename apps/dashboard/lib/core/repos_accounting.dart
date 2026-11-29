@@ -123,9 +123,17 @@ class AccountingRepo {
         orderBy: 'date DESC, id DESC')).toList();
   }
 
-  static Future<List<Map<String, Object?>>> purchaseItems(int invoiceId) async =>
-      (await (await Db.instance()).query('purchase_items',
-          where: 'invoice_id=?', whereArgs: [invoiceId])).toList();
+  /// فاز ۶-بقایا (K-1): اقلام با نام انبار مقصد هر قلم (LEFT JOIN warehouses)
+  static Future<List<Map<String, Object?>>> purchaseItems(int invoiceId) async {
+    final db = await Db.instance();
+    return (await db.rawQuery('''
+      SELECT pi.*, COALESCE(w.name, 'انبار مرکزی') AS warehouse_name
+      FROM purchase_items pi
+      LEFT JOIN warehouses w ON w.id = pi.warehouse_id
+      WHERE pi.invoice_id = ?
+      ORDER BY pi.id ASC
+    ''', [invoiceId])).toList();
+  }
 
   static Future<List<Map<String, Object?>>> overheads(int invoiceId) async =>
       (await (await Db.instance()).query('overhead_costs',
@@ -262,11 +270,14 @@ class AccountingService {
       'created_by': userId,
       'created_at': date.toIso8601String(),
     });
-    // اقلام + گردش انبار
+    // اقلام + گردش انبار — فاز ۶-بقایا (K-1): انبار مقصد هر قلم مستقل است؛
+    // قلم بدون انبار → انبار سطح فاکتور → انبار مرکزی
     for (final it in items) {
       final qty = ((it['qty'] as num?)?.toInt() ?? 1);
       final unitCost = ((it['unitCost'] as num?)?.toInt() ?? 0);
       final partId = it['partId'] as int?;
+      final itemWh =
+          (it['warehouseId'] as int?) ?? warehouseId ?? wh;
       await db.insert('purchase_items', {
         'invoice_id': invId,
         'part_id': partId,
@@ -279,11 +290,12 @@ class AccountingService {
             (it['has_warranty'] == true || it['has_warranty'] == 1) ? 1 : 0,
         'warranty_months': ((it['warranty_months'] as num?)?.toInt() ?? 0),
         'cost_price': unitCost,
+        'warehouse_id': itemWh,
         'note': it['note'] ?? '',
       });
-      // انبار: ورود کالا
+      // انبار مقصد همان قلم: ورود کالا
       await db.insert('inventory_moves', {
-        'warehouse_id': wh,
+        'warehouse_id': itemWh,
         'kind': 'in',
         'part_id': partId,
         'item_name': it['name'],

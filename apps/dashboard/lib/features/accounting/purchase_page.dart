@@ -27,6 +27,7 @@ class _PurchasePageState extends State<PurchasePage> {
   List<Map<String, Object?>> parts = [];
   List<Map<String, Object?>> cashboxes = [];
   List<Map<String, Object?>> banks = [];
+  List<Map<String, Object?>> warehouses = [];
   DateTime? from;
   DateTime? to;
 
@@ -46,6 +47,7 @@ class _PurchasePageState extends State<PurchasePage> {
           (await (await Db.instance()).query('parts', orderBy: 'name')).toList();
       final c = await AccountingRepo.cashboxes();
       final b = await AccountingRepo.bankAccounts();
+      final w = await AccountingRepo.warehouses();
       if (!mounted) return;
       setState(() {
         invoices = list;
@@ -54,6 +56,7 @@ class _PurchasePageState extends State<PurchasePage> {
         parts = pt;
         cashboxes = c;
         banks = b;
+        warehouses = w;
         loading = false;
       });
     } catch (e) {
@@ -92,6 +95,7 @@ class _PurchasePageState extends State<PurchasePage> {
           parts: parts,
           cashboxes: cashboxes,
           banks: banks,
+          warehouses: warehouses,
         ),
       ),
     );
@@ -154,7 +158,10 @@ class _PurchasePageState extends State<PurchasePage> {
                     for (final s in source == 'bank' ? banks : cashboxes)
                       DropdownMenuItem(
                           value: s['id'] as int,
-                          child: Text('${s['name']} — موجودی: ${moneyToman((s['balance'] ?? 0) as num)}')),
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                  '${s['name']} — موجودی: ${moneyToman((s['balance'] ?? 0) as num)}'))),
                   ],
                   onChanged: (v) => setD(() => sourceId = v),
                   decoration: const InputDecoration(
@@ -264,7 +271,10 @@ class _PurchasePageState extends State<PurchasePage> {
                     for (final s in source == 'bank' ? banks : cashboxes)
                       DropdownMenuItem(
                           value: s['id'] as int,
-                          child: Text('${s['name']} — موجودی: ${moneyToman((s['balance'] ?? 0) as num)}')),
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                  '${s['name']} — موجودی: ${moneyToman((s['balance'] ?? 0) as num)}'))),
                   ],
                   onChanged: (v) => setD(() => sourceId = v),
                   decoration: const InputDecoration(
@@ -341,6 +351,7 @@ class _PurchasePageState extends State<PurchasePage> {
                   DataColumn(label: Text('واحد')),
                   DataColumn(label: Text('بای واحد'), numeric: true),
                   DataColumn(label: Text('بای تمام‌شده'), numeric: true),
+                  DataColumn(label: Text('انبار مقصد')),
                   DataColumn(label: Text('گارانتی')),
                 ],
                 rows: [
@@ -351,6 +362,9 @@ class _PurchasePageState extends State<PurchasePage> {
                       DataCell(Text('${it['unit_name']}')),
                       DataCell(Text(moneyToman((it['unit_cost'] ?? 0) as num))),
                       DataCell(Text(moneyToman((it['cost_price'] ?? 0) as num))),
+                      DataCell(FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text('${it['warehouse_name'] ?? 'انبار مرکزی'}'))),
                       DataCell(Text(
                           (it['has_warranty'] == 1 || it['has_warranty'] == true)
                               ? '${toPersianDigits('${it['warranty_months']}')} ماه'
@@ -545,6 +559,7 @@ class _NewInvoiceDialog extends StatefulWidget {
   final List<Map<String, Object?>> parts;
   final List<Map<String, Object?>> cashboxes;
   final List<Map<String, Object?>> banks;
+  final List<Map<String, Object?>> warehouses;
 
   const _NewInvoiceDialog({
     required this.vendors,
@@ -552,6 +567,7 @@ class _NewInvoiceDialog extends StatefulWidget {
     required this.parts,
     required this.cashboxes,
     required this.banks,
+    required this.warehouses,
   });
   @override
   State<_NewInvoiceDialog> createState() => _NewInvoiceDialogState();
@@ -594,6 +610,15 @@ class _NewInvoiceDialogState extends State<_NewInvoiceDialog> {
         widget.units.isNotEmpty ? widget.units.first : null;
     Map<String, Object?>? part;
     bool hasWarranty = false;
+    // فاز ۶-بقایا (K-1): انبار مقصد هر قلم — پیش‌فرض انبار مرکزی
+    Map<String, Object?>? destWh;
+    for (final w in widget.warehouses) {
+      if (w['kind'] == 'central') {
+        destWh = w;
+        break;
+      }
+    }
+    destWh ??= widget.warehouses.isNotEmpty ? widget.warehouses.first : null;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -655,6 +680,22 @@ class _NewInvoiceDialogState extends State<_NewInvoiceDialog> {
                     decoration: const InputDecoration(
                         labelText: 'بای هر واحد (تومان)')),
                 const SizedBox(height: 6),
+                // فاز ۶-بقایا (K-1): ستون انبار ردیفی — اقلام این ردیف در همان انبار ذخیره می‌شود
+                DropdownButtonFormField<Map<String, Object?>>(
+                  initialValue: destWh,
+                  isExpanded: true,
+                  items: [
+                    for (final w in widget.warehouses)
+                      DropdownMenuItem(
+                          value: w,
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('${w['name']}'))),
+                  ],
+                  onChanged: (v) => setD(() => destWh = v),
+                  decoration: const InputDecoration(
+                      labelText: 'انبار مقصد این قلم *'),
+                ),
                 CheckboxListTile(
                   dense: true,
                   title: const Text('این کالا گارانتی دارد'),
@@ -695,8 +736,26 @@ class _NewInvoiceDialogState extends State<_NewInvoiceDialog> {
         'has_warranty': hasWarranty ? 1 : 0,
         'warranty_months':
             hasWarranty ? (int.tryParse(toEnglishDigits(months.text)) ?? 0) : 0,
+        'warehouseId': destWh?['id'] as int?,
       });
     });
+  }
+
+  /// زیرنویس قلم: انبار مقصد + گارانتی — همیشه داخل کادر (قاعده ۴)
+  String _itemSubtitle(Map<String, Object?> it) {
+    final whId = it['warehouseId'] as int?;
+    final whName = _whName(whId);
+    final warranty = (it['has_warranty'] == 1)
+        ? ' | گارانتی ${toPersianDigits('${it['warranty_months']}')} ماه'
+        : '';
+    return 'انبار: $whName$warranty';
+  }
+
+  String _whName(int? id) {
+    for (final w in widget.warehouses) {
+      if (w['id'] == id) return '${w['name']}';
+    }
+    return 'انبار مرکزی';
   }
 
   @override
@@ -710,11 +769,14 @@ class _NewInvoiceDialogState extends State<_NewInvoiceDialog> {
         child: ListView(shrinkWrap: true, children: [
           DropdownButtonFormField<Map<String, Object?>>(
             initialValue: vendor,
+            isExpanded: true,
             items: [
               for (final v in widget.vendors)
                 DropdownMenuItem(
                     value: v,
-                    child: Text('${v['name']} — ${v['phone']}')),
+                    child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('${v['name']} — ${v['phone']}'))),
             ],
             onChanged: (v) => setState(() => vendor = v),
             decoration: const InputDecoration(
@@ -742,12 +804,14 @@ class _NewInvoiceDialogState extends State<_NewInvoiceDialog> {
               title: Text(
                   '${items[i]['name']} — ${toPersianDigits('${items[i]['qty']}')} ${items[i]['unitName']} × ${moneyToman(items[i]['unitCost'] as int)}',
                   style: const TextStyle(fontSize: 12.5)),
-              subtitle: (items[i]['has_warranty'] == 1)
-                  ? Text(
-                      'گارانتی ${toPersianDigits('${items[i]['warranty_months']}')} ماه',
-                      style: const TextStyle(
-                          fontSize: 11, color: Colors.teal))
-                  : null,
+              subtitle: Text(
+                _itemSubtitle(items[i]),
+                style: TextStyle(
+                    fontSize: 11,
+                    color: (items[i]['has_warranty'] == 1)
+                        ? Colors.teal
+                        : Colors.blueGrey),
+              ),
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline, size: 18),
                 onPressed: () => setState(() => items.removeAt(i)),
@@ -777,12 +841,15 @@ class _NewInvoiceDialogState extends State<_NewInvoiceDialog> {
               width: 200,
               child: DropdownButtonFormField<Map<String, Object?>>(
                 initialValue: _paySourceObj,
+                isExpanded: true,
                 items: [
                   for (final s in [...widget.cashboxes, ...widget.banks])
                     DropdownMenuItem(
                         value: s,
-                        child: Text(
-                            '${s['name']} (${widget.cashboxes.contains(s) ? 'صندوق' : 'بانک'})')),
+                        child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                                '${s['name']} (${widget.cashboxes.contains(s) ? 'صندوق' : 'بانک'})'))),
                 ],
                 onChanged: (v) => setState(() {
                   paySourceId = v?['id'] as int?;
