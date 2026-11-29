@@ -12,8 +12,8 @@ import 'dart:io';
 
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import '../db/db.dart';
-import 'xlsx_export_service.dart' show xlsxDir;
+import 'db/db.dart';
+import 'services/xlsx_export_service.dart' show xlsxDir;
 
 class AccountingRepo {
   // ── واحدها ──
