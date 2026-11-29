@@ -93,10 +93,10 @@ void main() {
         await AccountingRepo.personBalance('supplier', vendorId);
     expect(vendorBalance, -6500000,
         reason: 'فروشنده باید به اندازه مبلغ فاکتور از ما طلبکار باشد');
-    // انبار: ورود قطعه + میانگین موزون (2×1,000,000 + 3×2,000,000)/5 = 1,400,000
+    // انبار: ورود قطعه + میانگین موزون (2×1M + 6M)/5 = 1,600,000
     final part = (await db.query('parts', where: 'id=?', whereArgs: [partId])).first;
     expect(part['qty'], 5);
-    expect(part['buy_price'], 1400000);
+    expect(part['buy_price'], 1600000);
     // سربار 200,000 → تخصیص به نسبت مبلغ: تاچ (6M/6.5M) ≈ 184,615 → هر عدد ≈ 61,538
     await AccountingService.addOverhead(
       invoiceId: invId,
@@ -204,9 +204,8 @@ void main() {
               whereArgs: ['INV-PNL-1'], limit: 1))
           .first['id'] as int,
     );
-    expect(await AccountingRepo.personBalance('customer', cid),
-        2800000 - 800000,
-        reason: 'بدهی فاکتور منفی دریافت قبلی 800 هزار');
+    // این مشتری فقط همین فاکتور دارد (دریافت 800 هزار مشتری دیگری بود)
+    expect(await AccountingRepo.personBalance('customer', cid), 2800000);
     final pnl = await AccountingService.profitLoss(now, now);
     expect(pnl['revenue'], greaterThanOrEqualTo(3000000));
     expect(pnl['discounts'], greaterThanOrEqualTo(200000));

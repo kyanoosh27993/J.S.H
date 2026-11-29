@@ -85,7 +85,7 @@ class BackupService {
     final dbFile = File(p.join(tmp.path, 'verify.db'));
     try {
       await f.copy(dbFile.path);
-      final db = await openDatabase(dbFile.path, readOnly: true);
+      final db = await openDatabase(dbFile.path);
       final integ =
           ((await db.rawQuery('PRAGMA integrity_check')).first.values.first
                   as String)
@@ -186,7 +186,18 @@ class BackupService {
         '${now.minute.toString().padLeft(2, '0')}'
         '${now.second.toString().padLeft(2, '0')}';
     final target = p.join(dir, 'JSH_backup_${tag}_$stamp.db');
-    final created = await Db.backupTo(target);
+    String created;
+    try {
+      created = await Db.backupTo(target);
+    } catch (_) {
+      // fallback مقاوم — بدون همگام‌سازی WAL، کپی ممکن است ناسالم شود
+      final db = await Db.instance();
+      try {
+        await db.rawQuery('PRAGMA wal_checkpoint(TRUNCATE)');
+      } catch (_) {}
+      await db.execute("VACUUM INTO '${target.replaceAll("'", "''")}'");
+      created = target;
+    }
     // تازگی فایل برای مرتب‌سازی درست
     await File(created).setLastModified(now);
     return created;
