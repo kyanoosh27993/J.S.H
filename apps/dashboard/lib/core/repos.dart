@@ -889,6 +889,18 @@ class InvoiceRepo {
         await db.query('invoices', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return null;
     final ticketId = (rows.first['ticket_id'] ?? 0) as int;
+    // فاز ۸ (K-5) — سند «تسویه‌شده و تحویل‌شده» حذف نمی‌شود؛
+    // مسیر قانونی: برگشت تحویل با مجوز + لاگ دلیل، سپس حذف در مراحل قبل
+    final t = await TicketRepo.byId(ticketId);
+    if (t != null && t.status == 'delivered') {
+      final paid = await PaymentRepo.paidSum(ticketId);
+      final tItems = await TicketItemRepo.byTicket(ticketId);
+      final total = tItems.fold<int>(0, (s, i) => s + i.price * i.qty);
+      if (total > 0 && paid >= total) {
+        return 'این سند «تسویه‌شده و تحویل‌شده» است و حذف آن مجاز نیست — '
+            'ابتدا تحویل را با مجوز و ثبت دلیل برگشت بزنید (فاز ۸)';
+      }
+    }
     final items = await db.query('ticket_items',
         columns: ['id'], where: 'ticket_id = ?', whereArgs: [ticketId]);
     for (final it in items) {

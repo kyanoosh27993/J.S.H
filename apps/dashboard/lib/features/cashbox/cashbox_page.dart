@@ -1,13 +1,18 @@
-/// صندوق — فاز ۵ (بند ۱۴)
+/// صندوق — فاز ۵ (بند ۱۴) + فاز ۸ (K-5)
 /// سربرگ ۱: سفارشات تسویه‌نشده (پیش‌فاکتورها) — تسویه مانده، تخفیف نقدی/درصدی،
-/// افزودن قلم؛ سربرگ ۲: فاکتورهای تسویه‌شده.
+/// افزودن قلم؛ سربرگ ۲: فاکتورهای تسویه‌شده با وضعیت تحویل («تسویه‌شده و
+/// تحویل‌شده»/«تسویه‌شده ولی تحویل‌نشده») + «X روز مانده از گارانتی».
+/// قوانین فاز ۸: سند تسویه‌وتحویل‌شده حذف/تغییر نمی‌شود؛ برگشت تحویل فقط با
+/// مجوز «برگشت وضعیت» + ثبت دلیل الزامی (لاگ ticket_status_log + audit).
 library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/db/db.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
+import '../../core/services/delivery_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/data_table_pro.dart';
 import '../../shared/widgets/persian_number_field.dart';
@@ -17,7 +22,8 @@ class _CashRow {
   final Ticket ticket;
   final String customer;
   final Map<String, Object?>? invoice;
-  _CashRow(this.ticket, this.customer, this.invoice);
+  final DateTime? warrantyEnd;
+  _CashRow(this.ticket, this.customer, this.invoice, {this.warrantyEnd});
   int get total => ((invoice?['total'] ?? 0) as int) == 0
       ? ticket.estimateAmount
       : (invoice?['total'] ?? 0) as int;
@@ -27,6 +33,12 @@ class _CashRow {
   bool get settled => remaining <= 0;
   String get number => (invoice?['number'] ?? '') as String;
   int get invoiceId => (invoice?['id'] ?? 0) as int;
+  // فاز ۸ (K-5) — وضعیت تحویل و قفل سند
+  bool get delivered => ticket.status == 'delivered';
+  bool get locked => delivered && settled;
+  /// «X روز مانده از گارانتی» — منفی یعنی گارانتی تمام شده
+  int get warrantyDaysLeft =>
+      warrantyEnd == null ? 0 : warrantyEnd!.difference(DateTime.now()).inDays;
 }
 
 class CashboxPage extends StatefulWidget {
@@ -51,6 +63,15 @@ class _CashboxPageState extends State<CashboxPage> {
     final cNames = await CustomerRepo.nameMap();
     // بند ۲۳ — فاکتور ابطالی هرگز در صندوق دیده نمی‌شود
     final invoices = await InvoiceRepo.activeByTicketMap();
+    // فاز ۸ (K-5) — تاریخ پایان گارانتی هر سفارش برای «X روز مانده»
+    final db = await Db.instance();
+    final warrantyRows = await db.query('warranty_records');
+    final warrantyEnds = <int, DateTime>{};
+    for (final w in warrantyRows) {
+      final tid = (w['ticket_id'] ?? 0) as int;
+      final end = DateTime.tryParse('${w['end_date']}');
+      if (tid > 0 && end != null) warrantyEnds[tid] = end;
+    }
     final out = <_CashRow>[];
     for (final t in tickets) {
       final inv = invoices[t.id];
@@ -58,6 +79,7 @@ class _CashboxPageState extends State<CashboxPage> {
         t,
         cNames[t.customerId] ?? '-',
         inv,
+        warrantyEnd: warrantyEnds[t.id],
       ));
     }
     if (!mounted) return;
@@ -70,7 +92,16 @@ class _CashboxPageState extends State<CashboxPage> {
   /// فرم تسویه حساب — بازطراحی صندوق (بند ۲۴)
   /// کلیک روی ردیف، برگه تسویه با سربرگ سند، فیلد مبلغ با جداسازی سه‌رقمی،
   /// دکمه‌های سریع و چاپ را باز می‌کند. دسترسی: action.ticket.settle
+  /// فاز ۸: سند تسویه‌وتحویل‌شده قفل است — فقط پس از برگشت تحویل باز می‌شود
   Future<void> _openSettleSheet(_CashRow r0) async {
+    if (r0.locked) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(
+            'سند «تسویه‌شده و تحویل‌شده» قابل تغییر نیست — ابتدا تحویل را برگشت بزنید'),
+        backgroundColor: Colors.orange,
+      ));
+      return;
+    }
     final me = AppSession.I.currentUser;
     if (!me!.can('action.ticket.settle')) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -235,8 +266,15 @@ class _CashboxPageState extends State<CashboxPage> {
     _load();
   }
 
-  /// تخفیف نقدی (بند ۲۴)
+  /// تخفیف نقدی (بند ۲۴) — فاز ۸: قفل روی سند تسویه‌وتحویل‌شده
   Future<void> _discountAmount(_CashRow r) async {
+    if (r.locked) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('سند تسویه‌شده و تحویل‌شده قابل تغییر نیست'),
+        backgroundColor: Colors.orange,
+      ));
+      return;
+    }
     final ctrl = TextEditingController();
     final value = await showDialog<int>(
       context: context,
@@ -270,8 +308,15 @@ class _CashboxPageState extends State<CashboxPage> {
     _load();
   }
 
-  /// تخفیف درصدی (بند ۲۴)
+  /// تخفیف درصدی (بند ۲۴) — فاز ۸: قفل روی سند تسویه‌وتحویل‌شده
   Future<void> _discountPercent(_CashRow r) async {
+    if (r.locked) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('سند تسویه‌شده و تحویل‌شده قابل تغییر نیست'),
+        backgroundColor: Colors.orange,
+      ));
+      return;
+    }
     final ctrl = TextEditingController();
     final value = await showDialog<double>(
       context: context,
@@ -305,8 +350,15 @@ class _CashboxPageState extends State<CashboxPage> {
     _load();
   }
 
-  /// افزودن قلم به سفارش از صندوق (بند ۱۴)
+  /// افزودن قلم به سفارش از صندوق (بند ۱۴) — فاز ۸: قفل روی سند تسویه‌وتحویل‌شده
   Future<void> _addItem(_CashRow r) async {
+    if (r.locked) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('سند تسویه‌شده و تحویل‌شده قابل تغییر نیست'),
+        backgroundColor: Colors.orange,
+      ));
+      return;
+    }
     final desc = TextEditingController();
     final price = TextEditingController();
     final qty = TextEditingController(text: '1');
@@ -359,8 +411,15 @@ class _CashboxPageState extends State<CashboxPage> {
     _load();
   }
 
-  /// کسر قلم از سند — بازطراحی صندوق (بند ۲۴)
+  /// کسر قلم از سند — بازطراحی صندوق (بند ۲۴) — فاز ۸: قفل روی سند تسویه‌وتحویل‌شده
   Future<void> _removeItem(_CashRow r) async {
+    if (r.locked) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('سند تسویه‌شده و تحویل‌شده قابل تغییر نیست — ابتدا تحویل را برگشت بزنید'),
+        backgroundColor: Colors.orange,
+      ));
+      return;
+    }
     final items = await TicketItemRepo.byTicket(r.ticket.id!);
     if (!mounted) return;
     if (items.isEmpty) {
@@ -408,6 +467,46 @@ class _CashboxPageState extends State<CashboxPage> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('قلم کسر و فاکتور به‌روز شد')));
+    _load();
+  }
+
+  /// فاز ۸ (K-5) — برگشت تحویل با مجوز + ثبت دلیل الزامی (لاگ کامل)
+  Future<void> _undoDeliver(_CashRow r) async {
+    final ctrl = TextEditingController();
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('برگشت تحویل سفارش'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            maxLines: 2,
+            decoration: const InputDecoration(
+              labelText: 'دلیل برگشت (الزامی)',
+              border: OutlineInputBorder(),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('انصراف')),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+              child: const Text('برگشت تحویل'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (reason == null || reason.trim().isEmpty) return;
+    final res = await DeliveryService.undoDeliver(r.ticket, reason: reason);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(res.message),
+      backgroundColor: res.ok ? null : Colors.red,
+    ));
     _load();
   }
 
@@ -511,9 +610,24 @@ class _CashboxPageState extends State<CashboxPage> {
           ),
           ProColumn<_CashRow>(
             label: 'وضعیت',
-            display: (r) => r.settled ? 'تسویه‌شده' : 'بدهکار',
-            width: 100,
+            // فاز ۸ (K-5) — وضعیت ترکیبی تسویه/تحویل
+            display: (r) => r.settled
+                ? (r.delivered
+                    ? 'تسویه‌شده و تحویل‌شده'
+                    : 'تسویه‌شده ولی تحویل‌نشده')
+                : 'بدهکار',
+            width: 170,
             filterable: true,
+          ),
+          ProColumn<_CashRow>(
+            label: 'گارانتی',
+            // فاز ۸ — «X روز مانده از گارانتی» (برای سندهای گارانتی‌دار)
+            display: (r) => r.warrantyEnd == null
+                ? '—'
+                : r.warrantyDaysLeft >= 0
+                    ? '${toPersianDigits('${r.warrantyDaysLeft}')} روز مانده'
+                    : 'منقضی',
+            width: 120,
           ),
           ProColumn<_CashRow>(
             label: 'عملیات',
@@ -556,8 +670,16 @@ class _CashboxPageState extends State<CashboxPage> {
                 icon: const Icon(Icons.playlist_remove, size: 18),
                 onPressed: () => _removeItem(r),
               ),
-            ] else
-              const Icon(Icons.check_circle, size: 18, color: Colors.green),
+            ] else ...[
+              if (r.delivered)
+                IconButton(
+                  tooltip: 'برگشت تحویل با مجوز و ثبت دلیل (فاز ۸)',
+                  icon: const Icon(Icons.undo, size: 18, color: Colors.orange),
+                  onPressed: () => _undoDeliver(r),
+                )
+              else
+                const Icon(Icons.check_circle, size: 18, color: Colors.green),
+            ],
           ],
         ),
       ),

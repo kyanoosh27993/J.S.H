@@ -8,6 +8,7 @@ library;
 
 import '../models.dart';
 import '../repos.dart';
+import '../utils.dart' show statusLabel;
 import '../warranty.dart';
 import 'app_session.dart';
 import 'supervisor_service.dart' show AuditRepo;
@@ -98,5 +99,48 @@ class DeliveryService {
           : 'تحویل ثبت شد — فاکتور صادر شد',
       invoiceId: invId,
     );
+  }
+
+  /// فاز ۸ (K-5) — برگشت تحویل با مجوز + لاگ دلیل.
+  /// «تسویه‌شده و تحویل‌شده» حذف/تغییر نمی‌شود؛ مسیر قانونی، برگشت تحویل است:
+  /// فقط کاربر دارای مجوز «برگشت وضعیت»، با ثبت دلیل الزامی؛ وضعیت به مرحله
+  /// قبل از تحویل (از لاگ وضعیت‌ها) برمی‌گردد و در audit_log هم ثبت می‌شود.
+  static Future<DeliveryResult> undoDeliver(
+    Ticket t, {
+    required String reason,
+  }) async {
+    final me = AppSession.I.currentUser;
+    if (me == null || !me.can('action.status.revert')) {
+      return const DeliveryResult(
+          false, 'دسترسی «برگشت وضعیت به مرحله قبل» برای شما مجاز نیست');
+    }
+    if (t.status != 'delivered') {
+      return const DeliveryResult(false, 'سفارش در وضعیت «تحویل داده شده» نیست');
+    }
+    if (reason.trim().isEmpty) {
+      return const DeliveryResult(false, 'دلیل برگشت تحویل الزامی است');
+    }
+    // مرحله قبل از تحویل — از تاریخچه وضعیت‌ها (نخستین گذار به delivered)
+    final log = await TicketRepo.statusLog(t.id!);
+    String prev = 'ready';
+    for (final row in log) {
+      if ('${row['to_status']}' == 'delivered' &&
+          '${row['from_status']}'.isNotEmpty &&
+          '${row['from_status']}' != 'delivered') {
+        prev = '${row['from_status']}';
+        break;
+      }
+    }
+    await TicketRepo.changeStatus(
+      t.id!,
+      prev,
+      userId: me.id,
+      reason: 'برگشت تحویل — دلیل: ${reason.trim()}',
+      note: 'برگشت تحویل با مجوز و ثبت دلیل (فاز ۸)',
+    );
+    await AuditRepo.log('delivery_rollback',
+        'برگشت تحویل سفارش #${t.id} به «${statusLabel(prev)}» — کاربر #${me.id} — دلیل: ${reason.trim()}');
+    return DeliveryResult(
+        true, 'تحویل برگشت خورد — وضعیت: ${statusLabel(prev)}');
   }
 }
