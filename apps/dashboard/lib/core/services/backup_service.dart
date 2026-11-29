@@ -373,17 +373,20 @@ class BackupService {
   /// کاربران، مجوزها و وضعیت لایسنس حفظ می‌شوند (برنامه فعال و لاگین می‌ماند).
   static Future<void> wipeAllData() async {
     final db = await Db.instance();
+    // v0.15.1 — ترتیب FK-امن کامل: inventory_moves.ticket_id به tickets
+    // ارجاع دارد و باید قبل از tickets حذف شود (علت خطای پاک‌سازی)
     const tables = [
       // فرزندان گارانتی و سفارش
       'warranty_records', 'warranty_adjusts', 'warranties', 'attachments',
       'ticket_items', 'ticket_status_log', 'payments', 'invoices',
+      'reminders', 'inventory_moves',
       // سفارش و مشتری
       'tickets', 'devices', 'customers',
       // انبار و یادآوری‌ها
-      'parts', 'reminders', 'email_queue',
+      'parts', 'email_queue',
       // حسابداری v0.15 — فرزند قبل از والد
       'ledger', 'account_ops', 'overhead_costs', 'purchase_items',
-      'purchase_invoices', 'inventory_moves',
+      'purchase_invoices',
       // لاگ و تنظیمات
       'audit_log', 'settings',
     ];

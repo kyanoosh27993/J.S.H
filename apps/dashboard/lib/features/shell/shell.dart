@@ -207,13 +207,37 @@ class _MainShellState extends State<MainShell> {
   ];
 
   /// ═══ منوهای اصلی نسخه ۰.۱۵ — گروه‌های بازشو با زیرمنو ═══
-  static const Map<String, List<int>> _groups = {
-    'ثبت و عملیات': [1, 2, 3, 5, 6, 10, 20, 21, 22],
-    'تعاریف پایه': [4, 12, 13, 14, 17, 23],
-    'گزارش‌ها و ابزارها': [0, 16, 24, 25, 26, 15],
-    'دستیار': [7, 8, 9],
-    'پشتیبان‌گیری': [11],
+  // v0.15.1 — گروه‌بندی با «برچسب» به‌جای ایندکس ثابت:
+  // آیتم ۱۸ شرطی پلتفرم است (ویندوز: اتصال موبایل / اندروید: اسکن و دوربین)
+  // پس شمارش آیتم‌ها روی ویندوز ۲۶ و روی اندروید ۲۷ است؛ ایندکس ثابت
+  // روی ویندوز RangeError می‌داد و صفحه بعد از لاگین خاکستری می‌شد.
+  static const Map<String, Set<String>> _groupLabels = {
+    'ثبت و عملیات': {
+      'پذیرش', 'سفارشات', 'کارتابل', 'فاکتورها', 'صندوق', 'گارانتی',
+      'فاکتور خرید', 'عملیات صندوق', 'عملیات انبار',
+    },
+    'تعاریف پایه': {
+      'مشتریان', 'کاربران', 'تنظیمات', 'تم و ظاهر', 'فرم‌ها و چاپ',
+      'تعاریف پایه',
+    },
+    'گزارش‌ها و ابزارها': {
+      'خانه', 'گزارش فعالیت‌ها', 'دفتر حساب', 'بدهکاران و بستانکاران',
+      'سود و زیان', 'پشتیبانی',
+    },
+    'دستیار': {'تقویم', 'یادآوری‌ها', 'دستیار'},
+    'پشتیبان‌گیری': {'دیتابیس'},
   };
+
+  /// ایندکس‌های مجاز یک گروه — همیشه از روی _items واقعی محاسبه می‌شود
+  static List<int> _groupIdx(String name) {
+    final labels = _groupLabels[name];
+    if (labels == null) return const <int>[];
+    final out = <int>[];
+    for (var i = 0; i < _items.length; i++) {
+      if (labels.contains(_items[i].label)) out.add(i);
+    }
+    return out;
+  }
   static const Map<String, IconData> _groupIcons = {
     'ثبت و عملیات': Icons.receipt_long_rounded,
     'تعاریف پایه': Icons.category_rounded,
@@ -484,7 +508,7 @@ class _MainShellState extends State<MainShell> {
                 padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
                 children: [
                   // نسخه ۰.۱۵ — منوهای اصلی بازشو با زیرمنو
-                  for (final e in _groups.entries)
+                  for (final e in _groupLabels.entries)
                     _groupItem(e.key, open, cfg),
                   // اتصال موبایل / اسکن — مستقل از گروه‌ها (فقط یکی از دو)
                   for (final i in _visibleIndexes)
@@ -548,7 +572,7 @@ class _MainShellState extends State<MainShell> {
   void _openGroup(String name) {
     final me = widget.session.currentUser;
     final visible = [
-      for (final i in _groups[name] ?? const <int>[])
+      for (final i in _groupIdx(name))
         if (me?.can(_items[i].permKey) ?? false) i
     ];
     if (visible.isEmpty) return;
@@ -595,7 +619,7 @@ class _MainShellState extends State<MainShell> {
   Widget _groupItem(String name, bool open, ThemeConfig cfg) {
     final me = widget.session.currentUser;
     final visible = [
-      for (final i in _groups[name] ?? const <int>[])
+      for (final i in _groupIdx(name))
         if (me?.can(_items[i].permKey) ?? false) i
     ];
     if (visible.isEmpty) return const SizedBox.shrink();
@@ -760,69 +784,69 @@ class _MainShellState extends State<MainShell> {
     if (i >= 0 && i < _items.length && !widget.session.can(_items[i].permKey)) {
       return const DeniedPage();
     }
-    switch (i) {
-      case 0:
+    // v0.15.1 — سوییچ با «برچسب آیتم» به‌جای ایندکس: آیتم ۱۸ شرطی پلتفرم
+    // است و روی ویندوز همه ایندکس‌های بعد از ۱۸ یکی جابجا بودند
+    // (فاکتور خرید صفحه سفید می‌داد و حسابداری‌ها به هم می‌ریخت).
+    switch (_items[i].label) {
+      case 'خانه':
         return DashboardPage(session: widget.session, onGo: _goFromHome);
-      case 1:
+      case 'پذیرش':
         return const IntakeListPage();
-      case 2:
+      case 'سفارشات':
         return const OrdersPage();
-      case 3:
+      case 'کارتابل':
         return const BoardPage();
-      case 4:
+      case 'مشتریان':
         return const CustomersPage();
-      case 5:
+      case 'فاکتورها':
         return const InvoicesPage();
-      case 6:
+      case 'صندوق':
         return const CashboxPage();
-      case 7:
+      case 'تقویم':
         return const CalendarPage();
-      case 8:
+      case 'یادآوری‌ها':
         return const RemindersPage();
-      case 9:
+      case 'دستیار':
         return const AssistantPage();
-      case 10:
+      case 'گارانتی':
         return const WarrantyPage();
-      case 11:
+      case 'دیتابیس':
         return const DbManagerPage();
-      case 12:
+      case 'کاربران':
         return const UsersPage();
-      case 13:
+      case 'تنظیمات':
         return const SettingsPage();
-      case 14:
+      case 'تم و ظاهر':
         return const ThemeSettingsPage();
-      case 15:
+      case 'پشتیبانی':
         return SupportPage(session: widget.session);
-      // فاز ۹ — بند ۱۸ فایل ۲: صفحه گزارش فعالیت‌ها
-      case 16:
+      case 'گزارش فعالیت‌ها':
         return const ActivityPage();
-      // v0.14.3 — رفع جابجایی: ایندکس ۱۷ در _items «فرم‌ها و چاپ» است
-      // (v0.14.0 این دو مورد اشتباهی به هم لینک شده بودند)
-      case 17:
+      case 'فرم‌ها و چاپ':
         return const PrintFormsPage();
       // v0.12.4 — اتصال موبایل (دسکتاپ: سرور پورت 3000) / اسکن و دوربین (اندروید)
-      case 18:
-        return Platform.isAndroid
-            ? const ScannerPage()
-            : const MobileLinkPage();
+      case 'اتصال موبایل':
+        return const MobileLinkPage();
+      case 'اسکن و دوربین':
+        return const ScannerPage();
       // ═══ نسخه ۰.۱۵ — حسابداری و انبارداری ═══
-      case 20:
+      case 'فاکتور خرید':
         return const PurchasePage();
-      case 21:
+      case 'عملیات صندوق':
         return const CashOpsPage();
-      case 22:
+      case 'عملیات انبار':
         return const PendingPage(
             title: 'عملیات انبار',
             phaseNote:
                 'گردش کالا بین انبار مرکزی، جانبی و ضایعات — تکمیل در فازهای بعدی',
             icon: Icons.inventory_2_rounded);
-      case 23:
+      case 'تعاریف پایه':
         return const DefinitionsPage();
-      case 24:
+      case 'دفتر حساب':
         return const LedgerPage();
-      case 25:
+      case 'بدهکاران و بستانکاران':
         return const DebtorsPage();
-      case 26:
+      case 'سود و زیان':
         return const PnlPage();
       default:
         return const SizedBox();
