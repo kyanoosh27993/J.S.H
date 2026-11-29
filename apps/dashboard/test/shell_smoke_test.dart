@@ -55,13 +55,21 @@ void main() {
   testWidgets('جریان لاگین→شل با بانک خالی: داشبورد بدون کرش بالا می‌آید',
       (tester) async {
     final s = _session(role: kRoleAdmin);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MainShell(session: s, onLogout: () {}),
-      ),
-    );
+    // runAsync — زمان واقعی تا پرس‌وجوهای بانک کامل و تایمرهای
+    // امنیتی sqflite لغو شوند (وگرنه flutter_test «تایمر معلق» می‌گیرد)
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MainShell(session: s, onLogout: () {}),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await tester.pump();
+    });
     // pump محدود (نه pumpAndSettle) — داشبورد انیمیشن/تایمر دارد
-    for (var i = 0; i < 8; i++) {
+    for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
     expect(find.byType(MainShell), findsOneWidget);
@@ -70,12 +78,18 @@ void main() {
   testWidgets('کاربر با دسترسی محدود: شل به نخستین صفحه مجاز می‌رود و کرش نمی‌کند',
       (tester) async {
     final s = _session(role: kRoleUser, perms: {'page.intake'});
-    await tester.pumpWidget(
-      MaterialApp(
-        home: MainShell(session: s, onLogout: () {}),
-      ),
-    );
-    for (var i = 0; i < 8; i++) {
+    await tester.runAsync(() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MainShell(session: s, onLogout: () {}),
+        ),
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+      await tester.pump();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      await tester.pump();
+    });
+    for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 120));
     }
     expect(find.byType(MainShell), findsOneWidget);
