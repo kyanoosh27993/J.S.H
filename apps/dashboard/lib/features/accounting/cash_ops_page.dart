@@ -241,7 +241,7 @@ ORDER BY i.issued_at DESC''');
                     onSource(v.first);
                     final list =
                         v.first == 'bank' ? banks : cashboxes;
-                    setSourceId(
+                    onSourceId(
                         list.isNotEmpty ? list.first['id'] as int : null);
                     setD(() {});
                   },

@@ -217,8 +217,8 @@ void main() {
             (pnl['damages'] as int) - (pnl['cogs'] as int));
     // بدهکاران/بستانکاران
     final parties = await AccountingRepo.allParties();
-    expect(parties.where((p) => (p['balance'] ?? 0) > 0), isNotEmpty);
-    expect(parties.where((p) => (p['balance'] ?? 0) < 0), isNotEmpty);
+    expect(parties.where((p) => ((p['balance'] ?? 0) as num).toInt() > 0), isNotEmpty);
+    expect(parties.where((p) => ((p['balance'] ?? 0) as num).toInt() < 0), isNotEmpty);
   });
 
   test('برگشت عملیات: حذف دریافت → موجودی و دفتر برگردد', () async {
