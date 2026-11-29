@@ -31,6 +31,8 @@ import 'package:jsh_service_dashboard/features/reminders/reminders.dart';
 import 'package:jsh_service_dashboard/features/settings/theme_settings.dart';
 import 'package:jsh_service_dashboard/features/warranty/warranty_page.dart';
 
+import 'tolerant_golden_comparator.dart';
+
 class _FakePathProvider extends PathProviderPlatform {
   final String base;
   late final String supportPath = '$base/support';
@@ -144,6 +146,11 @@ void main() {
     await Db.instance();
     await _loadPersianFont();
     await _seedDemoData();
+    // ارزیابی E-1 — کارتابل متن زمان نسبی دارد؛ مقایسه با تلورانس پایدار است
+    goldenFileComparator = TolerantLocalFileComparator(
+        (goldenFileComparator as LocalFileComparator)
+            .basedir
+            .resolve('golden_anchor_test.dart'));
   });
 
   tearDownAll(() async {
@@ -172,34 +179,52 @@ void main() {
         tester.view.devicePixelRatio = 1.0;
         addTearDown(tester.view.reset);
 
-        final cfg =
-            ThemeConfig.notifier.value.copyWith(preset: preset.key);
+        final cfg = ThemeConfig.notifier.value
+            .copyWith(preset: preset.key)
+            // ارزیابی E-1 — اسکرین‌شات مرجع باید قطعی باشد: بدون انیمیشن و
+            // بدون اسکرول‌بار (thumb محو/ظاهر ناپایدار در لحظه گرفتن فریم)
+            ..animations = false;
         ThemeConfig.notifier.value = cfg;
 
         await tester.pumpWidget(
-          MaterialApp(
-            title: 'JSH',
-            debugShowCheckedModeBanner: false,
-            locale: const Locale('fa', 'IR'),
-            theme: AppTheme.build(cfg),
-            builder: (context, child) => AppThemeScope(
-              notifier: ThemeConfig.notifier,
-              child: Directionality(
-                textDirection: TextDirection.rtl,
-                child: child!,
+          ScrollConfiguration(
+            behavior: const MaterialScrollBehavior()
+                .copyWith(scrollbars: false),
+            child: MaterialApp(
+              title: 'JSH',
+              debugShowCheckedModeBanner: false,
+              locale: const Locale('fa', 'IR'),
+              theme: AppTheme.build(cfg),
+              builder: (context, child) => AppThemeScope(
+                notifier: ThemeConfig.notifier,
+                child: Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: child!,
+                ),
               ),
-            ),
-            home: Scaffold(
-              appBar: AppBar(
-                title: Text(
-                    'JSH Service Dashboard — ${preset.labelFa}'),
+              home: Scaffold(
+                appBar: AppBar(
+                  title: Text(
+                      'JSH Service Dashboard — ${preset.labelFa}'),
+                ),
+                body: makePage(AppSession.I),
               ),
-              body: makePage(AppSession.I),
             ),
           ),
         );
-        // پمپ مشخص — برخی صفحات با انیمیشن مداوم هرگز settle نمی‌شوند
-        await tester.pump();
+        // ارزیابی E-1 — اجازه‌ی کامل شدن async واقعی بانک: در zone تست‌ویجت
+        // (FakeAsync) هر کوئری sqflite_ffi به یک turn واقعی event-loop نیاز دارد؛
+        // حلقه‌ی runAsync+pump تا محو شدن لودینگ، زنجیره‌ی _loadData را کامل می‌کند.
+        for (var i = 0; i < 40; i++) {
+          await tester.runAsync(() async {
+            await Future<void>.delayed(const Duration(milliseconds: 80));
+          });
+          await tester.pump();
+          if (find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+              find.byType(LinearProgressIndicator).evaluate().isEmpty) {
+            break;
+          }
+        }
         await tester.pump(const Duration(milliseconds: 300));
         await tester.pump(const Duration(seconds: 1));
         await tester.pump(const Duration(seconds: 1));
