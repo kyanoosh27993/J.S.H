@@ -42,7 +42,8 @@ dependencies:
   # v0.15.1 — دوربین رایانه (camera_windows) برای عکس مستقیم دسکتاپ
   camera: ^0.11.0+2
   # v0.15.1 — اثر انگشت / Windows Hello (دروازه سوپروایزر + لوازم جانبی)
-  local_auth: ^3.0.2
+  # دقیق 3.0.1 — کف Dart 3.7؛ 3.0.2 کف Dart 3.10 دارد و بیلد اندروید CI را می‌شکند
+  local_auth: 3.0.1
 
 dependency_overrides:
   # image 4.11 به archive جدیدتر با decodeLazy نیاز دارد
