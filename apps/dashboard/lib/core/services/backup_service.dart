@@ -74,6 +74,10 @@ class BackupService {
     'customers', 'devices', 'tickets', 'ticket_items', 'invoices',
     'payments', 'parts', 'reminders', 'warranties', 'attachments',
     'ticket_status_log', 'settings', 'users',
+    // v0.15 — جداول حسابداری و انبارداری (قاعده همیشگی: هر جدول جدید اینجا)
+    'units', 'vendors', 'warehouses', 'cashboxes', 'bank_accounts',
+    'purchase_invoices', 'purchase_items', 'overhead_costs',
+    'account_ops', 'ledger', 'inventory_moves',
   ];
 
   /// بررسی سلامت فایل بک‌آپ (v0.14.1) — PRAGMA integrity_check روی نسخه کپی
