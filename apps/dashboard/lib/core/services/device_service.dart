@@ -133,7 +133,7 @@ Get-PnpDevice -PresentOnly |
   static Future<List<String>> _psNameList(String script) async {
     if (!isWindows) return [];
     try {
-      final r = await Process.run('powershell', const [
+      final r = await Process.run('powershell', [
         '-NoProfile',
         '-ExecutionPolicy',
         'Bypass',
