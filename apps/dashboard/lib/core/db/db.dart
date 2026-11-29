@@ -238,6 +238,140 @@ CREATE INDEX IF NOT EXISTS idx_tickets_status ON tickets(status);
 CREATE INDEX IF NOT EXISTS idx_reminders_status ON reminders(status, remind_at);
 CREATE INDEX IF NOT EXISTS idx_email_status ON email_queue(status);
 CREATE INDEX IF NOT EXISTS idx_statuslog_ticket ON ticket_status_log(ticket_id);
+
+-- ═══ نسخه ۰.۱۵ — حسابداری سبک و انبارداری ═══
+CREATE TABLE IF NOT EXISTS units (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE
+);
+CREATE TABLE IF NOT EXISTS vendors (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  phone TEXT DEFAULT '',
+  national_id TEXT DEFAULT '',
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS warehouses (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'central',
+  note TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS cashboxes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  opening_balance INTEGER DEFAULT 0,
+  balance INTEGER DEFAULT 0,
+  note TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS bank_accounts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  owner TEXT DEFAULT '',
+  account_no TEXT DEFAULT '',
+  sheba TEXT DEFAULT '',
+  card_no TEXT DEFAULT '',
+  opening_balance INTEGER DEFAULT 0,
+  balance INTEGER DEFAULT 0,
+  note TEXT DEFAULT ''
+);
+CREATE TABLE IF NOT EXISTS purchase_invoices (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  number TEXT NOT NULL,
+  vendor_id INTEGER REFERENCES vendors(id),
+  vendor_name TEXT DEFAULT '',
+  date TEXT NOT NULL,
+  total INTEGER DEFAULT 0,
+  discount INTEGER DEFAULT 0,
+  paid INTEGER DEFAULT 0,
+  overhead_total INTEGER DEFAULT 0,
+  status TEXT DEFAULT 'open',
+  note TEXT DEFAULT '',
+  created_by INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS purchase_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES purchase_invoices(id),
+  part_id INTEGER,
+  name TEXT NOT NULL,
+  qty INTEGER DEFAULT 1,
+  unit_id INTEGER,
+  unit_name TEXT DEFAULT 'عدد',
+  unit_cost INTEGER DEFAULT 0,
+  has_warranty INTEGER DEFAULT 0,
+  warranty_months INTEGER DEFAULT 0,
+  cost_price INTEGER DEFAULT 0,
+  note TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_items_invoice ON purchase_items(invoice_id);
+CREATE TABLE IF NOT EXISTS overhead_costs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES purchase_invoices(id),
+  title TEXT NOT NULL,
+  amount INTEGER DEFAULT 0,
+  pay_from TEXT DEFAULT 'cashbox',
+  source_id INTEGER,
+  source_name TEXT DEFAULT '',
+  payee TEXT DEFAULT '',
+  date TEXT NOT NULL,
+  fish_no TEXT DEFAULT '',
+  note TEXT DEFAULT '',
+  user_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_overhead_invoice ON overhead_costs(invoice_id);
+CREATE TABLE IF NOT EXISTS account_ops (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,
+  party_type TEXT DEFAULT 'other',
+  party_id INTEGER,
+  party_name TEXT DEFAULT '',
+  amount INTEGER NOT NULL,
+  date TEXT NOT NULL,
+  fish_no TEXT DEFAULT '',
+  source TEXT DEFAULT 'cashbox',
+  source_id INTEGER,
+  source_name TEXT DEFAULT '',
+  ref_kind TEXT DEFAULT 'manual',
+  ref_id INTEGER,
+  note TEXT DEFAULT '',
+  user_id INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ops_party ON account_ops(party_type, party_id);
+CREATE TABLE IF NOT EXISTS ledger (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  party_type TEXT NOT NULL,
+  party_id INTEGER NOT NULL,
+  party_name TEXT DEFAULT '',
+  date TEXT NOT NULL,
+  debit INTEGER DEFAULT 0,
+  credit INTEGER DEFAULT 0,
+  description TEXT DEFAULT '',
+  ref_kind TEXT DEFAULT '',
+  ref_id INTEGER,
+  op_id INTEGER,
+  user_id INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_ledger_party ON ledger(party_type, party_id);
+CREATE TABLE IF NOT EXISTS inventory_moves (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  warehouse_id INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'in',
+  part_id INTEGER,
+  item_name TEXT DEFAULT '',
+  qty INTEGER DEFAULT 1,
+  unit_name TEXT DEFAULT 'عدد',
+  cost_price INTEGER DEFAULT 0,
+  date TEXT NOT NULL,
+  ref_kind TEXT DEFAULT '',
+  ref_id INTEGER,
+  note TEXT DEFAULT '',
+  user_id INTEGER
+);
+CREATE INDEX IF NOT EXISTS idx_moves_part ON inventory_moves(part_id);
 ''';
 
 class Db {
@@ -365,6 +499,21 @@ class Db {
     // شاخص واگذاری — فقط بعد از افزودن ستون‌های فاز ۲ قابل ساخت است
     await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON tickets(assigned_to)');
+
+    // ═══ نسخه ۰.۱۵ — داده‌های پیش‌فرض حسابداری/انبار (یک‌بار) ═══
+    try {
+      await db.execute(
+          "INSERT OR IGNORE INTO warehouses(name, kind, note) VALUES('انبار مرکزی','central','')");
+      await db.execute(
+          "INSERT OR IGNORE INTO warehouses(name, kind, note) VALUES('انبار جانبی','side','')");
+      await db.execute(
+          "INSERT OR IGNORE INTO warehouses(name, kind, note) VALUES('انبار ضایعات','scrap','')");
+      await db.execute(
+          "INSERT OR IGNORE INTO cashboxes(name, note) VALUES('صندوق پیش‌فرض','')");
+      for (final u in ['عدد', 'دستگاه', 'جعبه', 'کیلو', 'گرم', 'متر', 'لیتر']) {
+        await db.execute('INSERT OR IGNORE INTO units(name) VALUES(?)', [u]);
+      }
+    } catch (_) {}
 
     // بند ۱۷ نسخه ۳ — فاکتورهای قدیمی kind='' دارند و در هیچ سربرگی دیده نمی‌شوند
     // (همه فاکتورهای قبل از فاز ۵ نسخه ۲ فاکتور قطعی بودند)

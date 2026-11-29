@@ -1,0 +1,473 @@
+/// تعاریف پایه (نسخه ۰.۱۵) — انبارها، صندوق‌ها، حساب‌های بانکی، واحدها، فروشندگان
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../core/repos_accounting.dart';
+import '../../core/utils.dart';
+import '../../shared/widgets/app_text.dart';
+
+class DefinitionsPage extends StatefulWidget {
+  const DefinitionsPage({super.key});
+  @override
+  State<DefinitionsPage> createState() => _DefinitionsPageState();
+}
+
+class _DefinitionsPageState extends State<DefinitionsPage> {
+  int tab = 0;
+  bool loading = true;
+  List<Map<String, Object?>> units = [];
+  List<Map<String, Object?>> vendors = [];
+  List<Map<String, Object?>> warehouses = [];
+  List<Map<String, Object?>> cashboxes = [];
+  List<Map<String, Object?>> banks = [];
+  String vendorQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => loading = true);
+    try {
+      final u = await AccountingRepo.units();
+      final v = await AccountingRepo.vendors(q: vendorQuery);
+      final w = await AccountingRepo.warehouses();
+      final c = await AccountingRepo.cashboxes();
+      final b = await AccountingRepo.bankAccounts();
+      if (!mounted) return;
+      setState(() {
+        units = u;
+        vendors = v;
+        warehouses = w;
+        cashboxes = c;
+        banks = b;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('خطا: $e')));
+    }
+  }
+
+  Future<void> _textDialog(String title, String label, String initial,
+      Future<void> Function(String) onSave) async {
+    final ctrl = TextEditingController(text: initial);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(title, style: const TextStyle(fontSize: 15)),
+          content: TextField(
+              controller: ctrl,
+              decoration: InputDecoration(labelText: label)),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('ذخیره')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && ctrl.text.trim().isNotEmpty) {
+      await onSave(ctrl.text.trim());
+      _load();
+    }
+  }
+
+  // ── سربرگ انبارها ──
+  Widget _warehousesTab() {
+    const kinds = {
+      'central': 'مرکزی',
+      'side': 'جانبی',
+      'scrap': 'ضایعات',
+    };
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: Wrap(children: [
+          for (final e in kinds.entries)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.add, size: 16),
+                label: Text('انبار ${e.value}'),
+                onPressed: () => _textDialog(
+                    'تعریف انبار ${e.value}', 'نام انبار', '', (v) async {
+                  await AccountingRepo.addWarehouse(v, e.key);
+                }),
+              ),
+            ),
+        ]),
+      ),
+      Expanded(
+        child: ListView(children: [
+          for (final w in warehouses)
+            ListTile(
+              leading: Icon(
+                w['kind'] == 'central'
+                    ? Icons.warehouse
+                    : w['kind'] == 'scrap'
+                        ? Icons.delete_outline
+                        : Icons.call_split,
+                size: 20,
+              ),
+              title: Text('${w['name']}'),
+              subtitle: Text('نوع: ${kinds[w['kind']] ?? w['kind']}',
+                  style: const TextStyle(fontSize: 12)),
+              trailing: IconButton(
+                icon: const Icon(Icons.delete_outline, size: 19),
+                onPressed: () async {
+                  await AccountingRepo.deleteWarehouse(w['id'] as int);
+                  _load();
+                },
+              ),
+            ),
+        ]),
+      ),
+    ]);
+  }
+
+  // ── سربرگ صندوق‌ها ──
+  Widget _cashboxesTab() {
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: OutlinedButton.icon(
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('تعریف صندوق جدید'),
+          onPressed: () => _textDialog('تعریف صندوق', 'نام صندوق', '',
+              (v) async => AccountingRepo.addCashbox(v, 0)),
+        ),
+      ),
+      Expanded(
+        child: ListView(children: [
+          for (final c in cashboxes)
+            ListTile(
+              leading: const Icon(Icons.payments, size: 20),
+              title: Text('${c['name']}'),
+              subtitle: Text(
+                  'موجودی فعلی: ${moneyToman((c['balance'] ?? 0) as num)} — موجودی اول دوره: ${moneyToman((c['opening_balance'] ?? 0) as num)}',
+                  style: const TextStyle(fontSize: 12)),
+              trailing: Wrap(children: [
+                IconButton(
+                  tooltip: 'اصلاح موجودی اول دوره',
+                  icon: const Icon(Icons.edit, size: 18),
+                  onPressed: () => _textDialog('موجودی اول دوره', 'مبلغ (تومان)',
+                      '${c['opening_balance']}', (v) async {
+                    final n = int.tryParse(toEnglishDigits(v)) ?? 0;
+                    final diff = n - ((c['opening_balance'] ?? 0) as num).toInt();
+                    await AccountingRepo.updateCashbox(c['id'] as int, {
+                      'opening_balance': n,
+                      'balance':
+                          ((c['balance'] ?? 0) as num).toInt() + diff,
+                    });
+                  }),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 19),
+                  onPressed: () async {
+                    await AccountingRepo.deleteCashbox(c['id'] as int);
+                    _load();
+                  },
+                ),
+              ]),
+            ),
+        ]),
+      ),
+    ]);
+  }
+
+  // ── سربرگ حساب‌های بانکی ──
+  Future<void> _bankDialog([Map<String, Object?>? edit]) async {
+    final name = TextEditingController(text: '${edit?['name'] ?? ''}');
+    final owner = TextEditingController(text: '${edit?['owner'] ?? ''}');
+    final acc = TextEditingController(text: '${edit?['account_no'] ?? ''}');
+    final sheba = TextEditingController(text: '${edit?['sheba'] ?? ''}');
+    final card = TextEditingController(text: '${edit?['card_no'] ?? ''}');
+    final open = TextEditingController(text: '${edit?['opening_balance'] ?? 0}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(edit == null ? 'حساب بانکی جدید' : 'ویرایش حساب بانکی',
+              style: const TextStyle(fontSize: 15)),
+          content: SizedBox(
+            width: 360,
+            child: ListView(shrinkWrap: true, children: [
+              TextField(controller: name,
+                  decoration: const InputDecoration(labelText: 'نام بانک')),
+              TextField(controller: owner,
+                  decoration: const InputDecoration(labelText: 'صاحب حساب')),
+              TextField(controller: acc,
+                  decoration: const InputDecoration(labelText: 'شماره حساب')),
+              TextField(controller: sheba,
+                  decoration: const InputDecoration(labelText: 'شماره شبا')),
+              TextField(controller: card,
+                  decoration: const InputDecoration(labelText: 'شماره کارت')),
+              TextField(controller: open,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                      labelText: 'موجودی اول دوره (تومان)')),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('ذخیره')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final opening = int.tryParse(toEnglishDigits(open.text)) ?? 0;
+    if (edit == null) {
+      await AccountingRepo.addBankAccount({
+        'name': name.text.trim(),
+        'owner': owner.text.trim(),
+        'account_no': acc.text.trim(),
+        'sheba': sheba.text.trim(),
+        'card_no': card.text.trim(),
+        'opening_balance': opening,
+      });
+    } else {
+      final old = ((edit['opening_balance'] ?? 0) as num).toInt();
+      final diff = opening - old;
+      await AccountingRepo.updateBank(edit['id'] as int, {
+        'name': name.text.trim(),
+        'owner': owner.text.trim(),
+        'account_no': acc.text.trim(),
+        'sheba': sheba.text.trim(),
+        'card_no': card.text.trim(),
+        'opening_balance': opening,
+        'balance': ((edit['balance'] ?? 0) as num).toInt() + diff,
+      });
+    }
+    _load();
+  }
+
+  Widget _banksTab() {
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: OutlinedButton.icon(
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('حساب بانکی جدید'),
+          onPressed: () => _bankDialog(),
+        ),
+      ),
+      Expanded(
+        child: ListView(children: [
+          for (final b in banks)
+            ListTile(
+              leading: const Icon(Icons.account_balance, size: 20),
+              title: Text('${b['name']} — ${b['owner']}'),
+              subtitle: Text(
+                  'حساب: ${b['account_no']} | شبا: ${b['sheba']} | کارت: ${b['card_no']}\n'
+                  'موجودی: ${moneyToman((b['balance'] ?? 0) as num)}',
+                  style: const TextStyle(fontSize: 11.5, height: 1.6)),
+              isThreeLine: true,
+              trailing: Wrap(children: [
+                IconButton(
+                  icon: const Icon(Icons.edit, size: 18),
+                  onPressed: () => _bankDialog(b),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 19),
+                  onPressed: () async {
+                    await AccountingRepo.deleteBank(b['id'] as int);
+                    _load();
+                  },
+                ),
+              ]),
+            ),
+        ]),
+      ),
+    ]);
+  }
+
+  // ── سربرگ واحدها ──
+  Widget _unitsTab() {
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: OutlinedButton.icon(
+          icon: const Icon(Icons.add, size: 16),
+          label: const Text('تعریف واحد جدید'),
+          onPressed: () => _textDialog('تعریف واحد', 'نام واحد (عدد، کیلو، جعبه…)',
+              '', (v) async => AccountingRepo.addUnit(v)),
+        ),
+      ),
+      Expanded(
+        child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final u in units)
+              InputChip(
+                label: Text('${u['name']}'),
+                onDeleted: () async {
+                  await AccountingRepo.deleteUnit(u['id'] as int);
+                  _load();
+                },
+                onPressed: null,
+              ),
+          ],
+        ),
+      ),
+    ]);
+  }
+
+  // ── سربرگ فروشندگان ──
+  Future<void> _vendorDialog([Map<String, Object?>? edit]) async {
+    final name = TextEditingController(text: '${edit?['name'] ?? ''}');
+    final phone = TextEditingController(text: '${edit?['phone'] ?? ''}');
+    final nid = TextEditingController(text: '${edit?['national_id'] ?? ''}');
+    final note = TextEditingController(text: '${edit?['note'] ?? ''}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text(edit == null ? 'فروشنده جدید' : 'ویرایش فروشنده',
+              style: const TextStyle(fontSize: 15)),
+          content: SizedBox(
+            width: 340,
+            child: ListView(shrinkWrap: true, children: [
+              TextField(controller: name,
+                  decoration: const InputDecoration(labelText: 'نام فروشنده')),
+              TextField(controller: phone,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: 'تلفن')),
+              TextField(controller: nid,
+                  decoration: const InputDecoration(
+                      labelText: 'کد ملی / شناسه')),
+              TextField(controller: note, maxLines: 2,
+                  decoration: const InputDecoration(labelText: 'یادداشت')),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('ذخیره')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || name.text.trim().isEmpty) return;
+    final m = {
+      'name': name.text.trim(),
+      'phone': phone.text.trim(),
+      'national_id': nid.text.trim(),
+      'note': note.text.trim(),
+    };
+    if (edit == null) {
+      await AccountingRepo.addVendor(m);
+    } else {
+      await AccountingRepo.updateVendor(edit['id'] as int, m);
+    }
+    _load();
+  }
+
+  Widget _vendorsTab() {
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: Wrap(spacing: 8, children: [
+          OutlinedButton.icon(
+            icon: const Icon(Icons.add, size: 16),
+            label: const Text('فروشنده جدید'),
+            onPressed: () => _vendorDialog(),
+          ),
+          SizedBox(
+            width: 220,
+            child: TextField(
+              decoration: const InputDecoration(
+                  labelText: 'جستجوی فروشنده', isDense: true,
+                  prefixIcon: Icon(Icons.search, size: 18)),
+              onSubmitted: (v) {
+                vendorQuery = v;
+                _load();
+              },
+            ),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: ListView(children: [
+          for (final v in vendors)
+            ListTile(
+              leading: const Icon(Icons.store, size: 20),
+              title: Text('${v['name']}'),
+              subtitle: Text('تلفن: ${v['phone']} | کد ملی: ${v['national_id']}',
+                  style: const TextStyle(fontSize: 12)),
+              trailing: Wrap(children: [
+                IconButton(
+                  icon: const Icon(Icons.edit, size: 18),
+                  onPressed: () => _vendorDialog(v),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete_outline, size: 19),
+                  onPressed: () async {
+                    await AccountingRepo.deleteVendor(v['id'] as int);
+                    _load();
+                  },
+                ),
+              ]),
+            ),
+        ]),
+      ),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    const tabs = ['انبارها', 'صندوق‌ها', 'حساب‌های بانکی', 'واحدها', 'فروشندگان'];
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.category, size: 20),
+          const SizedBox(width: 8),
+          AppText('تعاریف پایه',
+              style: Theme.of(context).textTheme.titleLarge),
+        ]),
+        const SizedBox(height: 10),
+        Wrap(spacing: 6, children: [
+          for (var i = 0; i < tabs.length; i++)
+            ChoiceChip(
+              label: Text(tabs[i]),
+              selected: tab == i,
+              onSelected: (_) => setState(() => tab = i),
+            ),
+        ]),
+        const SizedBox(height: 8),
+        Expanded(child: [
+          _warehousesTab(),
+          _cashboxesTab(),
+          _banksTab(),
+          _unitsTab(),
+          _vendorsTab(),
+        ][tab]),
+      ]),
+    );
+  }
+}

@@ -32,6 +32,8 @@ import '../orders/orders_page.dart';
 import '../reminders/reminders.dart';
 import '../settings/print_forms.dart';
 import '../settings/settings.dart';
+import '../accounting/definitions_page.dart';
+import '../accounting/pending_pages.dart';
 import '../settings/theme_settings.dart';
 import '../support/support.dart';
 import '../users/users_page.dart';
@@ -176,7 +178,48 @@ class _MainShellState extends State<MainShell> {
       _NavItem(Icons.qr_code_scanner_rounded, 'اسکن و دوربین',
           permKey: 'page.mobilelink',
           sections: ['اسکن بارکد/QR', 'عکس برای سفارش', 'انتخاب سند']),
+    // ═══ نسخه ۰.۱۵ — حسابداری و انبارداری ═══
+    _NavItem(Icons.shopping_cart_rounded, 'فاکتور خرید',
+        permKey: 'page.orders',
+        sections: ['لیست فاکتورها', 'ثبت فاکتور جدید', 'هزینه سربار']),
+    _NavItem(Icons.account_balance_wallet_rounded, 'عملیات صندوق',
+        permKey: 'page.cashbox',
+        sections: ['فاکتورهای باز خرید', 'فاکتورهای باز فروش', 'ثبت عملیات مالی']),
+    _NavItem(Icons.inventory_2_rounded, 'عملیات انبار',
+        permKey: 'page.orders',
+        sections: ['گردش کالا', 'انبار مرکزی', 'انبار جانبی', 'انبار ضایعات']),
+    _NavItem(Icons.category_rounded, 'تعاریف پایه',
+        permKey: 'page.settings',
+        sections: ['انبارها', 'صندوق‌ها', 'حساب‌های بانکی', 'واحدها', 'فروشندگان']),
+    _NavItem(Icons.menu_book_rounded, 'دفتر حساب',
+        permKey: 'page.invoices',
+        sections: ['جستجوی شخص', 'ریز اقلام حساب', 'چاپ PDF', 'اکسل']),
+    _NavItem(Icons.swap_vert_rounded, 'بدهکاران و بستانکاران',
+        permKey: 'page.invoices',
+        sections: ['بدهکاران', 'بستانکاران', 'مانده‌ها']),
+    _NavItem(Icons.trending_up_rounded, 'سود و زیان',
+        permKey: 'page.settings',
+        sections: ['بازه‌های زمانی', 'سهم کاربران', 'مقایسه دوره‌ها', 'نمودار']),
   ];
+
+  /// ═══ منوهای اصلی نسخه ۰.۱۵ — گروه‌های بازشو با زیرمنو ═══
+  static const Map<String, List<int>> _groups = {
+    'ثبت و عملیات': [1, 2, 3, 5, 6, 10, 20, 21, 22],
+    'تعاریف پایه': [4, 12, 13, 14, 17, 23],
+    'گزارش‌ها و ابزارها': [0, 16, 24, 25, 26, 15],
+    'دستیار': [7, 8, 9],
+    'پشتیبان‌گیری': [11],
+  };
+  static const Map<String, IconData> _groupIcons = {
+    'ثبت و عملیات': Icons.receipt_long_rounded,
+    'تعاریف پایه': Icons.category_rounded,
+    'گزارش‌ها و ابزارها': Icons.insert_chart_rounded,
+    'دستیار': Icons.auto_awesome_rounded,
+    'پشتیبان‌گیری': Icons.settings_backup_restore_rounded,
+  };
+
+  /// عرض باریک (کشویی) — در build به‌روز می‌شود؛ برای بستن کشویی از گروه
+  bool _narrow = false;
 
   /// فهرست نمایان برای کاربر جاری — فاز ۲ (دسترسی تفکیکی، بند ۸)
   List<int> get _visibleIndexes {
@@ -197,6 +240,7 @@ class _MainShellState extends State<MainShell> {
     final isNarrow = kIsWeb ||
         Platform.isAndroid ||
         MediaQuery.of(context).size.width < 760;
+    _narrow = isNarrow;
     // اگر صفحه جاری برای این کاربر مجاز نیست، به نخستین صفحه مجاز برمی‌گردیم
     final visible = _visibleIndexes;
     if (!visible.contains(index)) index = visible.first;
@@ -435,7 +479,13 @@ class _MainShellState extends State<MainShell> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
                 children: [
-                  for (final i in _visibleIndexes) _railItem(i, open, cfg),
+                  // نسخه ۰.۱۵ — منوهای اصلی بازشو با زیرمنو
+                  for (final e in _groups.entries)
+                    _groupItem(e.key, open, cfg),
+                  // اتصال موبایل / اسکن — مستقل از گروه‌ها (فقط یکی از دو)
+                  for (final i in _visibleIndexes)
+                    if (_items[i].permKey == 'page.mobilelink')
+                      _railItem(i, open, cfg),
                 ],
               ),
             ),
@@ -485,6 +535,98 @@ class _MainShellState extends State<MainShell> {
           child: active
               ? const Icon(Icons.check, size: 11, color: Colors.white)
               : null,
+        ),
+      ),
+    );
+  }
+
+  /// نسخه ۰.۱۵ — باز کردن زیرمنوی یک گروه (یا پرش مستقیم اگر تک‌مورد)
+  void _openGroup(String name) {
+    final me = widget.session.currentUser;
+    final visible = [
+      for (final i in _groups[name] ?? const <int>[])
+        if (me?.can(_items[i].permKey) ?? false) i
+    ];
+    if (visible.isEmpty) return;
+    if (visible.length == 1) {
+      setState(() => index = visible.first);
+      if (_narrow) Navigator.of(context).pop();
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SimpleDialog(
+          title: Row(children: [
+            Icon(_groupIcons[name], size: 20),
+            const SizedBox(width: 8),
+            Text(name, style: const TextStyle(fontSize: 15)),
+          ]),
+          children: [
+            for (final i in visible)
+              SimpleDialogOption(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  setState(() => index = i);
+                  if (_narrow) Navigator.of(context).pop();
+                },
+                child: Row(children: [
+                  Icon(_items[i].icon,
+                      size: 18, color: Theme.of(ctx).colorScheme.primary),
+                  const SizedBox(width: 10),
+                  Text(_items[i].label, style: const TextStyle(fontSize: 13.5)),
+                  const Spacer(),
+                  if (index == i)
+                    const Icon(Icons.check_circle,
+                        size: 16, color: Colors.green),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _groupItem(String name, bool open, ThemeConfig cfg) {
+    final me = widget.session.currentUser;
+    final visible = [
+      for (final i in _groups[name] ?? const <int>[])
+        if (me?.can(_items[i].permKey) ?? false) i
+    ];
+    if (visible.isEmpty) return const SizedBox.shrink();
+    final active = visible.contains(index);
+    final color = active
+        ? Theme.of(context).colorScheme.primary
+        : cfg.palette.textSecondary;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: active
+            ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.10)
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => _openGroup(name),
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: open ? 10 : 8),
+            child: Row(children: [
+              Icon(_groupIcons[name], size: 21, color: color),
+              if (open) ...[
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(name,
+                      style: TextStyle(
+                          fontSize: 13,
+                          fontWeight:
+                              active ? FontWeight.bold : FontWeight.w600,
+                          color: color)),
+                ),
+                Icon(Icons.expand_more, size: 16, color: color),
+              ],
+            ]),
+          ),
         ),
       ),
     );
@@ -655,6 +797,44 @@ class _MainShellState extends State<MainShell> {
         return Platform.isAndroid
             ? const ScannerPage()
             : const MobileLinkPage();
+      // ═══ نسخه ۰.۱۵ — حسابداری و انبارداری ═══
+      case 20:
+        return const PendingPage(
+            title: 'فاکتور خرید',
+            phaseNote:
+                'در فاز ۴ نقشه راه v0.15 کامل می‌شود — ثبت خرید با واحد، سربار و گارانتی',
+            icon: Icons.shopping_cart_rounded);
+      case 21:
+        return const PendingPage(
+            title: 'عملیات صندوق',
+            phaseNote:
+                'در فاز ۶ کامل می‌شود — دو سربرگ فاکتورهای باز خرید/فروش + ثبت پرداخت و دریافت با شماره فیش',
+            icon: Icons.account_balance_wallet_rounded);
+      case 22:
+        return const PendingPage(
+            title: 'عملیات انبار',
+            phaseNote:
+                'گردش کالا بین انبار مرکزی، جانبی و ضایعات — تکمیل در فازهای بعدی',
+            icon: Icons.inventory_2_rounded);
+      case 23:
+        return const DefinitionsPage();
+      case 24:
+        return const PendingPage(
+            title: 'دفتر حساب',
+            phaseNote:
+                'در فاز ۷ کامل می‌شود — ریز اقلام حسابداری هر شخص با چاپ PDF و خروجی اکسل',
+            icon: Icons.menu_book_rounded);
+      case 25:
+        return const PendingPage(
+            title: 'بدهکاران و بستانکاران',
+            phaseNote: 'در فاز ۷ کامل می‌شود',
+            icon: Icons.swap_vert_rounded);
+      case 26:
+        return const PendingPage(
+            title: 'سود و زیان',
+            phaseNote:
+                'در فاز ۷ کامل می‌شود — بازه‌های زمانی، سهم کاربران، مقایسه و نمودار',
+            icon: Icons.trending_up_rounded);
       default:
         return const SizedBox();
     }

@@ -1,0 +1,105 @@
+/// خروجی اکسل عمومی (نسخه ۰.۱۵) — xlsx معتبر بدون بسته بیرونی
+/// الگو برداری‌شده از DailyReportService.buildXlsx (فاز ۹ — بند ۲۷)
+library;
+
+import 'dart:io';
+
+import 'package:archive/archive.dart';
+import 'package:path_provider/path_provider.dart';
+
+class XlsxExportService {
+  static String _xmlEsc(String s) => s
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
+
+  static String _cell(int col, int r, String text) {
+    // نام ستون اکسل: A, B, ..., Z, AA, ...
+    var c = col;
+    var letters = '';
+    while (true) {
+      final m = c % 26;
+      letters = String.fromCharCode(65 + m) + letters;
+      c = c ~/ 26 - 1;
+      if (c < 0) break;
+    }
+    return '<c r="$letters$r" t="inlineStr"><is><t xml:space="preserve">'
+        '${_xmlEsc(text)}</t></is></c>';
+  }
+
+  static String _row(int r, List<String> cells) {
+    final sb = StringBuffer('<row r="$r">');
+    for (var i = 0; i < cells.length; i++) {
+      sb.write(_cell(i, r, cells[i]));
+    }
+    sb.write('</row>');
+    return sb.toString();
+  }
+
+  /// ساخت بایت‌های xlsx از یک جدول عمومی: [عنوان، سربرگ، ردیف‌ها، ردیف جمع]
+  static List<int> build(
+      String title, List<String> header, List<List<String>> rows,
+      {List<String>? sumRow, String sheetName = 'گزارش'}) {
+    final sb = StringBuffer();
+    sb.write('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>');
+    sb.write('<worksheet xmlns="http://schemas.openxmlformats.org/'
+        'spreadsheetml/2006/main"><sheetData>');
+    sb.write(_row(1, [title, '', '']));
+    var r = 2;
+    if (header.isNotEmpty) {
+      sb.write(_row(r, header));
+      r++;
+    }
+    for (final row in rows) {
+      sb.write(_row(r, row));
+      r++;
+    }
+    if (sumRow != null) {
+      sb.write(_row(r, sumRow));
+    }
+    sb.write('</sheetData></worksheet>');
+
+    const contentTypes =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
+        '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'
+        '</Types>';
+    const rels =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>'
+        '</Relationships>';
+    final workbook =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" '
+        'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">'
+        '<sheets><sheet name="${_xmlEsc(sheetName)}" sheetId="1" r:id="rId1"/>'
+        '</sheets></workbook>';
+    const workbookRels =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>'
+        '</Relationships>';
+
+    final archive = Archive()
+      ..addFile(ArchiveFile.string('[Content_Types].xml', contentTypes))
+      ..addFile(ArchiveFile.string('_rels/.rels', rels))
+      ..addFile(ArchiveFile.string('xl/workbook.xml', workbook))
+      ..addFile(ArchiveFile.string('xl/_rels/workbook.xml.rels', workbookRels))
+      ..addFile(ArchiveFile.string('xl/worksheets/sheet1.xml', sb.toString()));
+    return ZipEncoder().encode(archive);
+  }
+}
+
+/// پوشه گزارش‌ها — Documents/JSH_reports
+Future<String> xlsxDir() async {
+  final docs = await getApplicationDocumentsDirectory();
+  final dir = Directory('${docs.path}${Platform.pathSeparator}JSH_reports');
+  if (!await dir.exists()) await dir.create(recursive: true);
+  return dir.path;
+}

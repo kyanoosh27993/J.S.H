@@ -1,0 +1,747 @@
+/// حسابداری سبک و انبارداری (نسخه ۰.۱۵) — مخزن‌ها + موتور پست‌کردن خودکار
+///
+/// قرارداد مانده اشخاص: `balance = Σdebit − Σcredit`
+/// - مثبت = شخص به ما بدهکار (مشتری)
+/// - منفی = شخص از ما طلبکار است (فروشنده)
+/// قواعد پست‌کردن در docs/v0.15_PHASES.md (فاز ۰) ثبت شده است.
+library;
+
+
+
+import 'dart:io';
+
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
+import '../db/db.dart';
+import 'xlsx_export_service.dart' show xlsxDir;
+
+class AccountingRepo {
+  // ── واحدها ──
+  static Future<List<Map<String, Object?>>> units() async =>
+      (await (await Db.instance()).query('units', orderBy: 'id')).toList();
+  static Future<int> addUnit(String name) async => (await Db.instance())
+      .insert('units', {'name': name.trim()});
+  static Future<void> deleteUnit(int id) async =>
+      (await Db.instance()).delete('units', where: 'id=?', whereArgs: [id]);
+
+  // ── فروشندگان ──
+  static Future<List<Map<String, Object?>>> vendors({String q = ''}) async {
+    final db = await Db.instance();
+    if (q.isEmpty) {
+      return (await db.query('vendors', orderBy: 'name')).toList();
+    }
+    return (await db.query('vendors',
+        where: 'name LIKE ? OR phone LIKE ?',
+        whereArgs: ['%$q%', '%$q%'],
+        orderBy: 'name')).toList();
+  }
+
+  static Future<int> addVendor(Map<String, Object?> v) async {
+    final db = await Db.instance();
+    final m = {...v}..['created_at'] = DateTime.now().toIso8601String();
+    return db.insert('vendors', m);
+  }
+
+  static Future<int> updateVendor(int id, Map<String, Object?> v) async =>
+      (await Db.instance()).update('vendors', v, where: 'id=?', whereArgs: [id]);
+
+  static Future<void> deleteVendor(int id) async =>
+      (await Db.instance()).delete('vendors', where: 'id=?', whereArgs: [id]);
+
+  // ── انبارها ──
+  static Future<List<Map<String, Object?>>> warehouses() async =>
+      (await (await Db.instance()).query('warehouses', orderBy: 'id')).toList();
+  static Future<int> addWarehouse(String name, String kind) async =>
+      (await Db.instance()).insert('warehouses', {'name': name, 'kind': kind});
+  static Future<void> deleteWarehouse(int id) async =>
+      (await Db.instance()).delete('warehouses', where: 'id=?', whereArgs: [id]);
+  static Future<int> defaultCentralWarehouse() async {
+    final ws = await warehouses();
+    for (final w in ws) {
+      if (w['kind'] == 'central') return w['id'] as int;
+    }
+    return ws.first['id'] as int;
+  }
+
+  // ── صندوق‌ها و حساب‌های بانکی ──
+  static Future<List<Map<String, Object?>>> cashboxes() async =>
+      (await (await Db.instance()).query('cashboxes', orderBy: 'id')).toList();
+  static Future<List<Map<String, Object?>>> bankAccounts() async =>
+      (await (await Db.instance()).query('bank_accounts', orderBy: 'id')).toList();
+  static Future<int> addCashbox(String name, int opening, {String note = ''}) async {
+    final db = await Db.instance();
+    return db.insert('cashboxes', {
+      'name': name,
+      'opening_balance': opening,
+      'balance': opening,
+      'note': note,
+    });
+  }
+  static Future<int> addBankAccount(Map<String, Object?> b) async {
+    final db = await Db.instance();
+    final m = {...b};
+    m['balance'] = m['opening_balance'] ?? 0;
+    return db.insert('bank_accounts', m);
+  }
+  static Future<void> updateCashbox(
+      int id, Map<String, Object?> m) async =>
+      (await Db.instance()).update('cashboxes', m, where: 'id=?', whereArgs: [id]);
+  static Future<void> updateBank(
+      int id, Map<String, Object?> m) async =>
+      (await Db.instance()).update('bank_accounts', m, where: 'id=?', whereArgs: [id]);
+  static Future<void> deleteCashbox(int id) async =>
+      (await Db.instance()).delete('cashboxes', where: 'id=?', whereArgs: [id]);
+  static Future<void> deleteBank(int id) async =>
+      (await Db.instance()).delete('bank_accounts', where: 'id=?', whereArgs: [id]);
+
+  static Future<Map<String, Object?>?> sourceById(
+      String source, int? id) async {
+    if (id == null) return null;
+    final rows = source == 'bank' ? await bankAccounts() : await cashboxes();
+    for (final r in rows) {
+      if (r['id'] == id) return r;
+    }
+    return null;
+  }
+
+  // ── فاکتور خرید ──
+  static Future<List<Map<String, Object?>>> purchaseInvoices(
+      {DateTime? from, DateTime? to}) async {
+    final db = await Db.instance();
+    final where = <String>[];
+    final args = <Object?>[];
+    if (from != null) {
+      where.add('date >= ?');
+      args.add(from.toIso8601String());
+    }
+    if (to != null) {
+      where.add('date < ?');
+      args.add(to.add(const Duration(days: 1)).toIso8601String());
+    }
+    return (await db.query('purchase_invoices',
+        where: where.isEmpty ? null : where.join(' AND '),
+        whereArgs: args.isEmpty ? null : args,
+        orderBy: 'date DESC, id DESC')).toList();
+  }
+
+  static Future<List<Map<String, Object?>>> purchaseItems(int invoiceId) async =>
+      (await (await Db.instance()).query('purchase_items',
+          where: 'invoice_id=?', whereArgs: [invoiceId])).toList();
+
+  static Future<List<Map<String, Object?>>> overheads(int invoiceId) async =>
+      (await (await Db.instance()).query('overhead_costs',
+          where: 'invoice_id=?', whereArgs: [invoiceId])).toList();
+
+  static Future<void> deletePurchaseInvoice(int id) async {
+    final db = await Db.instance();
+    await db.delete('purchase_items', where: 'invoice_id=?', whereArgs: [id]);
+    await db.delete('overhead_costs', where: 'invoice_id=?', whereArgs: [id]);
+    await db.delete('purchase_invoices', where: 'id=?', whereArgs: [id]);
+  }
+
+  // ── دفتر حساب ──
+  static Future<List<Map<String, Object?>>> ledgerOf(
+      String partyType, int partyId) async =>
+      (await (await Db.instance()).query('ledger',
+          where: 'party_type=? AND party_id=?',
+          whereArgs: [partyType, partyId],
+          orderBy: 'date, id')).toList();
+
+  static Future<int> personBalance(String partyType, int partyId) async {
+    final db = await Db.instance();
+    final r = await db.rawQuery(
+        'SELECT COALESCE(SUM(debit),0)-COALESCE(SUM(credit),0) b FROM ledger '
+        'WHERE party_type=? AND party_id=?',
+        [partyType, partyId]);
+    return ((r.first['b'] ?? 0) as num).toInt();
+  }
+
+  /// همه اشخاص با مانده — برای گزارش بدهکاران/بستانکاران
+  static Future<List<Map<String, Object?>>> allParties() async {
+    final db = await Db.instance();
+    final rows = await db.rawQuery('''
+SELECT party_type, party_id, MAX(party_name) party_name,
+       COALESCE(SUM(debit),0) d, COALESCE(SUM(credit),0) c,
+       COALESCE(SUM(debit),0)-COALESCE(SUM(credit),0) balance
+FROM ledger GROUP BY party_type, party_id ORDER BY balance DESC''');
+    return rows;
+  }
+
+  static Future<List<Map<String, Object?>>> accountOps(
+      {DateTime? from, DateTime? to}) async {
+    final db = await Db.instance();
+    final where = <String>[];
+    final args = <Object?>[];
+    if (from != null) {
+      where.add('date >= ?');
+      args.add(from.toIso8601String());
+    }
+    if (to != null) {
+      where.add('date < ?');
+      args.add(to.add(const Duration(days: 1)).toIso8601String());
+    }
+    return (await db.query('account_ops',
+        where: where.isEmpty ? null : where.join(' AND '),
+        whereArgs: args.isEmpty ? null : args,
+        orderBy: 'date DESC, id DESC')).toList();
+  }
+
+  // ── گردش انبار ──
+  static Future<List<Map<String, Object?>>> inventoryMoves(
+      {int? warehouseId}) async {
+    final db = await Db.instance();
+    return (await db.query('inventory_moves',
+        where: warehouseId == null ? null : 'warehouse_id=?',
+        whereArgs: [warehouseId],
+        orderBy: 'date DESC, id DESC')).toList();
+  }
+}
+
+// ═══ موتور حسابداری — پست‌کردن خودکار ═══
+class AccountingService {
+  /// ثبت فاکتور خرید: بستانکار شدن فروشنده + ورود کالا به انبار
+  /// [items]: {name, qty, unitId, unitName, unitCost, partId?, hasWarranty,
+  /// warrantyMonths, note}
+  /// [initialPays]: {amount, source('cashbox'|'bank'), sourceId, fishNo, date}
+  static Future<int> createPurchaseInvoice({
+    required String number,
+    required int? vendorId,
+    required String vendorName,
+    required DateTime date,
+    int discount = 0,
+    String note = '',
+    required List<Map<String, Object?>> items,
+    List<Map<String, Object?>> initialPays = const [],
+    int? warehouseId,
+    int? userId,
+  }) async {
+    final db = await Db.instance();
+    final total =
+        items.fold<int>(0, (s, it) => s + ((it['qty'] as num?)?.toInt() ?? 1) * ((it['unitCost'] as num?)?.toInt() ?? 0));
+    final wh = warehouseId ?? await AccountingRepo.defaultCentralWarehouse();
+    final invId = await db.insert('purchase_invoices', {
+      'number': number,
+      'vendor_id': vendorId,
+      'vendor_name': vendorName,
+      'date': date.toIso8601String(),
+      'total': total,
+      'discount': discount,
+      'paid': 0,
+      'overhead_total': 0,
+      'status': 'open',
+      'note': note,
+      'created_by': userId,
+      'created_at': date.toIso8601String(),
+    });
+    // اقلام + گردش انبار
+    for (final it in items) {
+      final qty = ((it['qty'] as num?)?.toInt() ?? 1);
+      final unitCost = ((it['unitCost'] as num?)?.toInt() ?? 0);
+      final partId = it['partId'] as int?;
+      await db.insert('purchase_items', {
+        'invoice_id': invId,
+        'part_id': partId,
+        'name': it['name'],
+        'qty': qty,
+        'unit_id': it['unitId'],
+        'unit_name': it['unitName'] ?? 'عدد',
+        'unit_cost': unitCost,
+        'has_warranty':
+            (it['has_warranty'] == true || it['has_warranty'] == 1) ? 1 : 0,
+        'warranty_months': ((it['warranty_months'] as num?)?.toInt() ?? 0),
+        'cost_price': unitCost,
+        'note': it['note'] ?? '',
+      });
+      // انبار: ورود کالا
+      await db.insert('inventory_moves', {
+        'warehouse_id': wh,
+        'kind': 'in',
+        'part_id': partId,
+        'item_name': it['name'],
+        'qty': qty,
+        'unit_name': it['unitName'] ?? 'عدد',
+        'cost_price': unitCost,
+        'date': date.toIso8601String(),
+        'ref_kind': 'purchase',
+        'ref_id': invId,
+        'note': 'خرید — فاکتور $number',
+        'user_id': userId,
+      });
+      // قطعه موجود: افزایش موجودی + میانگین موزون بهای خرید
+      if (partId != null) {
+        await _partReceive(partId, qty, unitCost);
+      }
+    }
+    // بستانکار شدن فروشنده — مانده منفی یعنی از ما طلبکار است
+    await _post(
+      db: db,
+      partyType: 'supplier',
+      partyId: vendorId ?? 0,
+      partyName: vendorName,
+      credit: total - discount,
+      description: 'فاکتور خرید $number',
+      date: date,
+      refKind: 'purchase',
+      refId: invId,
+      userId: userId,
+    );
+    // پرداخت‌های اولیه در لحظه ثبت
+    for (final pay in initialPays) {
+      final amount = ((pay['amount'] as num?)?.toInt() ?? 0);
+      if (amount <= 0) continue;
+      await payPurchaseInvoice(
+        invoiceId: invId,
+        vendorId: vendorId,
+        vendorName: vendorName,
+        amount: amount,
+        source: (pay['source'] ?? 'cashbox') as String,
+        sourceId: pay['sourceId'] as int?,
+        fishNo: (pay['fishNo'] ?? '') as String,
+        date: pay['date'] is DateTime
+            ? pay['date'] as DateTime
+            : DateTime.tryParse('${pay['date']}') ?? date,
+        note: 'پرداخت در ثبت فاکتور',
+        userId: userId,
+      );
+    }
+    return invId;
+  }
+
+  /// ورود قطعه به بانک قطعات با میانگین موزون — منبع: anbaronline.ir/p/1764
+  static Future<void> _partReceive(int partId, int qty, int unitCost) async {
+    final db = await Db.instance();
+    final rows =
+        await db.query('parts', where: 'id=?', whereArgs: [partId], limit: 1);
+    if (rows.isEmpty) return;
+    final part = rows.first;
+    final oldQty = ((part['qty'] ?? 0) as num).toInt();
+    final oldCost = ((part['buy_price'] ?? 0) as num).toInt();
+    final newQty = oldQty + qty;
+    // میانگین موزون: (بای موجودی قدیم + بای خرید جدید) ÷ تعداد کل
+    final avg = newQty > 0
+        ? (((oldQty * oldCost) + (qty * unitCost)) / newQty).round()
+        : unitCost;
+    await db.update('parts', {'qty': newQty, 'buy_price': avg},
+        where: 'id=?', whereArgs: [partId]);
+  }
+
+  /// خروج قطعه از انبار هنگام فاکتور فروش/سفارش
+  static Future<void> consumePart({
+    required int? partId,
+    required String name,
+    required int qty,
+    required int costPrice,
+    required DateTime date,
+    required int ticketId,
+    int? userId,
+  }) async {
+    final db = await Db.instance();
+    final wh = await AccountingRepo.defaultCentralWarehouse();
+    await db.insert('inventory_moves', {
+      'warehouse_id': wh,
+      'kind': 'out',
+      'part_id': partId,
+      'item_name': name,
+      'qty': qty,
+      'unit_name': 'عدد',
+      'cost_price': costPrice,
+      'date': date.toIso8601String(),
+      'ref_kind': 'sale',
+      'ref_id': ticketId,
+      'note': 'فروش — مصرف در سفارش',
+      'user_id': userId,
+    });
+    if (partId != null) {
+      await db.rawUpdate(
+          'UPDATE parts SET qty = MAX(0, qty - ?) WHERE id = ?', [qty, partId]);
+    }
+  }
+
+  /// هزینه سربار فاکتور خرید — پرداخت از صندوق/بانک + تخصیص به بهای تمام‌شده
+  /// تخصیص به نسبت مبلغ هر قلم (روش استاندارد هزینه‌یابی)؛ بازمحاسبه کل اقلام.
+  static Future<void> addOverhead({
+    required int invoiceId,
+    required String title,
+    required int amount,
+    required String payFrom,
+    required int? sourceId,
+    required String sourceName,
+    required String payee,
+    required DateTime date,
+    String fishNo = '',
+    String note = '',
+    int? userId,
+  }) async {
+    final db = await Db.instance();
+    await db.insert('overhead_costs', {
+      'invoice_id': invoiceId,
+      'title': title,
+      'amount': amount,
+      'pay_from': payFrom,
+      'source_id': sourceId,
+      'source_name': sourceName,
+      'payee': payee,
+      'date': date.toIso8601String(),
+      'fish_no': fishNo,
+      'note': note,
+      'user_id': userId,
+    });
+    await db.rawUpdate(
+        'UPDATE purchase_invoices SET overhead_total = overhead_total + ? '
+        'WHERE id = ?',
+        [amount, invoiceId]);
+    // کاهش موجودی منبع پرداخت
+    await _applySource(db, payFrom, sourceId, -amount);
+    // عملیات صندوق قابل رهگیری
+    await db.insert('account_ops', {
+      'kind': 'pay',
+      'party_type': 'other',
+      'party_id': null,
+      'party_name': payee,
+      'amount': amount,
+      'date': date.toIso8601String(),
+      'fish_no': fishNo,
+      'source': payFrom,
+      'source_id': sourceId,
+      'source_name': sourceName,
+      'ref_kind': 'overhead',
+      'ref_id': invoiceId,
+      'note': 'سربار فاکتور خرید — $title',
+      'user_id': userId,
+      'created_at': date.toIso8601String(),
+    });
+    // تخصیص سربار به بهای تمام‌شده اقلام
+    await _reallocateOverhead(invoiceId);
+  }
+
+  /// بازمحاسبه cost_price همه اقلام فاکتور: سهم سربار به نسبت مبلغ قلم
+  static Future<void> _reallocateOverhead(int invoiceId) async {
+    final db = await Db.instance();
+    final items = await db.query('purchase_items',
+        where: 'invoice_id=?', whereArgs: [invoiceId]);
+    final inv = await db.query('purchase_invoices',
+        where: 'id=?', whereArgs: [invoiceId], limit: 1);
+    if (items.isEmpty || inv.isEmpty) return;
+    final overhead = ((inv.first['overhead_total'] ?? 0) as num).toInt();
+    final total = items.fold<int>(
+        0, (s, it) => s + ((it['qty'] as num?)?.toInt() ?? 1) * ((it['unit_cost'] as num?)?.toInt() ?? 0));
+    for (final it in items) {
+      final qty = ((it['qty'] as num?)?.toInt() ?? 1);
+      final unitCost = ((it['unit_cost'] as num?)?.toInt() ?? 0);
+      final itemTotal = qty * unitCost;
+      final share = total > 0 ? (overhead * itemTotal / total).round() : 0;
+      final costPrice = unitCost + (qty > 0 ? share ~/ qty : 0);
+      await db.update(
+          'purchase_items', {'cost_price': costPrice},
+          where: 'id=?', whereArgs: [it['id']]);
+    }
+  }
+
+  /// پرداخت به فروشنده (تسویه فاکتور خرید) از صندوق/بانک
+  static Future<void> payPurchaseInvoice({
+    required int invoiceId,
+    required int? vendorId,
+    required String vendorName,
+    required int amount,
+    required String source,
+    required int? sourceId,
+    required String fishNo,
+    required DateTime date,
+    String note = '',
+    int? userId,
+  }) async {
+    final db = await Db.instance();
+    final srcName = await _applySource(db, source, sourceId, -amount);
+    await db.rawUpdate(
+        'UPDATE purchase_invoices SET paid = paid + ? WHERE id = ?',
+        [amount, invoiceId]);
+    await db.insert('account_ops', {
+      'kind': 'pay',
+      'party_type': 'supplier',
+      'party_id': vendorId,
+      'party_name': vendorName,
+      'amount': amount,
+      'date': date.toIso8601String(),
+      'fish_no': fishNo,
+      'source': source,
+      'source_id': sourceId,
+      'source_name': srcName,
+      'ref_kind': 'purchase',
+      'ref_id': invoiceId,
+      'note': note,
+      'user_id': userId,
+      'created_at': date.toIso8601String(),
+    });
+    await _post(
+      db: db,
+      partyType: 'supplier',
+      partyId: vendorId ?? 0,
+      partyName: vendorName,
+      debit: amount,
+      description: 'پرداخت بابت فاکتور خرید$note',
+      date: date,
+      refKind: 'purchase',
+      refId: invoiceId,
+      opSource: source,
+      opSourceId: sourceId,
+      fishNo: fishNo,
+      userId: userId,
+    );
+    // وضعیت تسویه
+    final rows = await db.query('purchase_invoices',
+        where: 'id=?', whereArgs: [invoiceId], limit: 1);
+    if (rows.isNotEmpty) {
+      final inv = rows.first;
+      final remaining = ((inv['total'] ?? 0) as num).toInt() -
+          ((inv['discount'] ?? 0) as num).toInt() -
+          ((inv['paid'] ?? 0) as num).toInt();
+      await db.update(
+          'purchase_invoices',
+          {'status': remaining <= 0 ? 'settled' : 'open'},
+          where: 'id=?',
+          whereArgs: [invoiceId]);
+    }
+  }
+
+  /// دریافت از مشتری (فاکتور فروش/سفارش) — هماهنگ با جدول payments موجود
+  /// [ticketId] اختیاری؛ اگر داده شود ردیف payments هم ثبت می‌شود تا صفحات
+  /// فعلی صندوق/سود بدون اختلال کار کنند.
+  static Future<void> receiveFromCustomer({
+    required int? customerId,
+    required String customerName,
+    required int amount,
+    required String source,
+    required int? sourceId,
+    required String fishNo,
+    required DateTime date,
+    int? ticketId,
+    int? invoiceId,
+    String note = '',
+    int? userId,
+  }) async {
+    final db = await Db.instance();
+    final srcName = await _applySource(db, source, sourceId, amount);
+    final opId = await db.insert('account_ops', {
+      'kind': 'receive',
+      'party_type': 'customer',
+      'party_id': customerId,
+      'party_name': customerName,
+      'amount': amount,
+      'date': date.toIso8601String(),
+      'fish_no': fishNo,
+      'source': source,
+      'source_id': sourceId,
+      'source_name': srcName,
+      'ref_kind': ticketId != null ? 'sale' : 'manual',
+      'ref_id': invoiceId ?? ticketId,
+      'note': note,
+      'user_id': userId,
+      'created_at': date.toIso8601String(),
+    });
+    if (ticketId != null) {
+      await db.insert('payments', {
+        'ticket_id': ticketId,
+        'amount': amount,
+        'method': source,
+        'kind': 'settle',
+        'created_at': date.toIso8601String(),
+      });
+    }
+    await _post(
+      db: db,
+      partyType: 'customer',
+      partyId: customerId ?? 0,
+      partyName: customerName,
+      credit: amount,
+      description: 'دریافت از مشتری$note',
+      date: date,
+      refKind: ticketId != null ? 'sale' : 'manual',
+      refId: invoiceId ?? ticketId,
+      opId: opId,
+      opSource: source,
+      opSourceId: sourceId,
+      fishNo: fishNo,
+      userId: userId,
+    );
+  }
+
+  /// بدهکار شدن مشتری هنگام صدور فاکتور فروش
+  static Future<void> postSaleInvoice({
+    required int? customerId,
+    required String customerName,
+    required int netAmount,
+    required DateTime date,
+    required int ticketId,
+    required int invoiceId,
+    String note = '',
+    int? userId,
+  }) async {
+    final db = await Db.instance();
+    await _post(
+      db: db,
+      partyType: 'customer',
+      partyId: customerId ?? 0,
+      partyName: customerName,
+      debit: netAmount,
+      description: 'فاکتور فروش$note',
+      date: date,
+      refKind: 'sale',
+      refId: invoiceId,
+      userId: userId,
+    );
+  }
+
+  /// حذف اثر یک عملیات حسابداری (ویرایش/حذف عملیات صندوق) — فقط برای ops دستی
+  static Future<void> reverseOp(Map<String, Object?> op) async {
+    final db = await Db.instance();
+    final amount = ((op['amount'] ?? 0) as num).toInt();
+    final source = (op['source'] ?? 'cashbox') as String;
+    final sourceId = op['source_id'] as int?;
+    // برگشت موجودی منبع
+    await _applySource(db, source, sourceId,
+        (op['kind'] == 'pay') ? amount : -amount);
+    // برگشت قلم دفتر — با حذف ردیف‌های مرتبط با این op
+    await db.delete('ledger',
+        where: 'op_id=?', whereArgs: [op['id']]);
+    // برگشت پرداخت فاکتور خرید
+    if (op['ref_kind'] == 'purchase' && op['kind'] == 'pay') {
+      await db.rawUpdate(
+          'UPDATE purchase_invoices SET paid = MAX(0, paid - ?) WHERE id = ?',
+          [amount, op['ref_id']]);
+    }
+    await db.delete('account_ops', where: 'id=?', whereArgs: [op['id']]);
+  }
+
+  // ── ابزارهای داخلی ──
+  static Future<String> _applySource(Database db, String source,
+      int? sourceId, int delta) async {
+    String name = source == 'bank' ? 'حساب بانکی' : 'صندوق';
+    if (sourceId != null) {
+      final table = source == 'bank' ? 'bank_accounts' : 'cashboxes';
+      final rows = await db.query(table,
+          where: 'id=?', whereArgs: [sourceId], limit: 1);
+      if (rows.isNotEmpty) {
+        name = (rows.first['name'] ?? name) as String;
+        final newBal = ((rows.first['balance'] ?? 0) as num).toInt() + delta;
+        await db
+            .update(table, {'balance': newBal}, where: 'id=?', whereArgs: [sourceId]);
+      }
+    }
+    return name;
+  }
+
+  /// ثبت یک قلم دفتر حساب — بدهکار یا بستانکار
+  static Future<int> _post({
+    required Database db,
+    required String partyType,
+    required int partyId,
+    required String partyName,
+    int debit = 0,
+    int credit = 0,
+    required String description,
+    required DateTime date,
+    required String refKind,
+    int? refId,
+    int? opId,
+    String? opSource,
+    int? opSourceId,
+    String fishNo = '',
+    int? userId,
+  }) {
+    return db.insert('ledger', {
+      'party_type': partyType,
+      'party_id': partyId,
+      'party_name': partyName,
+      'date': date.toIso8601String(),
+      'debit': debit,
+      'credit': credit,
+      'description': fishNo.isEmpty
+          ? description
+          : '$description — فیش $fishNo (${opSource == 'bank' ? 'بانک' : 'صندوق'})',
+      'ref_kind': refKind,
+      'ref_id': refId,
+      'op_id': opId,
+      'user_id': userId,
+      'created_at': date.toIso8601String(),
+    });
+  }
+
+  // ── گزارش سود و زیان ──
+  /// خروجی: درآمد، تخفیف، خسارت، بهای تمام‌شده، سود/زیان + سهم هر کاربر
+  static Future<Map<String, Object?>> profitLoss(
+      DateTime from, DateTime to) async {
+    final db = await Db.instance();
+    final toExcl = to.add(const Duration(days: 1));
+    final invs = await db.rawQuery('''
+SELECT i.*, t.created_by, u.username
+FROM invoices i
+LEFT JOIN tickets t ON t.id = i.ticket_id
+LEFT JOIN users u ON u.id = t.created_by
+WHERE i.kind='final' AND i.status!='cancelled'
+  AND i.issued_at >= ? AND i.issued_at < ?''', [
+      from.toIso8601String(),
+      toExcl.toIso8601String(),
+    ]);
+    int revenue = 0, discounts = 0, damages = 0, cogs = 0;
+    final byUser = <String, Map<String, int>>{};
+    for (final inv in invs) {
+      final total = ((inv['total'] ?? 0) as num).toInt();
+      final disc = ((inv['discount'] ?? 0) as num).toInt();
+      final dmg = ((inv['damage'] ?? 0) as num).toInt();
+      final cost = ((inv['cost'] ?? 0) as num).toInt();
+      revenue += total;
+      discounts += disc;
+      damages += dmg;
+      cogs += cost;
+      final user = ((inv['username'] ?? '—') as String);
+      final m = byUser.putIfAbsent(user, () => {'revenue': 0, 'cogs': 0, 'discount': 0, 'damage': 0});
+      m['revenue'] = m['revenue']! + total;
+      m['cogs'] = m['cogs']! + cost;
+      m['discount'] = m['discount']! + disc;
+      m['damage'] = m['damage']! + dmg;
+    }
+    final profit = revenue - discounts - damages - cogs;
+    // بهای تمام‌شده صفر = میانگین خرید ثبت‌شده قطعات به‌عنوان جایگزین
+    int fallbackCogs = 0;
+    if (cogs == 0) {
+      final rows = await db.rawQuery('''
+SELECT COALESCE(SUM(ti.qty * p.buy_price),0) c
+FROM ticket_items ti
+JOIN tickets t ON t.id = ti.ticket_id
+JOIN invoices i ON i.ticket_id = t.id
+LEFT JOIN parts p ON p.id = ti.part_id
+WHERE i.kind='final' AND i.status!='cancelled'
+  AND i.issued_at >= ? AND i.issued_at < ? AND ti.item_type='piece' ''', [
+        from.toIso8601String(),
+        toExcl.toIso8601String(),
+      ]);
+      fallbackCogs = ((rows.first['c'] ?? 0) as num).toInt();
+    }
+    return {
+      'from': from,
+      'to': to,
+      'revenue': revenue,
+      'discounts': discounts,
+      'damages': damages,
+      'cogs': cogs > 0 ? cogs : fallbackCogs,
+      'profit': profit - (cogs == 0 ? fallbackCogs : 0),
+      'byUser': byUser,
+      'invoiceCount': invs.length,
+    };
+  }
+}
+
+/// ذخیره گزارش اکسل — خروجی عمومی
+Future<String> saveXlsxReport({
+  required String baseName,
+  required String title,
+  required List<String> header,
+  required List<List<String>> rows,
+  List<String>? sumRow,
+}) async {
+  final bytes = XlsxExportService.build(title, header, rows, sumRow: sumRow);
+  final dir = await xlsxDir();
+  final path = '$dir/$baseName-${DateTime.now().millisecondsSinceEpoch}.xlsx';
+  await File(path).writeAsBytes(bytes, flush: true);
+  return path;
+}
