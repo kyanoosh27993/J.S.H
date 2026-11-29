@@ -77,13 +77,18 @@ class _JshDashboardAppState extends State<JshDashboardApp> {
           debugShowCheckedModeBanner: false,
           locale: const Locale('fa', 'IR'),
           theme: themeData,
-          builder: (context, child) => AppThemeScope(
-            notifier: ThemeConfig.notifier,
-            child: Directionality(
-              textDirection: TextDirection.rtl,
-              child: child!,
-            ),
-          ),
+          builder: (context, child) {
+            // فاز ۱۲ (K-7) — هم‌ارز prefers-reduced-motion سیستم‌عامل
+            MotionConfig.reducedMotion.value =
+                MediaQuery.of(context).disableAnimations;
+            return AppThemeScope(
+              notifier: ThemeConfig.notifier,
+              child: Directionality(
+                textDirection: TextDirection.rtl,
+                child: child!,
+              ),
+            );
+          },
           home: _RootGate(session: widget.session, bootError: widget.bootError),
         );
       },

@@ -235,7 +235,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
             _toggle(
               'انیمیشن‌ها (حرکت موس، ترنزیشن صفحات، نمودارها)',
               'روی سیستم‌های بسیار ضعیف می‌توانید خاموش کنید.',
-              cfg.animations,
+              cfg.animsEnabled,
               (v) => _update((c) => c.copyWith(animations: v)),
             ),
             _toggle(
@@ -342,7 +342,7 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
       radius: cfg.baseRadius,
       hoverColor: pal.primary.withValues(alpha: 0.1),
       activeColor: pal.primary.withValues(alpha: 0.14),
-      animate: cfg.animations,
+      animate: cfg.animsEnabled,
       onTap: () => _update((c) => c.copyWith(
           preset: preset.key,
           accentHex: '')), // بازگشت رنگ تاکیدی به پیش‌فرض تم

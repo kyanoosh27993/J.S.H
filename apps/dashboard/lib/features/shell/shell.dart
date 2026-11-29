@@ -4,6 +4,7 @@
 library;
 
 import 'dart:io';
+import 'dart:ui' as ui show ImageFilter;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -411,7 +412,7 @@ class _MainShellState extends State<MainShell> {
             if (!isNarrow) _floatingRail(cfg),
             Expanded(
               child: AnimatedSwitcher(
-                duration: Duration(milliseconds: cfg.animations ? 220 : 0),
+                duration: Duration(milliseconds: cfg.animsEnabled ? 220 : 0),
                 switchInCurve: Curves.easeOut,
                 transitionBuilder: (child, anim) => FadeTransition(
                   opacity: anim,
@@ -449,14 +450,16 @@ class _MainShellState extends State<MainShell> {
     final open = hoverOpen || railPinned;
     final p = cfg.palette;
 
-    return MouseRegion(
+    return _glassBlur(
+        cfg,
+        MouseRegion(
       onEnter: (_) => setState(() => hoverOpen = true),
       onExit: (_) => setState(() {
         hoverOpen = false;
         railPinned = false;
       }),
       child: AnimatedContainer(
-        duration: Duration(milliseconds: cfg.animations ? 200 : 0),
+        duration: Duration(milliseconds: cfg.animsEnabled ? 200 : 0),
         curve: Curves.easeOut,
         width: open ? expandedWidth : collapsedWidth,
         margin: const EdgeInsets.all(8),
@@ -464,7 +467,10 @@ class _MainShellState extends State<MainShell> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: p.sidebarGradient,
+            // فاز ۱۲ — شیشه: نیمه‌شفاف تا پس‌زمینه پشت بلور دیده شود
+            colors: cfg.isGlass
+                ? [for (final c in p.sidebarGradient) c.withValues(alpha: 0.74)]
+                : p.sidebarGradient,
           ),
           borderRadius: BorderRadius.circular(cfg.baseRadius * 1.2),
           border: Border.all(color: p.border, width: 0.8),
@@ -544,7 +550,7 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _themeDot(ThemePreset preset, ThemeConfig cfg, bool open) {
@@ -682,7 +688,7 @@ class _MainShellState extends State<MainShell> {
         radius: cfg.baseRadius * 0.8,
         hoverColor: p.primary.withValues(alpha: 0.12),
         activeColor: p.primary.withValues(alpha: 0.18),
-        animate: cfg.animations,
+        animate: cfg.animsEnabled,
         onTap: () => setState(() => index = i),
         child: SizedBox(
           height: 42,
@@ -719,6 +725,18 @@ class _MainShellState extends State<MainShell> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// فاز ۱۲ (K-7) — بلور شیشه‌ای پشت سایدبار در تم «شیشه‌ای تاریک»
+  Widget _glassBlur(ThemeConfig cfg, Widget child) {
+    if (!cfg.isGlass) return child;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(cfg.baseRadius * 1.2),
+      child: BackdropFilter(
+        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        child: child,
       ),
     );
   }

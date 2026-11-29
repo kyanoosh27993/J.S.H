@@ -78,7 +78,7 @@ class _DonutChartState extends State<DonutChart> {
               },
               child: TweenAnimationBuilder<double>(
               tween: Tween(begin: 0, end: 1),
-              duration: Duration(milliseconds: cfg.animations ? 700 : 0),
+              duration: Duration(milliseconds: cfg.animsEnabled ? 700 : 0),
               curve: Curves.easeOutCubic,
               builder: (_, t, __) => SizedBox(
                 width: widget.size,
@@ -307,7 +307,7 @@ class _LineChartState extends State<LineChart> {
       onExit: (_) => setState(() => hoverLocal = null),
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
-        duration: Duration(milliseconds: cfg.animations ? 800 : 0),
+        duration: Duration(milliseconds: cfg.animsEnabled ? 800 : 0),
         curve: Curves.easeOutCubic,
         builder: (_, t, __) => SizedBox(
           height: widget.height,
@@ -573,7 +573,7 @@ class _BarChartState extends State<BarChart> {
       onExit: (_) => setState(() => hovered = -1),
       child: TweenAnimationBuilder<double>(
         tween: Tween(begin: 0, end: 1),
-        duration: Duration(milliseconds: cfg.animations ? 700 : 0),
+        duration: Duration(milliseconds: cfg.animsEnabled ? 700 : 0),
         curve: Curves.easeOutBack,
         builder: (_, t, __) => SizedBox(
           height: widget.height,

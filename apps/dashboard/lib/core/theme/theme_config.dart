@@ -3,30 +3,41 @@
 library;
 
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../repos.dart';
 
-/// پیش‌فرض‌های تم
-enum ThemePreset { dark, light, creamGold }
+/// پیش‌فرض‌های تم — فاز ۱۲: + شیشه‌ای تاریک (Glassmorphism)
+enum ThemePreset { dark, light, creamGold, darkGlass }
 
 extension ThemePresetX on ThemePreset {
   String get key => switch (this) {
         ThemePreset.dark => 'dark',
         ThemePreset.light => 'light',
         ThemePreset.creamGold => 'creamGold',
+        ThemePreset.darkGlass => 'darkGlass',
       };
   String get labelFa => switch (this) {
         ThemePreset.dark => 'تیره مدرن',
         ThemePreset.light => 'روشن کلاسیک',
         ThemePreset.creamGold => 'کرمی طلایی',
+        ThemePreset.darkGlass => 'شیشه‌ای تاریک',
       };
   static ThemePreset fromKey(String k) => switch (k) {
         'light' => ThemePreset.light,
         'creamGold' => ThemePreset.creamGold,
+        'darkGlass' => ThemePreset.darkGlass,
         _ => ThemePreset.dark,
       };
+}
+
+/// فاز ۱۲ (K-7) — حالت کاهش حرکت (هم‌ارز prefers-reduced-motion)
+/// از MediaQuery.disableAnimations در ریشه برنامه به‌روزرسانی می‌شود؛
+/// هر انیمیشن با `cfg.animsEnabled` کنترل می‌شود.
+class MotionConfig {
+  static final ValueNotifier<bool> reducedMotion = ValueNotifier<bool>(false);
 }
 
 /// پالت هر پیش‌فرض — همه رنگ‌های پوسته از اینجا می‌آیند تا شخصی‌سازی کامل باشد
@@ -130,6 +141,29 @@ const kPalettes = <ThemePreset, ThemePalette>{
     sidebarGradient: [Color(0xFFFFFAF0), Color(0xFFF6EFE0)],
     brightness: Brightness.light,
   ),
+  // فاز ۱۲ (K-7) — شیشه‌ای تاریک: توکن‌ها با نسبت کنتراست AA (≥۴٫۵:۱)
+  // نسبت‌ها با ThemeConfig.contrastRatio در تست phase12 سنجیده می‌شوند
+  ThemePreset.darkGlass: ThemePalette(
+    background: Color(0xFF070B14),
+    surface: Color(0xFF111827),
+    surfaceAlt: Color(0xFF172033),
+    border: Color(0xFF324466),
+    textPrimary: Color(0xFFF5F8FF),
+    textSecondary: Color(0xFFAFC0DC),
+    primary: Color(0xFF2F6BE0),
+    onPrimary: Color(0xFFFFFFFF),
+    accent: Color(0xFF35D6C9),
+    success: Color(0xFF3FCC8C),
+    warning: Color(0xFFE8B33C),
+    danger: Color(0xFFF0716E),
+    chartColors: [
+      Color(0xFF2F6BE0), Color(0xFF35D6C9), Color(0xFF9D8CFF),
+      Color(0xFF3FCC8C), Color(0xFFE8B33C), Color(0xFFF0716E),
+      Color(0xFFE77FB3),
+    ],
+    sidebarGradient: [Color(0xFF070B14), Color(0xFF0C1428)],
+    brightness: Brightness.dark,
+  ),
 };
 
 /// پیکربندی شخصی‌سازی — هر جزء با ریز جزئیات قابل تغییر است
@@ -163,6 +197,32 @@ class ThemeConfig {
   });
 
   ThemePreset get presetEnum => ThemePresetX.fromKey(preset);
+
+  /// فاز ۱۲ — پیش‌فرض شیشه‌ای: سطوح نیمه‌شفاف + بلور پشت سایدبار
+  bool get isGlass => presetEnum == ThemePreset.darkGlass;
+
+  /// فاز ۱۲ — انیمیشن فقط وقتی هم تنظیم کاربر و هم سیستم reduced-motion نخواهد
+  bool get animsEnabled => animations && !MotionConfig.reducedMotion.value;
+
+  /// نسبت کنتراست WCAG بین دو رنگ (برای تایید توکن‌های AA در تست)
+  static double contrastRatio(Color a, Color b) {
+    double lum(Color c) {
+      double ch(double v) => v <= 0.03928
+          ? v / 12.92
+          : math.pow((v + 0.055) / 1.055, 2.4).toDouble();
+      final r = ch(c.r);
+      final g = ch(c.g);
+      final b = ch(c.b);
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+
+    final la = lum(a);
+    final lb = lum(b);
+    final hi = la > lb ? la : lb;
+    final lo = la > lb ? lb : la;
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
   ThemePalette get palette {
     final p = kPalettes[presetEnum]!;
     final hex = accentHex;
@@ -323,6 +383,11 @@ class AppTheme {
       useMaterial3: true,
     ).textTheme;
 
+    // فاز ۱۲ — سطوح شیشه‌ای: نیمه‌شفاف با رنگ سطحِ واقعی برای کنتراست AA
+    final surfaceColor =
+        cfg.isGlass ? p.surface.withValues(alpha: 0.78) : p.surface;
+    final surfaceAltColor =
+        cfg.isGlass ? p.surfaceAlt.withValues(alpha: 0.72) : p.surfaceAlt;
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
@@ -335,7 +400,7 @@ class AppTheme {
         displayColor: p.textPrimary,
       ),
       cardTheme: CardThemeData(
-        color: p.surface,
+        color: surfaceColor,
         elevation: 2,
         shadowColor: p.brightness == Brightness.dark
             ? Colors.black.withValues(alpha: 0.45)
@@ -355,7 +420,7 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: p.surfaceAlt,
+        fillColor: surfaceAltColor,
         hintStyle: TextStyle(color: p.textSecondary.withValues(alpha: 0.8)),
         labelStyle: TextStyle(color: p.textSecondary),
         contentPadding:
@@ -390,7 +455,7 @@ class AppTheme {
         ),
       ),
       chipTheme: ChipThemeData(
-        backgroundColor: p.surfaceAlt,
+        backgroundColor: surfaceAltColor,
         side: BorderSide(color: p.border, width: 0.7),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(r)),
@@ -429,7 +494,7 @@ class AppTheme {
         thickness: WidgetStatePropertyAll(6.0),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: p.surfaceAlt,
+        backgroundColor: surfaceAltColor,
         contentTextStyle: TextStyle(color: p.textPrimary, fontSize: 13),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(r * 0.8)),
