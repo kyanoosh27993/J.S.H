@@ -13,7 +13,6 @@ import 'dart:io';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'db/db.dart';
-import 'services/xlsx_export_service.dart' show xlsxDir;
 
 class AccountingRepo {
   // ── واحدها ──
@@ -759,19 +758,4 @@ WHERE i.kind='final' AND i.status!='cancelled'
       'invoiceCount': invs.length,
     };
   }
-}
-
-/// ذخیره گزارش اکسل — خروجی عمومی
-Future<String> saveXlsxReport({
-  required String baseName,
-  required String title,
-  required List<String> header,
-  required List<List<String>> rows,
-  List<String>? sumRow,
-}) async {
-  final bytes = XlsxExportService.build(title, header, rows, sumRow: sumRow);
-  final dir = await xlsxDir();
-  final path = '$dir/$baseName-${DateTime.now().millisecondsSinceEpoch}.xlsx';
-  await File(path).writeAsBytes(bytes, flush: true);
-  return path;
 }

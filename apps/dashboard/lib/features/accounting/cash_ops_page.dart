@@ -9,6 +9,7 @@ import '../../core/db/db.dart';
 import '../../core/repos_accounting.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/data_table_pro.dart';
 import '../../shared/widgets/list_page_pro.dart';
 
 class CashOpsPage extends StatefulWidget {

@@ -96,6 +96,21 @@ class XlsxExportService {
   }
 }
 
+/// ذخیره گزارش عمومی در Documents/JSH_reports
+Future<String> saveXlsxReport({
+  required String baseName,
+  required String title,
+  required List<String> header,
+  required List<List<String>> rows,
+  List<String>? sumRow,
+}) async {
+  final bytes = XlsxExportService.build(title, header, rows, sumRow: sumRow);
+  final dir = await xlsxDir();
+  final path = '$dir/$baseName-${DateTime.now().millisecondsSinceEpoch}.xlsx';
+  await File(path).writeAsBytes(bytes, flush: true);
+  return path;
+}
+
 /// پوشه گزارش‌ها — Documents/JSH_reports
 Future<String> xlsxDir() async {
   final docs = await getApplicationDocumentsDirectory();

@@ -19,6 +19,7 @@ import '../../core/services/pdf_service.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/data_table_pro.dart';
 import '../../shared/widgets/list_page_pro.dart';
 
 // ═══════════════════ دفتر حساب ═══════════════════

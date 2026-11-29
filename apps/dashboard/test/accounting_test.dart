@@ -118,7 +118,7 @@ void main() {
     expect(glass['cost_price'], 100000 + 15385 ~/ 5);
     // موجودی صندوق باید 200,000 کم شده باشد
     final cb = (await AccountingRepo.cashboxes()).first;
-    expect((cb['balance'] ?? 0) as int, (cb['opening_balance'] ?? 0) as int - 200000);
+    expect((cb['balance'] ?? 0) as int, ((cb['opening_balance'] ?? 0) as int) - 200000);
     // پرداخت 4,000,000 از بانک (حساب بانکی بسازیم)
     final bankId = await AccountingRepo.addBankAccount({
       'name': 'بانک تست',

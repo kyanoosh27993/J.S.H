@@ -5,6 +5,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/db/db.dart';
+import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
