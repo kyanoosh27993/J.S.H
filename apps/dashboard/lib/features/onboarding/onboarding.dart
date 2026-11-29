@@ -94,9 +94,14 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
       s.license.hardwareReport = await InstallReportService.collectHardware();
       await LicenseRepo.save(s.license);
 
-      // ۲) افزایش شمارنده نصب در مکان‌های مستقل (اولین فعال‌سازی این دستگاه)
+      // ۲) ثبت دستگاه در شمارش نصب — فاز ۱۴ (K-9):
+      // idempotent برای همان دستگاه؛ هر دستگاه یکتا یک‌بار می‌شمارد
       final fp = await LicenseService.fingerprint();
-      await LicenseService.writeInstallCount(s.license.installCount, fp);
+      final newCount = await LicenseService.registerInstall(fp);
+      if (newCount > s.license.installCount) {
+        s.license.installCount = newCount;
+      }
+      await LicenseRepo.save(s.license);
 
       // ۳) اطلاعات فروشگاه + تنظیمات یادآوری (N-01)
       await s.saveShopAndPrefs(

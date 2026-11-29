@@ -102,7 +102,7 @@ class LicenseService {
     final out = <int>[];
     // ۱) فایل پنهان در ProgramData (ویندوز) یا config (سایر)
     try {
-      final f1 = File(await _hiddenStorePath());
+      final f1 = File(await hiddenStorePath());
       if (await f1.exists()) {
         final j = jsonDecode(await f1.readAsString());
         out.add((j['install_count'] ?? 0) as int);
@@ -127,7 +127,7 @@ class LicenseService {
     return out;
   }
 
-  static Future<String> _hiddenStorePath() async {
+  static Future<String> hiddenStorePath() async {
     if (Platform.isWindows) {
       final pd = Platform.environment['PROGRAMDATA'] ?? r'C:\ProgramData';
       return '$pd\\JSH\\.license_store';
@@ -138,7 +138,7 @@ class LicenseService {
 
   /// ثبت/افزایش شمارنده در همه مکان‌ها + برچسب پنهانی
   static Future<void> writeInstallCount(int count, String fingerprint) async {
-    final path = await _hiddenStorePath();
+    final path = await hiddenStorePath();
     final f = File(path);
     await f.parent.create(recursive: true);
     await f.writeAsString(jsonEncode({
@@ -168,6 +168,40 @@ class LicenseService {
         await SettingsRepo.get('license_max_reinstalls', ''));
     return (v != null && v > 0) ? v : AppInfo.maxInstalls;
   }
+
+  // ── فاز ۱۴ (K-9) — شمارش نصب idempotent ═══
+  // شمارش نصب = تعداد «دستگاه‌های یکتای فعال‌شده» (نه تعداد اجراها).
+  // فعال‌سازی مجدد همان دستگاه شمارنده را افزایش نمی‌دهد (idempotent)؛
+  // هر دستگاه یکتا یک‌بار می‌شمارد و پس از سقف (پیش‌فرض ۳)، گارد می‌قفلد.
+  static const knownDevicesKey = 'license_known_devices';
+
+  static Future<List<String>> knownDevices() async {
+    final raw = await SettingsRepo.get(knownDevicesKey, '[]');
+    try {
+      return ((jsonDecode(raw) as List).cast<String>());
+    } catch (_) {
+      return <String>[];
+    }
+  }
+
+  /// ثبت فعال‌سازی دستگاه — فقط دستگاه جدید می‌شمارد (idempotent برای تکرار)
+  /// و نتیجه در هر سه مکان (پایگاه‌داده/آینه/فایل پنهان) نوشته می‌شود.
+  /// مقدار برگشتی: شمارنده پس از ثبت.
+  static Future<int> registerInstall(String fingerprint) async {
+    final known = await knownDevices();
+    if (!known.contains(fingerprint)) {
+      known.add(fingerprint);
+      await SettingsRepo.set(knownDevicesKey, jsonEncode(known));
+    }
+    final count = known.length;
+    await SettingsRepo.set('install_count_mirror', '$count');
+    await writeInstallCount(count, fingerprint);
+    return count;
+  }
+
+  /// آیا این دستگاه قبلاً فعال شده؟ (idempotency بدون شمارش)
+  static Future<bool> isKnownDevice(String fingerprint) async =>
+      (await knownDevices()).contains(fingerprint);
 
   static Future<void> guard(int dbInstallCount) async {
     if (dbInstallCount > await maxLimit()) {
