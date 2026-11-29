@@ -2,6 +2,9 @@
 /// + جدول حرفه‌ای (جستجو/فیلتر/سورت/جمع) — برای همه لیست‌های برنامه
 library;
 
+import 'dart:io';
+
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:shamsi_date/shamsi_date.dart' as j;
 
@@ -113,12 +116,34 @@ class ListPagePro<T> extends StatelessWidget {
   Future<void> _exportExcel(BuildContext context) async {
     if (excelRows == null) return;
     try {
-      final path = await saveXlsxReport(
-        baseName: excelBaseName,
-        title: excelTitle,
-        header: [for (final c in columns) c.label],
-        rows: excelRows!(rows).split('\n').map((l) => l.split('\t')).toList(),
-      );
+      // قانون سراسری ۶ — دیالوگ ذخیره با نام دلخواه (دسکتاپ)؛
+      // اندروید فاقد ذخیره‌فایل سیستم است → مسیر پیش‌فرض JSH_reports
+      String path;
+      if (!Platform.isAndroid && !Platform.isIOS) {
+        final loc = await getSaveLocation(
+          suggestedName: '$excelBaseName-${DateTime.now()
+                  .millisecondsSinceEpoch}.xlsx',
+          acceptedTypeGroups: const [
+            XTypeGroup(label: 'Excel', extensions: ['xlsx'])
+          ],
+        );
+        if (loc == null) return; // کاربر لغو کرد — مقصد را کاربر تعیین می‌کند
+        final bytes = XlsxExportService.build(
+          excelTitle,
+          [for (final c in columns) c.label],
+          excelRows!(rows).split('\n').map((l) => l.split('\t')).toList(),
+        );
+        final file = File(loc.path);
+        await file.writeAsBytes(bytes, flush: true);
+        path = loc.path;
+      } else {
+        path = await saveXlsxReport(
+          baseName: excelBaseName,
+          title: excelTitle,
+          header: [for (final c in columns) c.label],
+          rows: excelRows!(rows).split('\n').map((l) => l.split('\t')).toList(),
+        );
+      }
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('اکسل ذخیره شد: $path')));

@@ -136,7 +136,10 @@ CREATE TABLE IF NOT EXISTS parts (
   buy_price INTEGER DEFAULT 0,
   sell_price INTEGER DEFAULT 0,
   qty INTEGER DEFAULT 0,
-  min_qty INTEGER DEFAULT 0
+  min_qty INTEGER DEFAULT 0,
+  tags TEXT DEFAULT '',
+  reorder_point INTEGER DEFAULT 0,
+  reorder_note TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS reminders (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -370,7 +373,8 @@ CREATE TABLE IF NOT EXISTS inventory_moves (
   ref_kind TEXT DEFAULT '',
   ref_id INTEGER,
   note TEXT DEFAULT '',
-  user_id INTEGER
+  user_id INTEGER,
+  is_deleted INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_moves_part ON inventory_moves(part_id);
 ''';
@@ -418,6 +422,11 @@ class Db {
   static Future<void> _migrate(Database db) async {
     // ستون‌های متنی
     final textCols = <String, List<String>>{
+      // فاز ۱۰-الف — K-3: برچسب/نقطه سفارش کالا (گزارش برچسب‌ها و نقطه سفارش)
+      'parts': [
+        'tags',
+        'reorder_note',
+      ],
       'license_state': [
         'activation_code',
         'activation_expiry',
@@ -468,6 +477,13 @@ class Db {
         'cost',
         'damage',
         'damage_user',
+      ],
+      // فاز ۱۰-الف — K-3: نقطه سفارش کالا + حذف نرم گردش انبار (قاعده ۱۱)
+      'parts': [
+        'reorder_point',
+      ],
+      'inventory_moves': [
+        'is_deleted',
       ],
       // فاز ۶-بقایا — K-1: انبار مقصد هر قلم فاکتور خرید (inventory_moves ردیفی)
       'purchase_items': [

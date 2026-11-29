@@ -37,6 +37,7 @@ import '../intake/intake_list.dart';
 import '../accounting/cash_ops_page.dart';
 import '../accounting/reports_page.dart';
 import '../accounting/purchase_page.dart';
+import '../accounting/warehouse_reports_page.dart';
 import '../accounting/pending_pages.dart';
 import '../settings/theme_settings.dart';
 import '../support/support.dart';
@@ -191,7 +192,16 @@ class _MainShellState extends State<MainShell> {
         sections: ['فاکتورهای باز خرید', 'فاکتورهای باز فروش', 'ثبت عملیات مالی']),
     _NavItem(Icons.inventory_2_rounded, 'عملیات انبار',
         permKey: 'page.orders',
-        sections: ['گردش کالا', 'انبار مرکزی', 'انبار جانبی', 'انبار ضایعات']),
+        sections: [
+          'موجودی تعدادی/ریالی',
+          'کارتکس کالا',
+          'برچسب‌ها',
+          'خرید بازه‌ای',
+          'حواله پرسنل',
+          'خرید فروشندگان',
+          'گارانتی‌دارها',
+          'نقطه سفارش',
+        ]),
     _NavItem(Icons.category_rounded, 'تعاریف پایه',
         permKey: 'page.settings',
         sections: ['انبارها', 'صندوق‌ها', 'حساب‌های بانکی', 'واحدها', 'فروشندگان']),
@@ -836,11 +846,7 @@ class _MainShellState extends State<MainShell> {
       case 'عملیات صندوق':
         return const CashOpsPage();
       case 'عملیات انبار':
-        return const PendingPage(
-            title: 'عملیات انبار',
-            phaseNote:
-                'گردش کالا بین انبار مرکزی، جانبی و ضایعات — تکمیل در فازهای بعدی',
-            icon: Icons.inventory_2_rounded);
+        return const WarehouseReportsPage();
       case 'تعاریف پایه':
         return const DefinitionsPage();
       case 'دفتر حساب':

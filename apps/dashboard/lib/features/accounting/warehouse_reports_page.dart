@@ -1,0 +1,853 @@
+/// گزارشات انبار (فاز ۱۰-الف — K-3) — ۱۰ گزارش مطابق کاتالوگ عکس‌های انبار۱-۱۱
+/// جایگزین PendingPage جای‌نگهدار در منوی «عملیات انبار».
+/// همه اکسل‌ها با دیالوگ ذخیره (قانون ۶ — از ListPagePro)؛ نقطه سفارش قابل ویرایش؛
+/// حواله پرسنل با ثبت و حذف نرم (قاعده ۱۱)؛ تاریخ‌ها شمسی (قاعده ۱)؛ اعداد فارسی UI.
+library;
+
+import 'package:flutter/material.dart';
+
+import '../../core/db/db.dart';
+import '../../core/repos_accounting.dart';
+import '../../core/services/app_session.dart';
+import '../../core/services/warehouse_report_service.dart';
+import '../../core/utils.dart';
+import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/data_table_pro.dart';
+import '../../shared/widgets/list_page_pro.dart';
+import '../../shared/widgets/perm.dart';
+
+class WarehouseReportsPage extends StatefulWidget {
+  const WarehouseReportsPage({super.key});
+  @override
+  State<WarehouseReportsPage> createState() => _WarehouseReportsPageState();
+}
+
+class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
+  String report = 'موجودی تعدادی و ریالی انبار';
+  DateTime? from;
+  DateTime? to;
+  int? warehouseId;
+  int? vendorId;
+  int? kardexPartId;
+  String partQuery = '';
+  bool nonZeroOnly = true;
+  bool loading = true;
+
+  List<Map<String, Object?>> rows = [];
+  Map<String, Object?>? kardexData;
+  List<Map<String, Object?>> warehouses = [];
+  List<Map<String, Object?>> vendors = [];
+
+  static const reports = <String>[
+    'موجودی تعدادی و ریالی انبار',
+    'کارتکس کالای انبار',
+    'تفکیکی بر اساس برچسب‌های کالا',
+    'میزان خرید هر کالا از انبار در بازه مشخص',
+    'حواله‌های تحویل‌شده به پرسنل انبار',
+    'کلی خرید از فروشندگان اجناس',
+    'ریز خرید از فروشندگان اجناس',
+    'موجودی کالاهای دارای گارانتی',
+    'نقطه سفارش کالاها',
+    'فاکتورهای خریداری‌شده از یک فروشنده در همه انبارها',
+  ];
+
+  bool get _needsDates => [
+        'موجودی تعدادی و ریالی انبار',
+        'کارتکس کالای انبار',
+        'میزان خرید هر کالا از انبار در بازه مشخص',
+        'حواله‌های تحویل‌شده به پرسنل انبار',
+        'کلی خرید از فروشندگان اجناس',
+        'ریز خرید از فروشندگان اجناس',
+        'فاکتورهای خریداری‌شده از یک فروشنده در همه انبارها',
+      ].contains(report);
+
+  @override
+  void initState() {
+    super.initState();
+    final now = DateTime.now();
+    from = DateTime(now.year, now.month, 1);
+    to = now;
+    _loadBase();
+  }
+
+  Future<void> _loadBase() async {
+    final w = await WarehouseReportService.warehouses();
+    final v = await WarehouseReportService.vendors();
+    _partsCache =
+        (await (await Db.instance()).query('parts', orderBy: 'name')).toList();
+    if (!mounted) return;
+    setState(() {
+      warehouses = w;
+      vendors = v;
+    });
+    _run();
+  }
+
+  Future<void> _run() async {
+    setState(() => loading = true);
+    try {
+      kardexData = null;
+      List<Map<String, Object?>> r = [];
+      switch (report) {
+        case 'موجودی تعدادی و ریالی انبار':
+          r = await WarehouseReportService.stockReport(
+            from: from,
+            to: to,
+            partQuery: partQuery,
+            warehouseId: warehouseId,
+            vendorId: vendorId,
+            nonZeroOnly: nonZeroOnly,
+          );
+          break;
+        case 'کارتکس کالای انبار':
+          if (kardexPartId == null) {
+            if (!mounted) return;
+            setState(() {
+              rows = [];
+              loading = false;
+            });
+            return;
+          }
+          final k = await WarehouseReportService.kardex(
+              partId: kardexPartId!, from: from, to: to, warehouseId: warehouseId);
+          if (!mounted) return;
+          setState(() {
+            kardexData = k;
+            rows = [
+              for (final row in (k['rows'] as List<Map<String, Object?>>))
+                <String, Object?>{
+                  'date': row['date'],
+                  'doc_kind': row['doc_kind'],
+                  'doc_no': row['doc_no'],
+                  'desc': row['desc'],
+                  'in_qty': row['in_qty'],
+                  'out_qty': row['out_qty'],
+                  'balance': row['balance'],
+                  'avg': row['avg'],
+                }
+            ];
+            loading = false;
+          });
+          return;
+        case 'تفکیکی بر اساس برچسب‌های کالا':
+          r = await WarehouseReportService.byLabels(
+              tag: partQuery, warehouseId: warehouseId);
+          break;
+        case 'میزان خرید هر کالا از انبار در بازه مشخص':
+          r = await WarehouseReportService.purchaseInRange(
+              from: from!, to: to!, warehouseId: warehouseId);
+          break;
+        case 'حواله‌های تحویل‌شده به پرسنل انبار':
+          r = await WarehouseReportService.personnelHandovers(
+              from: from, to: to, warehouseId: warehouseId);
+          break;
+        case 'کلی خرید از فروشندگان اجناس':
+          r = await WarehouseReportService.vendorPurchasesSummary(
+              from: from!, to: to!);
+          break;
+        case 'ریز خرید از فروشندگان اجناس':
+          r = await WarehouseReportService.vendorPurchasesDetail(
+              from: from!, to: to!, vendorId: vendorId);
+          break;
+        case 'موجودی کالاهای دارای گارانتی':
+          r = await WarehouseReportService.warrantyStock();
+          break;
+        case 'نقطه سفارش کالاها':
+          r = await WarehouseReportService.reorderPoints(
+              warehouseId: warehouseId, partQuery: partQuery);
+          break;
+        case 'فاکتورهای خریداری‌شده از یک فروشنده در همه انبارها':
+          if (vendorId != null) {
+            r = await WarehouseReportService.vendorInvoicesAllWarehouses(
+                vendorId: vendorId!, from: from!, to: to!);
+          }
+          break;
+      }
+      if (!mounted) return;
+      setState(() {
+        rows = r;
+        loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => loading = false);
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('خطا: $e')));
+    }
+  }
+
+  String _d(String iso) =>
+      shamsiDate(DateTime.tryParse(iso) ?? DateTime.now());
+
+  String _whName(int? id) {
+    for (final w in warehouses) {
+      if (w['id'] == id) return '${w['name']}';
+    }
+    return 'انبار مرکزی';
+  }
+
+  String _vendorName(int? id) {
+    for (final v in vendors) {
+      if (v['id'] == id) return '${v['name']}';
+    }
+    return '';
+  }
+
+  // ═══ ستون‌ها به تفکیک گزارش ═══
+  List<ProColumn<Map<String, Object?>>> _columns() {
+    switch (report) {
+      case 'موجودی تعدادی و ریالی انبار':
+        return [
+          ProColumn(label: 'کد کالا', display: (r) => toPersianDigits('${r['row_key']}'), width: 80),
+          ProColumn(label: 'نام کالا', display: (r) => '${r['part_name']}', width: 170),
+          ProColumn(label: 'انبار', display: (r) => '${r['warehouse_name'] ?? 'انبار مرکزی'}', width: 110),
+          ProColumn(label: 'واحد', display: (r) => '${r['unit_name'] ?? 'عدد'}', width: 70),
+          ProColumn(label: 'واردشده', display: (r) => toPersianDigits('${r['in_qty']}'), numeric: (r) => (r['in_qty'] as num?)?.toInt(), width: 85),
+          ProColumn(label: 'خارج‌شده', display: (r) => toPersianDigits('${r['out_qty']}'), numeric: (r) => (r['out_qty'] as num?)?.toInt(), width: 85),
+          ProColumn(label: 'باقیمانده', display: (r) => toPersianDigits('${r['net_qty']}'), numeric: (r) => (r['net_qty'] as num?)?.toInt(), width: 90),
+          ProColumn(label: 'فی', display: (r) => moneyToman((r['unit_price'] ?? 0) as num), numeric: (r) => (r['unit_price'] as num?)?.toInt(), width: 110),
+          ProColumn(label: 'موجودی ریال', display: (r) => moneyToman((r['value'] ?? 0) as num), numeric: (r) => (r['value'] as num?)?.toInt(), width: 130),
+        ];
+      case 'کارتکس کالای انبار':
+        return [
+          ProColumn(label: 'تاریخ', display: (r) => _d('${r['date']}'), width: 100),
+          ProColumn(label: 'نوع سند', display: (r) => '${r['doc_kind']}', width: 95),
+          ProColumn(label: 'شماره سند', display: (r) => '${r['doc_no']}', width: 95),
+          ProColumn(label: 'شرح', display: (r) => '${r['desc']}', width: 180),
+          ProColumn(label: 'وارد', display: (r) => toPersianDigits('${r['in_qty']}'), numeric: (r) => (r['in_qty'] as num?)?.toInt(), width: 70),
+          ProColumn(label: 'خارج', display: (r) => toPersianDigits('${r['out_qty']}'), numeric: (r) => (r['out_qty'] as num?)?.toInt(), width: 70),
+          ProColumn(label: 'موجودی', display: (r) => toPersianDigits('${r['balance']}'), numeric: (r) => (r['balance'] as num?)?.toInt(), width: 85),
+          ProColumn(label: 'میانگین (ریال)', display: (r) => moneyToman((r['avg'] ?? 0) as num), numeric: (r) => (r['avg'] as num?)?.toInt(), width: 120),
+        ];
+      case 'تفکیکی بر اساس برچسب‌های کالا':
+        return [
+          ProColumn(label: 'ردیف', display: (r) => toPersianDigits('${rows.indexOf(r) + 1}'), width: 60),
+          ProColumn(label: 'نام برچسب', display: (r) => '${r['tag']}', width: 160),
+          ProColumn(label: 'تعداد کالا', display: (r) => toPersianDigits('${r['parts_count']}'), numeric: (r) => (r['parts_count'] as num?)?.toInt(), width: 90),
+          ProColumn(label: 'موجودی تعدادی', display: (r) => toPersianDigits('${r['qty']}'), numeric: (r) => (r['qty'] as num?)?.toInt(), width: 110),
+          ProColumn(label: 'فی', display: (r) => moneyToman((r['unit_price'] ?? 0) as num), numeric: (r) => (r['unit_price'] as num?)?.toInt(), width: 110),
+          ProColumn(label: 'موجودی ریالی', display: (r) => moneyToman((r['value'] ?? 0) as num), numeric: (r) => (r['value'] as num?)?.toInt(), width: 130),
+        ];
+      case 'میزان خرید هر کالا از انبار در بازه مشخص':
+        return [
+          ProColumn(label: 'نام کالا', display: (r) => '${r['name']}', width: 180),
+          ProColumn(label: 'تاریخ', display: (r) => _d('${r['invoice_date']}'), width: 100),
+          ProColumn(label: 'انبار', display: (r) => '${r['warehouse_name']}', width: 110),
+          ProColumn(label: 'سند', display: (r) => '${r['doc_number']}', width: 100),
+          ProColumn(label: 'تعداد', display: (r) => toPersianDigits('${r['qty']}'), numeric: (r) => (r['qty'] as num?)?.toInt(), width: 75),
+          ProColumn(label: 'واحد', display: (r) => '${r['unit_name']}', width: 70),
+          ProColumn(label: 'فی', display: (r) => moneyToman((r['unit_cost'] ?? 0) as num), numeric: (r) => (r['unit_cost'] as num?)?.toInt(), width: 110),
+          ProColumn(label: 'مبلغ کل', display: (r) => moneyToman((r['line_total'] ?? 0) as num), numeric: (r) => (r['line_total'] as num?)?.toInt(), width: 130),
+        ];
+      case 'حواله‌های تحویل‌شده به پرسنل انبار':
+        return [
+          ProColumn(label: 'ردیف', display: (r) => toPersianDigits('${rows.indexOf(r) + 1}'), width: 60),
+          ProColumn(label: 'نوع سند', display: (r) => 'حواله پرسنل', width: 100),
+          ProColumn(label: 'تاریخ سند', display: (r) => _d('${r['date']}'), width: 100),
+          ProColumn(label: 'کالا', display: (r) => '${r['item_name']}', width: 160),
+          ProColumn(label: 'انبار', display: (r) => '${r['warehouse_name'] ?? 'انبار مرکزی'}', width: 110),
+          ProColumn(label: 'مبلغ خرید', display: (r) => moneyToman(((r['cost_price'] ?? 0) as num) * ((r['qty'] ?? 0) as num)), numeric: (r) => ((r['cost_price'] ?? 0) as num).toInt() * ((r['qty'] ?? 0) as num).toInt(), width: 120),
+          ProColumn(label: 'تعداد تحویلی', display: (r) => toPersianDigits('${r['qty']}'), numeric: (r) => (r['qty'] as num?)?.toInt(), width: 95),
+          ProColumn(label: 'تحویل‌گیرنده', display: (r) => _receiverOf('${r['note']}'), width: 130),
+        ];
+      case 'کلی خرید از فروشندگان اجناس':
+        return [
+          ProColumn(label: 'نام فروشنده', display: (r) => '${r['vendor_name']}', width: 170),
+          ProColumn(label: 'تعداد فاکتور', display: (r) => toPersianDigits('${r['invoice_count']}'), numeric: (r) => (r['invoice_count'] as num?)?.toInt(), width: 100),
+          ProColumn(label: 'مبلغ کل', display: (r) => moneyToman((r['total_all'] ?? 0) as num), numeric: (r) => (r['total_all'] as num?)?.toInt(), width: 130),
+          ProColumn(label: 'تخفیف', display: (r) => moneyToman((r['discount_all'] ?? 0) as num), numeric: (r) => (r['discount_all'] as num?)?.toInt(), width: 110),
+          ProColumn(label: 'پرداخت‌شده', display: (r) => moneyToman((r['paid_all'] ?? 0) as num), numeric: (r) => (r['paid_all'] as num?)?.toInt(), width: 130),
+          ProColumn(label: 'بدهی', display: (r) => moneyToman((r['debt_all'] ?? 0) as num), numeric: (r) => (r['debt_all'] as num?)?.toInt(), width: 120),
+        ];
+      case 'ریز خرید از فروشندگان اجناس':
+        return [
+          ProColumn(label: 'شماره سند', display: (r) => '${r['doc_number']}', width: 105),
+          ProColumn(label: 'نوع سند', display: (r) => 'فاکتور خرید', width: 95),
+          ProColumn(label: 'تاریخ', display: (r) => _d('${r['invoice_date']}'), width: 95),
+          ProColumn(label: 'فروشنده', display: (r) => '${r['vendor_name']}', width: 140),
+          ProColumn(label: 'کالا', display: (r) => '${r['name']}', width: 160),
+          ProColumn(label: 'تعداد', display: (r) => toPersianDigits('${r['qty']}'), numeric: (r) => (r['qty'] as num?)?.toInt(), width: 70),
+          ProColumn(label: 'واحد', display: (r) => '${r['unit_name']}', width: 65),
+          ProColumn(label: 'مبلغ واحد', display: (r) => moneyToman((r['unit_cost'] ?? 0) as num), numeric: (r) => (r['unit_cost'] as num?)?.toInt(), width: 110),
+          ProColumn(label: 'مبلغ کل', display: (r) => moneyToman((r['line_total'] ?? 0) as num), numeric: (r) => (r['line_total'] as num?)?.toInt(), width: 120),
+        ];
+      case 'موجودی کالاهای دارای گارانتی':
+        return [
+          ProColumn(label: 'ردیف', display: (r) => toPersianDigits('${rows.indexOf(r) + 1}'), width: 60),
+          ProColumn(label: 'ID', display: (r) => toPersianDigits('${r['id']}'), width: 65),
+          ProColumn(label: 'کالا', display: (r) => '${r['name']}', width: 170),
+          ProColumn(label: 'انبار', display: (r) => '${r['warehouse_name']}', width: 110),
+          ProColumn(label: 'تاریخ ثبت', display: (r) => _d('${r['invoice_date']}'), width: 100),
+          ProColumn(label: 'انقضا گارانتی', display: (r) => _d('${r['expiry_date']}'), width: 105),
+          ProColumn(label: 'مدت', display: (r) => '${toPersianDigits('${r['warranty_months']}')} ماه', width: 80),
+          ProColumn(label: 'تعداد موجود', display: (r) => toPersianDigits('${r['stock_qty']}'), numeric: (r) => (r['stock_qty'] as num?)?.toInt(), width: 100),
+          ProColumn(label: 'فی', display: (r) => moneyToman((r['unit_cost'] ?? 0) as num), numeric: (r) => (r['unit_cost'] as num?)?.toInt(), width: 105),
+          ProColumn(label: 'موجودی ریال', display: (r) => moneyToman((r['value'] ?? 0) as num), numeric: (r) => (r['value'] as num?)?.toInt(), width: 125),
+        ];
+      case 'نقطه سفارش کالاها':
+        return [
+          ProColumn(label: 'ID', display: (r) => toPersianDigits('${r['id']}'), width: 65),
+          ProColumn(label: 'نام کالا', display: (r) => '${r['name']}', width: 180),
+          ProColumn(label: 'موجودی انبار', display: (r) => toPersianDigits('${r['stock_qty']}'), numeric: (r) => (r['stock_qty'] as num?)?.toInt(), width: 105),
+          ProColumn(label: 'نقطه سفارش', display: (r) => toPersianDigits('${r['reorder_point']}'), numeric: (r) => (r['reorder_point'] as num?)?.toInt(), width: 100),
+          ProColumn(label: 'سفارش‌شده', display: (r) => toPersianDigits('${r['ordered_qty']}'), numeric: (r) => (r['ordered_qty'] as num?)?.toInt(), width: 95),
+          ProColumn(label: 'حداقل', display: (r) => toPersianDigits('${r['min_qty']}'), numeric: (r) => (r['min_qty'] as num?)?.toInt(), width: 75),
+          ProColumn(label: 'پیشنهاد خرید', display: (r) => toPersianDigits('${r['suggested_qty']}'), numeric: (r) => (r['suggested_qty'] as num?)?.toInt(), width: 100),
+          ProColumn(label: 'توضیحات', display: (r) => '${r['reorder_note']}', width: 170),
+        ];
+      case 'فاکتورهای خریداری‌شده از یک فروشنده در همه انبارها':
+        return [
+          ProColumn(label: 'ردیف', display: (r) => toPersianDigits('${rows.indexOf(r) + 1}'), width: 60),
+          ProColumn(label: 'ID', display: (r) => toPersianDigits('${r['id']}'), width: 65),
+          ProColumn(label: 'شماره سند', display: (r) => '${r['number']}', width: 105),
+          ProColumn(label: 'تاریخ سند', display: (r) => _d('${r['date']}'), width: 100),
+          ProColumn(label: 'فروشنده', display: (r) => '${r['vendor_name']}', width: 140),
+          ProColumn(label: 'تعداد اقلام', display: (r) => toPersianDigits('${r['items_qty']}'), numeric: (r) => (r['items_qty'] as num?)?.toInt(), width: 100),
+          ProColumn(label: 'میانگین فی', display: (r) => moneyToman((r['avg_cost'] ?? 0) as num), numeric: (r) => (r['avg_cost'] as num?)?.toInt(), width: 110),
+          ProColumn(label: 'مبلغ کل', display: (r) => moneyToman((r['total'] ?? 0) as num), numeric: (r) => (r['total'] as num?)?.toInt(), width: 120),
+          ProColumn(label: 'بدهی', display: (r) => moneyToman((r['debt'] ?? 0) as num), numeric: (r) => (r['debt'] as num?)?.toInt(), width: 110),
+          ProColumn(label: 'نوع خرید', display: (r) => '${r['buy_type']}', width: 85, filterable: true),
+        ];
+      default:
+        return [];
+    }
+  }
+
+  String _receiverOf(String note) {
+    // note: «تحویل‌گیرنده: X — …»
+    if (note.startsWith('تحویل‌گیرنده:')) {
+      final rest = note.substring('تحویل‌گیرنده:'.length).trim();
+      final dash = rest.indexOf(' — ');
+      return dash > 0 ? rest.substring(0, dash) : rest;
+    }
+    return note;
+  }
+
+  // ═══ اکسل + جمع کل ═══
+  List<List<String>> _excelRows() {
+    switch (report) {
+      case 'موجودی تعدادی و ریالی انبار':
+        return [
+          for (final r in rows)
+            [
+              '${r['row_key']}', '${r['part_name']}', '${r['unit_name'] ?? 'عدد'}',
+              '${r['in_qty']}', '${r['out_qty']}', '${r['net_qty']}',
+              '${r['unit_price']}', '${r['value']}',
+            ]
+        ];
+      case 'کارتکس کالای انبار':
+        return [
+          for (final r in rows)
+            [
+              _d('${r['date']}'), '${r['doc_kind']}', '${r['doc_no']}', '${r['desc']}',
+              '${r['in_qty']}', '${r['out_qty']}', '${r['balance']}', '${r['avg']}',
+            ]
+        ];
+      case 'تفکیکی بر اساس برچسب‌های کالا':
+        return [
+          for (final r in rows)
+            ['${rows.indexOf(r) + 1}', '${r['tag']}', '${r['parts_count']}', '${r['qty']}', '${r['unit_price']}', '${r['value']}']
+        ];
+      case 'میزان خرید هر کالا از انبار در بازه مشخص':
+        return [
+          for (final r in rows)
+            ['${r['name']}', '${r['qty']}', '${r['unit_name']}', '${r['unit_cost']}', '${r['line_total']}']
+        ];
+      case 'حواله‌های تحویل‌شده به پرسنل انبار':
+        return [
+          for (final r in rows)
+            [
+              '${rows.indexOf(r) + 1}', 'حواله پرسنل', _d('${r['date']}'), '${r['item_name']}',
+              '${((r['cost_price'] ?? 0) as num) * ((r['qty'] ?? 0) as num)}',
+              '${r['qty']}', _d('${r['date']}'), _receiverOf('${r['note']}'),
+            ]
+        ];
+      case 'کلی خرید از فروشندگان اجناس':
+        return [
+          for (final r in rows)
+            ['${r['vendor_name']}', '${r['total_all']}', '${r['paid_all']}', '${r['debt_all']}']
+        ];
+      case 'ریز خرید از فروشندگان اجناس':
+        return [
+          for (final r in rows)
+            [
+              '${r['doc_number']}', 'فاکتور خرید', _d('${r['invoice_date']}'), '${r['vendor_name']}',
+              '${r['name']}', '${r['qty']}', '${r['unit_name']}', '${r['unit_cost']}', '${r['line_total']}'
+            ]
+        ];
+      case 'موجودی کالاهای دارای گارانتی':
+        return [
+          for (final r in rows)
+            [
+              '${rows.indexOf(r) + 1}', '${r['id']}', '${r['name']}', '${r['warehouse_name']}',
+              _d('${r['invoice_date']}'), _d('${r['expiry_date']}'), '${r['stock_qty']}',
+              '${r['unit_cost']}', '${r['value']}',
+            ]
+        ];
+      case 'نقطه سفارش کالاها':
+        return [
+          for (final r in rows)
+            [
+              '${r['id']}', '${r['name']}', '${r['stock_qty']}', '${r['reorder_point']}',
+              '${r['ordered_qty']}', '${r['min_qty']}', '${r['suggested_qty']}', '${r['reorder_note']}'
+            ]
+        ];
+      case 'فاکتورهای خریداری‌شده از یک فروشنده در همه انبارها':
+        return [
+          for (final r in rows)
+            [
+              '${rows.indexOf(r) + 1}', '${r['id']}', '${r['number']}', _d('${r['date']}'),
+              '${r['vendor_name']}', '${r['avg_cost']}', '${r['items_qty']}', '${r['total']}', '${r['buy_type']}',
+            ]
+        ];
+      default:
+        return [];
+    }
+  }
+
+  List<String>? _sumRow() {
+    int sumOf(String key) => rows.fold<int>(
+        0, (s, r) => s + (((r[key] ?? 0) as num?)?.toInt() ?? 0));
+    switch (report) {
+      case 'موجودی تعدادی و ریالی انبار':
+        return [
+          'جمع', '', '', '', '${sumOf('in_qty')}', '${sumOf('out_qty')}',
+          '${sumOf('net_qty')}', '', '${sumOf('value')}',
+        ];
+      case 'کارتکس کالای انبار':
+        return [
+          'جمع', '', '', '', '${kardexData?['total_in'] ?? 0}',
+          '${kardexData?['total_out'] ?? 0}', '${kardexData?['ending'] ?? 0}',
+          '${kardexData?['avg'] ?? 0}',
+        ];
+      case 'تفکیکی بر اساس برچسب‌های کالا':
+        return ['جمع کل', '', '${sumOf('parts_count')}', '${sumOf('qty')}', '', '${sumOf('value')}'];
+      case 'میزان خرید هر کالا از انبار در بازه مشخص':
+        return ['جمع کل', '${sumOf('qty')}', '', '', '${sumOf('line_total')}'];
+      case 'کلی خرید از فروشندگان اجناس':
+        return ['جمع کل', '${sumOf('invoice_count')}', '${sumOf('total_all')}',
+          '${sumOf('discount_all')}', '${sumOf('paid_all')}', '${sumOf('debt_all')}'];
+      case 'ریز خرید از فروشندگان اجناس':
+        return ['جمع کل', '', '', '', '', '${sumOf('qty')}', '', '', '${sumOf('line_total')}'];
+      case 'موجودی کالاهای دارای گارانتی':
+        return ['جمع کل', '', '', '', '', '', '${sumOf('stock_qty')}', '', '${sumOf('value')}'];
+      case 'فاکتورهای خریداری‌شده از یک فروشنده در همه انبارها':
+        return ['جمع کل', '', '', '', '', '${sumOf('items_qty')}', '', '${sumOf('total')}', '${sumOf('debt')}'];
+      default:
+        return null;
+    }
+  }
+
+  String _searchIdx(Map<String, Object?> r) {
+    final keys = ['part_name', 'name', 'item_name', 'vendor_name', 'tag', 'doc_number', 'number', 'desc'];
+    return [for (final k in keys) if (r[k] != null) '${r[k]}'].join(' ');
+  }
+
+  // ═══ ثبت حواله پرسنل ═══
+  Future<void> _newHandover() async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.orders',
+        sectionLabel: 'ثبت حواله پرسنل')) return;
+    final nameCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController(text: '1');
+    final costCtrl = TextEditingController();
+    final receiverCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    Map<String, Object?>? part;
+    int? whId = warehouseId ?? (warehouses.isNotEmpty ? warehouses.first['id'] as int : null);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx2, setD) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('ثبت حواله پرسنل', style: TextStyle(fontSize: 15)),
+            content: SizedBox(
+              width: 380,
+              child: ListView(shrinkWrap: true, children: [
+                DropdownButtonFormField<Map<String, Object?>>(
+                  initialValue: part,
+                  isExpanded: true,
+                  items: [
+                    const DropdownMenuItem(
+                        value: null, child: Text('کالای جدید (بدون قطعه موجود)')),
+                    for (final p in _partsCache)
+                      DropdownMenuItem(
+                          value: p,
+                          child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text('${p['name']} (موجودی: ${toPersianDigits('${p['qty']}')})'))),
+                  ],
+                  onChanged: (v) => setD(() {
+                    part = v;
+                    if (v != null) nameCtrl.text = '${v['name']}';
+                    if (v != null && '${v['buy_price']}' != '0') {
+                      costCtrl.text = '${v['buy_price']}';
+                    }
+                  }),
+                  decoration: const InputDecoration(labelText: 'از قطعات موجود (اختیاری)'),
+                ),
+                TextField(controller: nameCtrl,
+                    decoration: const InputDecoration(labelText: 'نام کالا / شرح')),
+                Wrap(spacing: 8, children: [
+                  SizedBox(width: 110,
+                      child: TextField(controller: qtyCtrl,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'تعداد'))),
+                  SizedBox(width: 150,
+                      child: DropdownButtonFormField<int?>(
+                        initialValue: whId,
+                        isExpanded: true,
+                        items: [
+                          for (final w in warehouses)
+                            DropdownMenuItem(value: w['id'] as int,
+                                child: FittedBox(fit: BoxFit.scaleDown, child: Text('${w['name']}'))),
+                        ],
+                        onChanged: (v) => setD(() => whId = v),
+                        decoration: const InputDecoration(labelText: 'از انبار'),
+                      )),
+                ]),
+                TextField(controller: costCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'فی (تومان)')),
+                TextField(controller: receiverCtrl,
+                    decoration: const InputDecoration(labelText: 'تحویل‌گیرنده (پرسنل) *')),
+                TextField(controller: noteCtrl,
+                    decoration: const InputDecoration(labelText: 'توضیح')),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx2, false),
+                  child: const Text('انصراف')),
+              FilledButton(onPressed: () => Navigator.pop(ctx2, true),
+                  child: const Text('ثبت حواله')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final q = int.tryParse(toEnglishDigits(qtyCtrl.text)) ?? 0;
+    final c = int.tryParse(toEnglishDigits(costCtrl.text)) ?? 0;
+    if (nameCtrl.text.trim().isEmpty || q <= 0 || receiverCtrl.text.trim().isEmpty) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('نام کالا، تعداد و تحویل‌گیرنده لازم است')));
+      return;
+    }
+    try {
+      await WarehouseReportService.recordPersonnelHandover(
+        partId: part?['id'] as int?,
+        itemName: nameCtrl.text.trim(),
+        qty: q,
+        unitCost: c,
+        receiver: receiverCtrl.text.trim(),
+        unitName: 'عدد',
+        date: DateTime.now(),
+        warehouseId: whId ?? (await AccountingRepo.defaultCentralWarehouse()),
+        note: noteCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('حواله ثبت شد — خروج از انبار با نام تحویل‌گیرنده')));
+      _run();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('خطا: $e')));
+    }
+  }
+
+  // ═══ ویرایش نقطه سفارش ═══
+  Future<void> _editReorder(Map<String, Object?> r) async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.orders',
+        sectionLabel: 'ویرایش نقطه سفارش')) return;
+    final pointCtrl = TextEditingController(text: '${r['reorder_point']}');
+    final minCtrl = TextEditingController(text: '${r['min_qty']}');
+    final noteCtrl = TextEditingController(text: '${r['reorder_note']}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: Text('نقطه سفارش — ${r['name']}', style: const TextStyle(fontSize: 14.5)),
+          content: SizedBox(
+            width: 320,
+            child: ListView(shrinkWrap: true, children: [
+              TextField(controller: pointCtrl, keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'نقطه سفارش (موجودی هشدار)')),
+              TextField(controller: minCtrl, keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'حداقل موجودی')),
+              TextField(controller: noteCtrl,
+                  decoration: const InputDecoration(labelText: 'توضیحات')),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('ذخیره برای پردازش')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await WarehouseReportService.saveReorderPoint(
+        partId: r['id'] as int,
+        reorderPoint: int.tryParse(toEnglishDigits(pointCtrl.text)) ?? 0,
+        minQty: int.tryParse(toEnglishDigits(minCtrl.text)) ?? 0,
+        note: noteCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('نقطه سفارش ذخیره شد')));
+      _run();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('خطا: $e')));
+    }
+  }
+
+  List<Map<String, Object?>> _partsCache = [];
+
+  Future<void> _loadParts() async {
+    _partsCache =
+        (await (await Db.instance()).query('parts', orderBy: 'name')).toList();
+    if (mounted) setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading && rows.isEmpty && kardexData == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    final kardexSummary = kardexData != null
+        ? Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              'ابتدای دوره: ${toPersianDigits('${kardexData!['opening']}')} | '
+              'جمع انتها: ${toPersianDigits('${kardexData!['ending']}')} | '
+              'میانگین موزون: ${moneyToman((kardexData!['avg'] ?? 0) as num)} تومان',
+              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.bold),
+            ),
+          )
+        : const SizedBox();
+    return Padding(
+      padding: const EdgeInsets.all(14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Icon(Icons.inventory_2_rounded, size: 20),
+          const SizedBox(width: 8),
+          AppText('عملیات انبار — گزارشات',
+              style: Theme.of(context).textTheme.titleLarge),
+        ]),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          SizedBox(
+            width: 280,
+            child: DropdownButtonFormField<String>(
+              initialValue: report,
+              isExpanded: true,
+              items: [
+                for (final r in reports)
+                  DropdownMenuItem(value: r, child: FittedBox(fit: BoxFit.scaleDown, child: Text(r))),
+              ],
+              onChanged: (v) {
+                setState(() {
+                  report = v ?? report;
+                  rows = [];
+                  kardexData = null;
+                });
+                if (report == 'حواله‌های تحویل‌شده به پرسنل انبار' ||
+                    report == 'کارتکس کالای انبار') {
+                  _loadParts();
+                }
+                _run();
+              },
+              decoration: const InputDecoration(labelText: 'انتخاب گزارش *'),
+            ),
+          ),
+          if (_needsDates)
+            SizedBox(
+              width: 260,
+              child: DateRangeBar(from: from, to: to, onChanged: (f, t) {
+                setState(() {
+                  from = f;
+                  to = t;
+                });
+                _run();
+              }),
+            ),
+          SizedBox(
+            width: 150,
+            child: DropdownButtonFormField<int?>(
+              initialValue: warehouseId,
+              isExpanded: true,
+              items: [
+                const DropdownMenuItem(value: null, child: Text('همه انبارها')),
+                for (final w in warehouses)
+                  DropdownMenuItem(value: w['id'] as int,
+                      child: FittedBox(fit: BoxFit.scaleDown, child: Text('${w['name']}'))),
+              ],
+              onChanged: (v) {
+                setState(() => warehouseId = v);
+                _run();
+              },
+              decoration: const InputDecoration(labelText: 'انبار'),
+            ),
+          ),
+          if (report == 'کلی خرید از فروشندگان اجناس' ||
+              report == 'ریز خرید از فروشندگان اجناس' ||
+              report == 'فاکتورهای خریداری‌شده از یک فروشنده در همه انبارها')
+            SizedBox(
+              width: 170,
+              child: DropdownButtonFormField<int?>(
+                initialValue: vendorId,
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('همه فروشندگان')),
+                  for (final v in vendors)
+                    DropdownMenuItem(value: v['id'] as int,
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Text('${v['name']}'))),
+                ],
+                onChanged: (v) {
+                  setState(() => vendorId = v);
+                  _run();
+                },
+                decoration: const InputDecoration(labelText: 'فروشنده'),
+              ),
+            ),
+          if (report == 'موجودی تعدادی و ریالی انبار' ||
+              report == 'نقطه سفارش کالاها')
+            SizedBox(
+              width: 170,
+              child: TextField(
+                decoration: const InputDecoration(labelText: 'جستجوی کالا'),
+                onChanged: (v) => partQuery = v,
+                onSubmitted: (_) => _run(),
+              ),
+            ),
+          if (report == 'کارتکس کالای انبار')
+            SizedBox(
+              width: 200,
+              child: DropdownButtonFormField<int?>(
+                initialValue: kardexPartId,
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('کالا را انتخاب کنید')),
+                  for (final p in _partsCache)
+                    DropdownMenuItem(value: p['id'] as int,
+                        child: FittedBox(fit: BoxFit.scaleDown, child: Text('${p['name']}'))),
+                ],
+                onChanged: (v) {
+                  setState(() => kardexPartId = v);
+                  _run();
+                },
+                decoration: const InputDecoration(labelText: 'کالای کارتکس *'),
+              ),
+            ),
+          if (report == 'موجودی تعدادی و ریالی انبار')
+            FilterChip(
+              selected: nonZeroOnly,
+              label: const Text('موجودی فقط غیر صفر'),
+              onSelected: (v) {
+                setState(() => nonZeroOnly = v);
+                _run();
+              },
+            ),
+          FilledButton.tonalIcon(
+            icon: const Icon(Icons.refresh, size: 17),
+            label: const Text('به‌روزرسانی'),
+            onPressed: _run,
+          ),
+          if (report == 'حواله‌های تحویل‌شده به پرسنل انبار')
+            FilledButton.icon(
+              icon: const Icon(Icons.assignment_ind, size: 17),
+              label: const Text('ثبت حواله پرسنل'),
+              onPressed: _newHandover,
+            ),
+        ]),
+        const SizedBox(height: 10),
+        Expanded(
+          child: rows.isEmpty
+              ? Center(
+                  child: Text(
+                    report == 'کارتکس کالای انبار' && kardexPartId == null
+                        ? 'برای نمایش کارتکس، کالا را از فیلتر بالا انتخاب کنید'
+                        : 'داده‌ای برای این گزارش یافت نشد',
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ))
+              : ListPagePro<Map<String, Object?>>(
+                  key: ValueKey('wh_$report'),
+                  rows: rows,
+                  actions: const [],
+                  tableId: 'wh_${report.hashCode}',
+                  searchIndex: _searchIdx,
+                  from: from,
+                  to: to,
+                  onRangeChanged: (f, t) {
+                    setState(() {
+                      from = f;
+                      to = t;
+                    });
+                    _run();
+                  },
+                  excelTitle: report,
+                  excelBaseName: 'warehouse-report',
+                  excelRows: (_) => excelTable(
+                    [for (final c in _columns()) c.label],
+                    _excelRows(),
+                    _sumRow(),
+                  ),
+                  columns: _columns(),
+                  rowAction: (r) => Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (report == 'نقطه سفارش کالاها')
+                      IconButton(
+                        tooltip: 'ویرایش نقطه سفارش',
+                        icon: const Icon(Icons.edit_outlined, size: 19),
+                        onPressed: () => _editReorder(r),
+                      ),
+                    if (report == 'حواله‌های تحویل‌شده به پرسنل انبار')
+                      IconButton(
+                        tooltip: 'حذف حواله (برگرداندن موجودی)',
+                        icon: Icon(Icons.delete_outline,
+                            size: 19, color: Colors.red.shade400),
+                        onPressed: () async {
+                          if (!PermGuard.delete(context, AppSession.I, 'page.orders',
+                              sectionLabel: 'حذف حواله پرسنل')) return;
+                          final ok = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => Directionality(
+                              textDirection: TextDirection.rtl,
+                              child: AlertDialog(
+                                title: const Text('حذف حواله', style: TextStyle(fontSize: 15)),
+                                content: const Text(
+                                    'این حواله حذف نرم می‌شود و موجودی کالا به انبار برمی‌گردد.'),
+                                actions: [
+                                  TextButton(
+                                      onPressed: () => Navigator.pop(ctx, false),
+                                      child: const Text('انصراف')),
+                                  FilledButton(
+                                      style: FilledButton.styleFrom(
+                                          backgroundColor: Colors.red),
+                                      onPressed: () => Navigator.pop(ctx, true),
+                                      child: const Text('حذف')),
+                                ],
+                              ),
+                            ),
+                          );
+                          if (ok == true) {
+                            await WarehouseReportService.softDeleteHandover(r['id'] as int);
+                            _run();
+                          }
+                        },
+                      ),
+                  ]),
+                ),
+        ),
+        kardexSummary,
+      ]),
+    );
+  }
+}
