@@ -56,52 +56,56 @@ class _DonutChartState extends State<DonutChart> {
         child: const Center(child: AppText('داده‌ای برای نمایش نیست')),
       );
     }
-    return SizedBox(
-      height: widget.size + 64,
-      child: Column(
-        children: [
-          MouseRegion(
-            onHover: (e) {
-              setState(() => hovered = _segmentAt(e.localPosition, total));
+    // ارزیابی E-4 — ارتفاع ثابت «size+64» با legend پُر سرریز می‌شد
+    // (RenderFlex OVERFLOW داخل کارت نمودار). ستون حالا به اندازه محتوا رشد
+    // می‌کند و راهنما در FittedBox هرگز بیرون نمی‌زند (قاعده ۲ — shrink-to-fit).
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MouseRegion(
+          onHover: (e) {
+            setState(() => hovered = _segmentAt(e.localPosition, total));
+          },
+          onExit: (_) => setState(() => hovered = -1),
+          // فاز ۴ — تپ روی قطاع‌ها و مرکز دونات
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) {
+              final hit = _tapTarget(d.localPosition, total);
+              if (hit == -1) {
+                widget.onCenterTap?.call();
+              } else if (hit >= 0) {
+                widget.onSegmentTap?.call(widget.points[hit].label);
+              }
             },
-            onExit: (_) => setState(() => hovered = -1),
-            // فاز ۴ — تپ روی قطاع‌ها و مرکز دونات
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapUp: (d) {
-                final hit = _tapTarget(d.localPosition, total);
-                if (hit == -1) {
-                  widget.onCenterTap?.call();
-                } else if (hit >= 0) {
-                  widget.onSegmentTap?.call(widget.points[hit].label);
-                }
-              },
-              child: TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0, end: 1),
-              duration: Duration(milliseconds: cfg.animsEnabled ? 700 : 0),
-              curve: Curves.easeOutCubic,
-              builder: (_, t, __) => SizedBox(
-                width: widget.size,
-                height: widget.size,
-                child: CustomPaint(
-                  painter: _DonutPainter(
-                    points: widget.points,
-                    colors: colors,
-                    progress: t,
-                    hovered: hovered,
-                    border: p.border,
-                    textPrimary: p.textPrimary,
-                    textSecondary: p.textSecondary,
-                    numberFont: cfg.effectiveNumberFont,
-                    centerLabel: widget.centerLabel,
-                  ),
+            child: TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: 1),
+            duration: Duration(milliseconds: cfg.animsEnabled ? 700 : 0),
+            curve: Curves.easeOutCubic,
+            builder: (_, t, __) => SizedBox(
+              width: widget.size,
+              height: widget.size,
+              child: CustomPaint(
+                painter: _DonutPainter(
+                  points: widget.points,
+                  colors: colors,
+                  progress: t,
+                  hovered: hovered,
+                  border: p.border,
+                  textPrimary: p.textPrimary,
+                  textSecondary: p.textSecondary,
+                  numberFont: cfg.effectiveNumberFont,
+                  centerLabel: widget.centerLabel,
                 ),
               ),
             ),
-            ),
           ),
-          const SizedBox(height: 10),
-          Wrap(
+          ),
+        ),
+        const SizedBox(height: 10),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Wrap(
             spacing: 10,
             runSpacing: 6,
             alignment: WrapAlignment.center,
@@ -117,8 +121,8 @@ class _DonutChartState extends State<DonutChart> {
                 ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -245,7 +249,11 @@ class _DonutPainter extends CustomPainter {
     // برچسب مرکز
     final tp = TextPainter(
       text: TextSpan(text: centerLabel,
-          style: TextStyle(fontSize: 12.5, color: textSecondary)),
+          // ارزیابی E-4 — فونت متن کاربر روی برچسب مرکز دونات هم اعمال شود
+          style: TextStyle(
+              fontSize: 12.5,
+              color: textSecondary,
+              fontFamily: numberFont)),
       textDirection: TextDirection.rtl,
     )..layout();
     tp.paint(canvas, c - Offset(tp.width / 2, tp.height + 6));
@@ -680,8 +688,11 @@ class _BarPainter extends CustomPainter {
       final tp = TextPainter(
         text: TextSpan(
             text: bars[i].label,
+            // ارزیابی E-4 — فونت متن کاربر روی برچسب میله‌ها هم اعمال شود
             style: TextStyle(
-                fontSize: 9.5, color: textSecondary)),
+                fontSize: 9.5,
+                color: textSecondary,
+                fontFamily: numberFont)),
         textDirection: TextDirection.rtl,
       )..layout();
       tp.paint(canvas,

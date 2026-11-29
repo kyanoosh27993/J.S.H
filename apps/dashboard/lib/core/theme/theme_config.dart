@@ -364,6 +364,14 @@ class AppTheme {
       brightness: p.brightness,
       primary: p.primary,
       onPrimary: p.onPrimary,
+      // ارزیابی E-4/E-5 (B2) — ظرف اولیهٔ هماهنگ پالت: حباب‌ها و انتخاب‌ها
+      // با کنتراست AA؛ در تم‌های تاریک ظرف تیرهٔ آبی‌رنگ و متن روشن، در تم‌های
+      // روشن ظرف کم‌رنگ رنگ اصلی و متن تیره (نسبت‌ها با تست eval قفل می‌شوند)
+      primaryContainer: Color.alphaBlend(
+          p.primary.withValues(
+              alpha: p.brightness == Brightness.dark ? 0.35 : 0.14),
+          p.surface),
+      onPrimaryContainer: p.textPrimary,
       secondary: p.accent,
       onSecondary: p.brightness == Brightness.dark
           ? Colors.black
@@ -459,7 +467,11 @@ class AppTheme {
         side: BorderSide(color: p.border, width: 0.7),
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(r)),
-        labelStyle: TextStyle(color: p.textPrimary, fontSize: 12),
+        // ارزیابی E-4 — فونت متن کاربر روی چیپ‌ها هم اعمال شود (قبلاً چیپ‌ها فونت پیش‌فرض می‌گرفتند)
+        labelStyle: TextStyle(
+            color: p.textPrimary,
+            fontSize: 12,
+            fontFamily: cfg.effectiveTextFont),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(

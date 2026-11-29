@@ -170,7 +170,10 @@ class _AssistantPageState extends State<AssistantPage> {
               fontSize: 13,
               height: 1.8,
               // بند ۹ — خوانایی در تم تاریک: رنگ متن هماهنگ تم
-              color: Theme.of(context).colorScheme.onSurface),
+              // ارزیابی E-5 (B2) — حباب کاربر با onPrimaryContainer (کنتراست AA در همه تم‌ها)
+              color: isUser
+                  ? Theme.of(context).colorScheme.onPrimaryContainer
+                  : Theme.of(context).colorScheme.onSurface),
         ),
       ),
     );
