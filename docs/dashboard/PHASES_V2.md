@@ -1,7 +1,7 @@
 # PHASES_V2 — نقشه «پکیج اصلاحات نسخه ۲» — ۲۲ درخواست کاربر در ۱۵ فاز
 
 > منبع: فایل «درخواست پرامپت شده.txt» صاحب پروژه (۱۴۰۵/۰۹/۰۸). این سند نسخه تثبیت‌شده همان نقشه است — دیگر نیازی به مراجعه به فایل upload نیست.
-> وضعیت اجرا: [STATE.md](STATE.md) — جزئیات عکس‌محور: [REQUESTS_V2_DETAILS.md](REQUESTS_V2_DETAILS.md)
+> وضعیت اجرا: [STATE.md](STATE.md) — جزئیات عکس‌محور: [REQUESTS_V2_DETAILS.md](REQUESTS_V2_DETAILS.md) — ممیزی تطابق با پرامپت: [PROMPT_V2_COMPLIANCE.md](PROMPT_V2_COMPLIANCE.md)
 
 ## قانون طلایی — ادامه‌کار بعد از ریست حافظه
 1. اگر `docs/dashboard/STATE.md` در ریپو هست → بخوان، `git pull`، `git log --oneline -20`، ادامه از اولین آیتم تیک‌نخورده.
