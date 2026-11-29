@@ -33,6 +33,7 @@ import '../reminders/reminders.dart';
 import '../settings/print_forms.dart';
 import '../settings/settings.dart';
 import '../accounting/definitions_page.dart';
+import '../intake/intake_list.dart';
 import '../accounting/purchase_page.dart';
 import '../accounting/pending_pages.dart';
 import '../settings/theme_settings.dart';
@@ -757,7 +758,7 @@ class _MainShellState extends State<MainShell> {
       case 0:
         return DashboardPage(session: widget.session, onGo: _goFromHome);
       case 1:
-        return const IntakePage();
+        return const IntakeListPage();
       case 2:
         return const OrdersPage();
       case 3:
