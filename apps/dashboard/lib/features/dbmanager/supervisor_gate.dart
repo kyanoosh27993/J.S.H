@@ -3,6 +3,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/services/device_service.dart';
 import '../../core/services/supervisor_service.dart';
 import '../../core/utils.dart';
 
@@ -30,11 +31,43 @@ class _GateDialogState extends State<_GateDialog> {
   final pwd = TextEditingController();
   bool busy = false;
   String error = '';
+  bool helloBusy = false;
+  bool? helloAvailable;
+
+  @override
+  void initState() {
+    super.initState();
+    // v0.15.1 — اگر رایانه اثر انگشت / Windows Hello دارد، دکمه نشان داده می‌شود
+    DeviceService.fingerprintAvailable().then((v) {
+      if (!mounted) return;
+      setState(() => helloAvailable = v);
+    });
+  }
 
   @override
   void dispose() {
     pwd.dispose();
     super.dispose();
+  }
+
+  /// v0.15.1 — تایید سوپروایزر با اثر انگشت (Windows Hello)
+  Future<void> _hello() async {
+    setState(() {
+      helloBusy = true;
+      error = '';
+    });
+    final ok = await DeviceService.authenticateFingerprint(
+        'برای ادامه، اثر انگشت سوپروایزر را لمس کنید');
+    if (!mounted) return;
+    if (ok) {
+      widget.onOk();
+      Navigator.pop(context);
+      return;
+    }
+    setState(() {
+      helloBusy = false;
+      error = 'اثر انگشت تایید نشد — رمز را وارد کنید.';
+    });
   }
 
   Future<void> _try() async {
@@ -92,6 +125,17 @@ class _GateDialogState extends State<_GateDialog> {
         ),
       ),
       actions: [
+        if (helloAvailable == true)
+          OutlinedButton.icon(
+            icon: helloBusy
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2))
+                : const Icon(Icons.fingerprint, size: 20),
+            label: const Text('اثر انگشت'),
+            onPressed: helloBusy ? null : _hello,
+          ),
         TextButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('انصراف'),

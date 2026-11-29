@@ -6,6 +6,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/db/db.dart';
+import '../../core/services/app_session.dart';
+import '../../shared/widgets/perm.dart';
 import '../../core/repos_accounting.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
@@ -93,6 +95,8 @@ ORDER BY i.issued_at DESC''');
 
   // ═══ ثبت عملیات مالی — پرداخت به فروشنده ═══
   Future<void> _payPurchase(Map<String, Object?> r) async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.cashbox',
+        sectionLabel: 'پرداخت به خرید')) return;
     final remaining = _purRemaining(r);
     final fish = TextEditingController();
     final amount = TextEditingController(text: '$remaining');
@@ -138,6 +142,8 @@ ORDER BY i.issued_at DESC''');
 
   // ═══ ثبت عملیات مالی — دریافت از مشتری ═══
   Future<void> _receiveSale(Map<String, Object?> r) async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.cashbox',
+        sectionLabel: 'دریافت فروش')) return;
     final remaining = _saleRemaining(r);
     if (remaining <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -288,6 +294,8 @@ ORDER BY i.issued_at DESC''');
 
   // حذف (برگشت) عملیات ثبت‌شده — فقط عملیات دستی/رهگیری‌پذیر
   Future<void> _reverseOp(Map<String, Object?> op) async {
+    if (!PermGuard.delete(context, AppSession.I, 'page.cashbox',
+        sectionLabel: 'حذف عملیات مالی')) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => Directionality(

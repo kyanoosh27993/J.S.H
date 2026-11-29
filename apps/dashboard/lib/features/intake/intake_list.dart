@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import '../../core/db/db.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
+import '../../core/services/app_session.dart';
+import '../../shared/widgets/perm.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
@@ -84,6 +86,8 @@ ORDER BY t.intake_date DESC, t.id DESC''', args);
   };
 
   Future<void> _delete(Map<String, Object?> r) async {
+    if (!PermGuard.delete(context, AppSession.I, 'page.orders',
+        sectionLabel: 'حذف پذیرش')) return;
     final id = r['id'] as int;
     final db = await Db.instance();
     final inv = await db.query('invoices',
@@ -190,6 +194,8 @@ ORDER BY t.intake_date DESC, t.id DESC''', args);
                 icon: const Icon(Icons.add, size: 17),
                 label: const Text('ثبت پذیرش جدید'),
                 onPressed: () async {
+                  if (!PermGuard.edit(context, AppSession.I, 'page.orders',
+                      sectionLabel: 'ثبت پذیرش جدید')) return;
                   await Navigator.push(context,
                       MaterialPageRoute(builder: (_) => const IntakePage()));
                   _load();

@@ -64,6 +64,24 @@ class PermActions {
       .firstWhere((e) => e['key'] == key, orElse: () => {'label': key})['label']!;
 }
 
+/// v0.15.1 — دسترسی تفکیکی ویرایش/حذف برای هر بخش
+/// کلیدها: edit.<page.*> و delete.<page.*> — مدیر/سازنده همیشه مجاز
+class PermOps {
+  /// کلیدهای ویرایش/ثبت برای همه بخش‌ها
+  static List<Map<String, String>> get editOps => [
+        for (final p in PermPages.all)
+          {'key': 'edit.${p['key']}', 'label': '${p['label']}'},
+      ];
+
+  /// کلیدهای حذف برای همه بخش‌ها
+  static List<Map<String, String>> get deleteOps => [
+        for (final p in PermPages.all)
+          {'key': 'delete.${p['key']}', 'label': '${p['label']}'},
+      ];
+
+  static String labelOfPage(String key) => PermPages.labelOf(key);
+}
+
 /// گذارهای وضعیت کارتابل — فقط رو به جلو؛ برگشت با قاعده «فقط تغییردهنده»
 /// + دسترسی action.status.revert کنترل می‌شود.
 class PermTransitions {
@@ -109,6 +127,13 @@ class AuthUser {
 
   /// بررسی دسترسی — مدیر و سازنده همه‌چیز دارند؛ کاربر عادی فقط کلیدهای ثبت‌شده
   bool can(String permKey) => isAdmin || perms.contains(permKey);
+
+  /// v0.15.1 — اجازه ویرایش/ثبت در بخش — مدیر و سازنده همیشه مجاز
+  bool canEdit(String pageKey) => isAdmin || perms.contains('edit.$pageKey');
+
+  /// v0.15.1 — اجازه حذف در بخش — مدیر و سازنده همیشه مجاز
+  bool canDelete(String pageKey) =>
+      isAdmin || perms.contains('delete.$pageKey');
 
   String get bestName => displayName.isEmpty ? username : displayName;
 }

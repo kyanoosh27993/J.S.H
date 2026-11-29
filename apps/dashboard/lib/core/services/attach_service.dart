@@ -18,6 +18,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../db/db.dart';
+import 'device_service.dart';
 import 'license_gate_service.dart';
 import 'supervisor_service.dart' show AuditRepo;
 
@@ -65,6 +66,35 @@ class AttachService {
         fromGallery ? 'از گالری' : 'از دوربین');
     if (err != null) throw Exception(err);
     return path;
+  }
+
+  /// v0.15.1 — اسکن سند با اسکنر ویندوز (WIA): دیالوگ دستگاه ویندوز باز
+  /// می‌شود، تصویر JPEG گرفته و به سفارش اتچ می‌شود.
+  /// خروجی: متن خطا یا null؛ null یعنی موفقیت یا انصراف کاربر.
+  static Future<String?> attachFromScanner(int ticketId,
+      {String note = 'اسکن سند با اسکنر'}) async {
+    final (err, path) = await DeviceService.scanDocument();
+    if (err != null) throw Exception(err);
+    if (path.isEmpty) return null; // کاربر انصراف داد
+    final bytes = await File(path).readAsBytes();
+    final (storeErr, _) = await _storeAndRecord(ticketId, bytes, '.jpg', note);
+    try {
+      await File(path).delete();
+    } catch (_) {}
+    return storeErr;
+  }
+
+  /// v0.15.1 — اتچ فایل گرفته‌شده از دوربین رایانه (camera_windows)
+  /// مسیر فایل موقت از DesktopCameraCapturePage می‌آید.
+  static Future<String?> attachFromCapturedFile(int ticketId, String tempPath,
+      {String note = 'عکس با دوربین رایانه'}) async {
+    final bytes = await File(tempPath).readAsBytes();
+    final (err, _) = await _storeAndRecord(ticketId, bytes,
+        p.extension(tempPath).toLowerCase(), note);
+    try {
+      await File(tempPath).delete();
+    } catch (_) {}
+    return err;
   }
 
   /// بازکردن فایل با نمایشگر سیستم — برای دیدن/چاپ رسید و عکس‌ها روی رایانه.

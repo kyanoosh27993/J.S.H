@@ -368,16 +368,30 @@ class BackupService {
   }
 
   /// پاک‌سازی کامل دیتابیس (فقط سوپروایزر) — رکورد لایسنس حفظ می‌شود
+  /// پاک‌سازی کامل — v0.15.1: ترتیب فرزند→والد (PRAGMA foreign_keys=ON فعال است
+  /// در db.dart) + جدول‌های حسابداری v0.15 + اجرا در یک تراکنش تا نیمه‌کاره نماند.
+  /// کاربران، مجوزها و وضعیت لایسنس حفظ می‌شوند (برنامه فعال و لاگین می‌ماند).
   static Future<void> wipeAllData() async {
     final db = await Db.instance();
-    final tables = [
-      'reminders', 'email_queue', 'payments', 'invoices', 'warranties',
-      'ticket_items', 'ticket_status_log', 'tickets', 'devices', 'customers',
-      'parts', 'settings',
+    const tables = [
+      // فرزندان گارانتی و سفارش
+      'warranty_records', 'warranty_adjusts', 'warranties', 'attachments',
+      'ticket_items', 'ticket_status_log', 'payments', 'invoices',
+      // سفارش و مشتری
+      'tickets', 'devices', 'customers',
+      // انبار و یادآوری‌ها
+      'parts', 'reminders', 'email_queue',
+      // حسابداری v0.15 — فرزند قبل از والد
+      'ledger', 'account_ops', 'overhead_costs', 'purchase_items',
+      'purchase_invoices', 'inventory_moves',
+      // لاگ و تنظیمات
+      'audit_log', 'settings',
     ];
-    for (final t in tables) {
-      await db.delete(t);
-    }
+    await db.transaction((txn) async {
+      for (final t in tables) {
+        await txn.delete(t);
+      }
+    });
     await db.execute('VACUUM');
   }
 }

@@ -11,6 +11,8 @@ import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/attach_service.dart';
+import '../../core/services/device_service.dart';
+import '../attachments/desktop_camera_page.dart';
 import '../../core/services/supervisor_service.dart';
 import '../../core/services/delivery_service.dart';
 import '../../core/services/reminder_service.dart';
@@ -149,6 +151,57 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
         content: Text(
             '${toPersianDigits('$received0')} عکس از گوشی دریافت و اتچ شد'),
       ));
+    }
+    setState(() {
+      attachments = AttachService.list(widget.ticketId);
+    });
+  }
+
+  // ── v0.15.1 — اتچ با دوربین رایانه (camera_windows) ──
+  Future<void> _attachDesktopCamera() async {
+    final path = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const DesktopCameraCapturePage()),
+    );
+    if (!mounted || path == null) return;
+    String? err;
+    try {
+      err = await AttachService.attachFromCapturedFile(widget.ticketId, path);
+    } catch (e) {
+      err = 'خطا در ذخیره عکس: $e';
+    }
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(err),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
+    setState(() {
+      attachments = AttachService.list(widget.ticketId);
+    });
+  }
+
+  // ── v0.15.1 — اتچ با اسکنر (دیالوگ WIA ویندوز) ──
+  Future<void> _attachScanner() async {
+    if (!DeviceService.isWindows) return;
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('دیالوگ اسکنر ویندوز باز می‌شود — دستگاه و ناحیه را انتخاب کنید'),
+    ));
+    String? err;
+    try {
+      err = await AttachService.attachFromScanner(widget.ticketId);
+    } catch (e) {
+      err = '$e'.replaceFirst('Exception: ', '');
+    }
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(err),
+        backgroundColor: Colors.orange,
+      ));
+      return;
     }
     setState(() {
       attachments = AttachService.list(widget.ticketId);
@@ -478,6 +531,20 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                     label: const Text('افزودن عکس', style: TextStyle(fontSize: 12)),
                     onPressed: _attachFromFile,
                   ),
+                  if (!kIsWeb && Platform.isWindows) ...[
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.camera_alt_outlined, size: 18),
+                      label: const Text('عکس با دوربین رایانه',
+                          style: TextStyle(fontSize: 12)),
+                      onPressed: _attachDesktopCamera,
+                    ),
+                    OutlinedButton.icon(
+                      icon: const Icon(Icons.document_scanner_outlined, size: 18),
+                      label: const Text('اسکن با اسکنر',
+                          style: TextStyle(fontSize: 12)),
+                      onPressed: _attachScanner,
+                    ),
+                  ],
                   FilledButton.tonalIcon(
                     icon: const Icon(Icons.smartphone, size: 18),
                     label: const Text('از گوشی (وای‌فای)', style: TextStyle(fontSize: 12)),

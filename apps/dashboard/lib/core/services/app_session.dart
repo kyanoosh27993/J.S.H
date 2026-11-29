@@ -29,6 +29,12 @@ class AppSession {
   /// آیا کاربر جاری دسترسی داده‌شده را دارد؟
   bool can(String permKey) => currentUser?.can(permKey) ?? false;
 
+  /// v0.15.1 — اجازه ویرایش/ثبت در بخش (مدیر/سازنده همیشه مجاز)
+  bool canEdit(String pageKey) => currentUser?.canEdit(pageKey) ?? false;
+
+  /// v0.15.1 — اجازه حذف در بخش (مدیر/سازنده همیشه مجاز)
+  bool canDelete(String pageKey) => currentUser?.canDelete(pageKey) ?? false;
+
   /// ورود کاربر — خروجی پیام خطا یا null در موفقیت
   Future<String?> loginWith(String username, String password) async {
     final (u, err) = await AuthService.login(username, password);

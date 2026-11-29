@@ -146,6 +146,15 @@ bool Win32Window::Create(const std::wstring& title,
 
   UpdateTheme(window);
 
+  // v0.15.1 — آیکن صریح پنجره: روی برخی سیستم‌ها تسک‌بار بدون WM_SETICON
+  // آیکن عمومی نشان می‌دهد (گزارش کاربر: آیکن تسک‌بار خالی)
+  const HICON app_icon =
+      LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
+  if (app_icon) {
+    SendMessage(window, WM_SETICON, ICON_BIG, (LPARAM)app_icon);
+    SendMessage(window, WM_SETICON, ICON_SMALL, (LPARAM)app_icon);
+  }
+
   return OnCreate();
 }
 

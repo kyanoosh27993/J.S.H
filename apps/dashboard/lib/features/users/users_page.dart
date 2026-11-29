@@ -551,6 +551,8 @@ class _PermsDialogState extends State<_PermsDialog> {
             shrinkWrap: true,
             children: [
               _section('دسترسی به صفحات', PermPages.all),
+              _section('اجازه ویرایش/ثبت در بخش‌ها (v0.15.1)', PermOps.editOps),
+              _section('اجازه حذف در بخش‌ها (v0.15.1)', PermOps.deleteOps),
               _section('عملیات‌های مجاز', PermActions.all),
               _section('گذارهای وضعیت سفارش (رو به جلو)', PermTransitions.all),
               const SizedBox(height: 8),

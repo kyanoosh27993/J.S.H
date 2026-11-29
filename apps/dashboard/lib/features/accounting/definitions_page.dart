@@ -4,6 +4,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/repos_accounting.dart';
+import '../../core/services/app_session.dart';
+import '../../shared/widgets/perm.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 
@@ -56,6 +58,8 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
 
   Future<void> _textDialog(String title, String label, String initial,
       Future<void> Function(String) onSave) async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.settings',
+        sectionLabel: 'ثبت/ویرایش تعاریف پایه')) return;
     final ctrl = TextEditingController(text: initial);
     final ok = await showDialog<bool>(
       context: context,
@@ -126,6 +130,8 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
               trailing: IconButton(
                 icon: const Icon(Icons.delete_outline, size: 19),
                 onPressed: () async {
+                  if (!PermGuard.delete(context, AppSession.I, 'page.settings',
+                      sectionLabel: 'حذف انبار')) return;
                   await AccountingRepo.deleteWarehouse(w['id'] as int);
                   _load();
                 },
@@ -175,6 +181,8 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
                 IconButton(
                   icon: const Icon(Icons.delete_outline, size: 19),
                   onPressed: () async {
+                    if (!PermGuard.delete(context, AppSession.I, 'page.settings',
+                        sectionLabel: 'حذف صندوق')) return;
                     await AccountingRepo.deleteCashbox(c['id'] as int);
                     _load();
                   },
@@ -188,6 +196,8 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
 
   // ── سربرگ حساب‌های بانکی ──
   Future<void> _bankDialog([Map<String, Object?>? edit]) async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.settings',
+        sectionLabel: 'ثبت/ویرایش حساب بانکی')) return;
     final name = TextEditingController(text: '${edit?['name'] ?? ''}');
     final owner = TextEditingController(text: '${edit?['owner'] ?? ''}');
     final acc = TextEditingController(text: '${edit?['account_no'] ?? ''}');
@@ -287,6 +297,8 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
                 IconButton(
                   icon: const Icon(Icons.delete_outline, size: 19),
                   onPressed: () async {
+                    if (!PermGuard.delete(context, AppSession.I, 'page.settings',
+                        sectionLabel: 'حذف حساب بانکی')) return;
                     await AccountingRepo.deleteBank(b['id'] as int);
                     _load();
                   },
@@ -332,6 +344,8 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
 
   // ── سربرگ فروشندگان ──
   Future<void> _vendorDialog([Map<String, Object?>? edit]) async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.settings',
+        sectionLabel: 'ثبت/ویرایش فروشنده')) return;
     final name = TextEditingController(text: '${edit?['name'] ?? ''}');
     final phone = TextEditingController(text: '${edit?['phone'] ?? ''}');
     final nid = TextEditingController(text: '${edit?['national_id'] ?? ''}');
@@ -424,6 +438,8 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
                 IconButton(
                   icon: const Icon(Icons.delete_outline, size: 19),
                   onPressed: () async {
+                    if (!PermGuard.delete(context, AppSession.I, 'page.settings',
+                        sectionLabel: 'حذف فروشنده')) return;
                     await AccountingRepo.deleteVendor(v['id'] as int);
                     _load();
                   },

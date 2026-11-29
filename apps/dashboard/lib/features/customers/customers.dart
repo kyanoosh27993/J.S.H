@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/repos.dart';
+import '../../core/services/app_session.dart';
+import '../../shared/widgets/perm.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/data_table_pro.dart';
 import '../tickets/ticket_detail.dart';
@@ -37,6 +39,8 @@ class _CustomersPageState extends State<CustomersPage> {
   }
 
   Future<void> _openEditor([Customer? c]) async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.customers',
+        sectionLabel: 'ثبت/ویرایش مشتری')) return;
     final result = await showDialog<bool>(
       context: context,
       builder: (_) => _CustomerDialog(customer: c),

@@ -1,6 +1,9 @@
 #include <flutter/dart_project.h>
 #include <flutter/flutter_view_controller.h>
 #include <windows.h>
+#include <shobjidl.h>
+
+#pragma comment(lib, "shell32.lib")
 
 #include "flutter_window.h"
 #include "utils.h"
@@ -16,6 +19,10 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // Initialize COM, so that it is available for use in the library and/or
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
+  // v0.15.1 — شناسه مستقل برنامه در تسک‌بار ویندوز؛ اجرای فرزند (از نصب‌کننده
+  // یا میان‌بر) هم با آیکن exe خودش شناخته می‌شود نه آیکن عمومی
+  ::SetCurrentProcessExplicitAppUserModelID(L"Kyanoosh.JSH.ServiceDashboard");
 
   flutter::DartProject project(L"data");
 

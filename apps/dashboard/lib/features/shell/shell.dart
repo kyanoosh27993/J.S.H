@@ -756,6 +756,10 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _page(int i) {
+    // v0.15.1 — نگهبان منو: ارجاع از هر فرمی به بخشِ بدون اجازه → صفحه انکار
+    if (i >= 0 && i < _items.length && !widget.session.can(_items[i].permKey)) {
+      return const DeniedPage();
+    }
     switch (i) {
       case 0:
         return DashboardPage(session: widget.session, onGo: _goFromHome);

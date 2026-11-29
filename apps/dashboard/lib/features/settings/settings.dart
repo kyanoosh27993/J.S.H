@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/constants.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
+import 'devices_page.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/utils.dart';
 
@@ -269,6 +270,22 @@ class _SettingsPageState extends State<SettingsPage> {
                 style: TextStyle(fontWeight: FontWeight.bold)),
             const SizedBox(height: 6),
             for (final kind in ShopImage.values) _imageRow(kind),
+            const SizedBox(height: 14),
+            // v0.15.1 — شناسایی خودکار لوازم جانبی (دوربین/اسکنر/پرینتر/بارکدخوان/اثر انگشت)
+            Card(
+              child: ListTile(
+                leading: const Icon(Icons.devices_other, size: 24),
+                title: const Text('لوازم جانبی و سخت‌افزار',
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold)),
+                subtitle: const Text(
+                    'شناسایی خودکار دوربین، اسکنر، پرینتر (حرارتی/معمولی)، '
+                    'بارکدخوان و اثر انگشت + آزمایش کارکرد',
+                    style: TextStyle(fontSize: 11.5)),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.push(context,
+                    MaterialPageRoute(builder: (_) => const DevicesPage())),
+              ),
+            ),
             const SizedBox(height: 14),
             FilledButton.icon(
               onPressed: _save,

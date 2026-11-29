@@ -5,6 +5,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/db/db.dart';
+import '../../core/services/app_session.dart';
+import '../../shared/widgets/perm.dart';
 import '../../core/repos_accounting.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
@@ -72,6 +74,8 @@ class _PurchasePageState extends State<PurchasePage> {
 
   // ═══ فرم ثبت فاکتور خرید جدید ═══
   Future<void> _newInvoice() async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.orders',
+        sectionLabel: 'ثبت فاکتور خرید')) return;
     if (vendors.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
           content: Text('اول از «تعاریف پایه ← فروشندگان» یک فروشنده ثبت کنید')));
@@ -96,6 +100,8 @@ class _PurchasePageState extends State<PurchasePage> {
 
   // ═══ دیالوگ هزینه سربار ═══
   Future<void> _addOverhead(Map<String, Object?> inv) async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.orders',
+        sectionLabel: 'ثبت سربار خرید')) return;
     final title = TextEditingController();
     final amount = TextEditingController();
     final payee = TextEditingController(text: '${inv['vendor_name']}');
@@ -205,6 +211,8 @@ class _PurchasePageState extends State<PurchasePage> {
 
   // ═══ دیالوگ پرداخت به فروشنده ═══
   Future<void> _pay(Map<String, Object?> inv) async {
+    if (!PermGuard.edit(context, AppSession.I, 'page.cashbox',
+        sectionLabel: 'پرداخت به فروشنده')) return;
     final remaining = _remaining(inv);
     if (remaining <= 0) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -491,6 +499,8 @@ class _PurchasePageState extends State<PurchasePage> {
                 icon: Icon(Icons.delete_outline,
                     size: 19, color: Colors.red.shade400),
                 onPressed: () async {
+                  if (!PermGuard.delete(context, AppSession.I, 'page.orders',
+                      sectionLabel: 'حذف فاکتور خرید')) return;
                   final ok = await showDialog<bool>(
                     context: context,
                     builder: (ctx) => Directionality(

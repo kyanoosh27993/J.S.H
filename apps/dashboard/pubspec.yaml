@@ -1,7 +1,7 @@
 name: jsh_service_dashboard
 description: داشبورد تعمیرات و خدمات — سامانه مدیریت فروشگاه تعمیرات موبایل و لوازم الکتریکی (پروژه J.S.H)
 publish_to: "none"
-version: 0.15.0
+version: 0.15.1
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -39,6 +39,10 @@ dependencies:
   image_picker: ^1.1.2
   # اسکن بارکد/QR سفارش با دوربین — فاز ۶ب (بند ۱۰)؛ فقط موبایل
   mobile_scanner: ^5.2.3
+  # v0.15.1 — دوربین رایانه (camera_windows) برای عکس مستقیم دسکتاپ
+  camera: ^0.11.0+2
+  # v0.15.1 — اثر انگشت / Windows Hello (دروازه سوپروایزر + لوازم جانبی)
+  local_auth: ^2.3.0
 
 dependency_overrides:
   # image 4.11 به archive جدیدتر با decodeLazy نیاز دارد
