@@ -74,6 +74,8 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int index = 0;
+  // v2.1 — فرم ثبت پذیرش داخل شل رندر می‌شود تا سایدبار هرگز محو نشود
+  bool _intakeFormOpen = false;
   bool railPinned = false;
   bool hoverOpen = false;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
@@ -352,7 +354,7 @@ class _MainShellState extends State<MainShell> {
               IconButton(
                 tooltip: 'شخصی‌سازی کامل ظاهر',
                 icon: Icon(Icons.tune, size: 20, color: p.textSecondary),
-                onPressed: () => setState(() => index = 14),
+                onPressed: () => _navigate(14),
               ),
             // فاز ۲ — کاربر جاری + خروج
             if (me != null && !isNarrow)
@@ -594,7 +596,7 @@ class _MainShellState extends State<MainShell> {
     ];
     if (visible.isEmpty) return;
     if (visible.length == 1) {
-      setState(() => index = visible.first);
+      _navigate(visible.first);
       if (_narrow) Navigator.of(context).pop();
       return;
     }
@@ -613,7 +615,7 @@ class _MainShellState extends State<MainShell> {
               SimpleDialogOption(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  setState(() => index = i);
+                  _navigate(i);
                   if (_narrow) Navigator.of(context).pop();
                 },
                 child: Row(children: [
@@ -689,7 +691,7 @@ class _MainShellState extends State<MainShell> {
         hoverColor: p.primary.withValues(alpha: 0.12),
         activeColor: p.primary.withValues(alpha: 0.18),
         animate: cfg.animsEnabled,
-        onTap: () => setState(() => index = i),
+        onTap: () => _navigate(i),
         child: SizedBox(
           height: 42,
           child: Row(
@@ -789,7 +791,7 @@ class _MainShellState extends State<MainShell> {
                       color: index == i ? p.primary : p.textPrimary,
                       fontWeight: index == i ? FontWeight.bold : FontWeight.w500)),
               onTap: () {
-                setState(() => index = i);
+                _navigate(i);
                 Navigator.pop(context);
               },
             ),
@@ -808,7 +810,17 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
+  void _navigate(int i) {
+    setState(() {
+      index = i;
+      _intakeFormOpen = false; // کلیک روی هر منو، فرم پذیرش را می‌بندد
+    });
+  }
+
   Widget _page(int i) {
+    if (_intakeFormOpen) {
+      return IntakePage(onClose: () => setState(() => _intakeFormOpen = false));
+    }
     // v0.15.1 — نگهبان منو: ارجاع از هر فرمی به بخشِ بدون اجازه → صفحه انکار
     if (i >= 0 && i < _items.length && !widget.session.can(_items[i].permKey)) {
       return const DeniedPage();
@@ -820,7 +832,8 @@ class _MainShellState extends State<MainShell> {
       case 'خانه':
         return DashboardPage(session: widget.session, onGo: _goFromHome);
       case 'پذیرش':
-        return const IntakeListPage();
+        return IntakeListPage(
+            onOpenForm: () => setState(() => _intakeFormOpen = true));
       case 'سفارشات':
         return const OrdersPage();
       case 'کارتابل':
@@ -881,7 +894,7 @@ class _MainShellState extends State<MainShell> {
   /// پرش از صفحه خانه — اگر صفحه مقصد مجاز نبود، نخستین صفحه مجاز
   void _goFromHome(int n) {
     final visible = _visibleIndexes;
-    setState(() => index = visible.contains(n) ? n : visible.first);
+    _navigate(visible.contains(n) ? n : visible.first);
   }
 }
 

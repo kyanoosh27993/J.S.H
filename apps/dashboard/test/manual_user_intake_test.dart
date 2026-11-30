@@ -150,6 +150,16 @@ void main() {
     // پایان انیمیشن بالیستیک اسکرول — وگرنه مختصات tap می‌لغزد
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pump(const Duration(milliseconds: 300));
+    // v2.1 — فرم بازطراحی‌شده بلندتر است؛ اگر هدف هنوز لبه پایین است،
+    // کمی بیشتر اسکرول کن تا مرکز tap داخل بوم واقعاً داخل شود
+    var safe = 0;
+    while (safe < 4) {
+      final rect = tester.getRect(f.first);
+      if (rect.bottom < 880 && rect.top > 0) break;
+      await tester.drag(find.byType(ListView).first, const Offset(0, -120));
+      await tester.pump(const Duration(milliseconds: 400));
+      safe++;
+    }
     await tester.tap(f.first);
     await tester.pump(const Duration(milliseconds: 150));
   }
@@ -182,7 +192,8 @@ void main() {
       await tester.pump(const Duration(milliseconds: 200));
 
       // ۲) انتخاب مشتری از CRM — جستجوی واقعی در دیالوگ (بند ۱۰)
-      await tapHere(tester, find.byType(InputDecorator));
+      // v2.1 — انتخاب مشتری اکنون دکمه OutlinedButton است (فرم بازطراحی شد)
+      await tapHere(tester, find.textContaining('انتخاب مشتری از CRM'));
       await tester.pump(const Duration(milliseconds: 350));
       final searchBox = find.descendant(
           of: find.byType(AlertDialog), matching: find.byType(TextField));

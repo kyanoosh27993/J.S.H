@@ -88,7 +88,11 @@ WindowClassRegistrar* WindowClassRegistrar::instance_ = nullptr;
 
 const wchar_t* WindowClassRegistrar::GetWindowClass() {
   if (!class_registered_) {
-    WNDCLASS window_class{};
+    // v2.1 — WNDCLASSEX با hIconSm: تسک‌بار و نوار عنوان ویندوز آیکن «کوچک»
+    // را مستقیم از کلاس می‌خوانند؛ کلاس ساده WNDCLASS آیکن کوچک ندارد و روی
+    // برخی سیستم‌ها آیکن عمومی در تسک‌بار ظاهر می‌شد.
+    WNDCLASSEX window_class{};
+    window_class.cbSize = sizeof(WNDCLASSEX);
     window_class.hCursor = LoadCursor(nullptr, IDC_ARROW);
     window_class.lpszClassName = kWindowClassName;
     window_class.style = CS_HREDRAW | CS_VREDRAW;
@@ -97,10 +101,11 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.hInstance = GetModuleHandle(nullptr);
     window_class.hIcon =
         LoadIcon(window_class.hInstance, MAKEINTRESOURCE(IDI_APP_ICON));
+    window_class.hIconSm = window_class.hIcon;
     window_class.hbrBackground = 0;
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
-    RegisterClass(&window_class);
+    RegisterClassEx(&window_class);
     class_registered_ = true;
   }
   return kWindowClassName;
@@ -146,13 +151,23 @@ bool Win32Window::Create(const std::wstring& title,
 
   UpdateTheme(window);
 
-  // v0.15.1 — آیکن صریح پنجره: روی برخی سیستم‌ها تسک‌بار بدون WM_SETICON
-  // آیکن عمومی نشان می‌دهد (گزارش کاربر: آیکن تسک‌بار خالی)
-  const HICON app_icon =
-      LoadIcon(GetModuleHandle(nullptr), MAKEINTRESOURCE(IDI_APP_ICON));
-  if (app_icon) {
-    SendMessage(window, WM_SETICON, ICON_BIG, (LPARAM)app_icon);
-    SendMessage(window, WM_SETICON, ICON_SMALL, (LPARAM)app_icon);
+  // v2.1 — آیکن صریح پنجره با اندازه‌های واقعی سیستم: LoadImage با
+  // SM_CXICON/SM_CXSMSICON؛ آیکن کوچک درست = آیکن درست تسک‌بار روی هر DPI.
+  // (v0.15.1 فقط WM_SETICON با LoadIcon اندازه پیش‌فرض می‌فرستاد.)
+  const HINSTANCE hinst = GetModuleHandle(nullptr);
+  const HICON icon_big = static_cast<HICON>(LoadImage(
+      hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
+      GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
+      LR_DEFAULTCOLOR));
+  const HICON icon_small = static_cast<HICON>(LoadImage(
+      hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
+      GetSystemMetrics(SM_CXSMSICON), GetSystemMetrics(SM_CYSMSICON),
+      LR_DEFAULTCOLOR));
+  if (icon_big) {
+    SendMessage(window, WM_SETICON, ICON_BIG, (LPARAM)icon_big);
+  }
+  if (icon_small) {
+    SendMessage(window, WM_SETICON, ICON_SMALL, (LPARAM)icon_small);
   }
 
   return OnCreate();

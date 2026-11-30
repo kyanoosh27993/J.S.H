@@ -2,6 +2,7 @@
 /// بازه تاریخی + جستجو/فیلتر/سورت/جمع + خروجی اکسل + چاپ + ویرایش/حذف
 library;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/db/db.dart';
@@ -17,8 +18,11 @@ import '../orders/orders_page.dart' show printTicketReceipt;
 import '../intake/intake.dart';
 import '../tickets/ticket_detail.dart';
 
+// v2.1 — [onOpenForm] روی ویندوز: فرم پذیرش داخل شل رندر می‌شود تا
+// سایدبار/منو باقی بمانند (گزارش کاربر: فرم فول‌اسکرین منو را می‌پوشاند).
 class IntakeListPage extends StatefulWidget {
-  const IntakeListPage({super.key});
+  final VoidCallback? onOpenForm;
+  const IntakeListPage({super.key, this.onOpenForm});
   @override
   State<IntakeListPage> createState() => _IntakeListPageState();
 }
@@ -196,8 +200,16 @@ ORDER BY t.intake_date DESC, t.id DESC''', args);
                 onPressed: () async {
                   if (!PermGuard.edit(context, AppSession.I, 'page.orders',
                       sectionLabel: 'ثبت پذیرش جدید')) return;
-                  await Navigator.push(context,
-                      MaterialPageRoute(builder: (_) => const IntakePage()));
+                  final open = widget.onOpenForm;
+                  if (open != null &&
+                      defaultTargetPlatform == TargetPlatform.windows) {
+                    // ویندوز: داخل شل — سایدبار باقی می‌ماند
+                    open();
+                  } else {
+                    // موبایل/تست: مسیر تمام‌صفحه (رفتار موبایل دست‌نخورده)
+                    await Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const IntakePage()));
+                  }
                   _load();
                 },
               ),

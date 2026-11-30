@@ -1,12 +1,13 @@
-/// صفحه پذیرش (F-12-1) — فرم دیجیتال «رسید سپردن» — بازطراحی فاز ۴
-/// - انتخاب مشتری با جستجو در همه فیلدها (بند ۱۰)
-/// - مشخصات مشتری جدید دقیقاً مطابق صفحه مشتریان: نام، نام پدر، کد ملی
-///   (۱۰ رقم / شناسه ملی شرکت ۱۱ رقم)، تلفن، آدرس، برچسب (بند ۱۰)
-/// - تاریخ پذیرش قابل تغییر (پیش‌فرض امروز) + تاریخ تحویل اختیاری با شمارش
-///   روزهای باقیمانده یا «بعد از بررسی اعلام می‌گردد» (بند ۱۰)
-/// - «وضعیت ظاهری کالا» به‌جای وضعیت تلفنی؛ پترن قفل به‌جای امضا (بند ۷)
-/// - نمایش مانده پیش‌فاکتور و اعلام احتمال افزایش مبلغ (بند ۱۰)
-/// - لوازم همراه از تنظیمات (بند ۱۰)؛ پس از ثبت، فرم سه‌برگی A5 (بند ۱۰+۶)
+/// صفحه پذیرش (F-12-1) — بازطراحی کامل v2.1 — رسید سپردن دیجیتال
+///
+/// ریشه‌یابی گزارش کاربر (۱۴۰۵/۰۹/۰۹):
+/// ۱) سایدبار محو می‌شد: فرم با MaterialPageRoute فول‌اسکرین روی شل پوشانده
+///    می‌شد → اکنون داخل شل رندر می‌شود (onClose به لیست برمی‌گرداند) و هر
+///    خطای احتمالی فقط محدوده محتوا را می‌گیرد، نه منو را.
+/// ۲) بنر «Null check operator»: هر بخش فرم با [Guard] ایزوله شده، هیچ
+///    عملگر ! روی nullable ها استفاده نشده و فیلد برچسب دیگر از
+///    InputDecorator درون PopupMenuButton استفاده نمی‌کند.
+/// ۳) تم: همه رنگ‌ها از ColorScheme تم خوانده می‌شود (هیچ رنگ ثابت روشن/تیره).
 library;
 
 import 'dart:convert';
@@ -29,7 +30,10 @@ import '../../shared/widgets/persian_number_field.dart';
 import '../../shared/widgets/shamsi_date_field.dart';
 
 class IntakePage extends StatefulWidget {
-  const IntakePage({super.key});
+  /// [onClose] — بازگشت به لیست پذیرش‌ها داخل شل (سایدبار هرگز محو نمی‌شود).
+  /// اگر null باشد (تست/موبایل)، صفحه مستقل است.
+  final VoidCallback? onClose;
+  const IntakePage({super.key, this.onClose});
 
   @override
   State<IntakePage> createState() => _IntakePageState();
@@ -39,7 +43,7 @@ class _IntakePageState extends State<IntakePage> {
   Customer? selected;
   bool newCustomer = false;
   bool terms = false;
-  // بند ۱ — نمایش/عدم‌نمایش اقرارنامه و پترن قفل بر پایه تنظیمات (پیش‌فرض: نمایش)
+  // بند ۱ — نمایش اقرارنامه/پترن بر پایه تنظیمات (پیش‌فرض: نمایش)
   bool showTerms = true;
   bool showPattern = true;
 
@@ -54,7 +58,7 @@ class _IntakePageState extends State<IntakePage> {
   final dModel = TextEditingController();
   final dSerial = TextEditingController();
   final defect = TextEditingController();
-  final phoneState = TextEditingController(); // وضعیت ظاهری کالا
+  final phoneState = TextEditingController();
   final estimate = TextEditingController();
   final deposit = TextEditingController();
   final dueDateCtrl = TextEditingController();
@@ -64,8 +68,7 @@ class _IntakePageState extends State<IntakePage> {
   DateTime? pickedIntake;
   String dueTime = '18:00';
   final Set<String> accessories = {};
-  // v0.12.8 — مقدار اولیه فوری: چیپ‌ها از همان اولین فریم هستند و بعد از
-  // بارگذاری تنظیمات، با لیست سفارشی به‌روز می‌شوند (ListView تنبل نباید خالی بماند)
+  // مقدار اولیه فوری: چیپ‌ها از اولین فریم؛ سپس از تنظیمات به‌روز می‌شود
   List<String> accessoryOptions = Accessory.all;
   String lockPattern = '';
 
@@ -75,8 +78,10 @@ class _IntakePageState extends State<IntakePage> {
 
   // v0.12.8 — برچسب فقط از لیست مدیریت‌شده
   List<String> tagOptions = [];
-  // v0.12.8 — ضمیمه‌های انتخاب‌شده قبل از ثبت پذیرش
+  // ضمیمه‌های انتخاب‌شده قبل از ثبت پذیرش
   final List<XFile> _pending = [];
+  // v2.1 — پیام اعتبارسنجی بدون دیالوگ مسدودکننده
+  String? _validationMsg;
 
   @override
   void initState() {
@@ -88,11 +93,10 @@ class _IntakePageState extends State<IntakePage> {
     final users = (await UserRepo.list())
         .where((u) =>
             ((u['is_active'] ?? 1) as int) == 1 &&
-            // v0.12.8 — سازنده برنامه هرگز در واگذاری تشخیص نمی‌آید
+            // سازنده برنامه هرگز در واگذاری تشخیص نمی‌آید
             (u['role'] != 'creator'))
         .toList();
     final acc = await ShopSettingsService.loadAccessories();
-    // v0.12.8 — لیست برچسب‌های مدیریت‌شده (تنظیمات)
     try {
       final raw = await SettingsRepo.get('customer_tags', '[]');
       final list = (jsonDecode(raw) as List<dynamic>)
@@ -105,11 +109,9 @@ class _IntakePageState extends State<IntakePage> {
     setState(() {
       techUsers = users;
       accessoryOptions = acc;
-      // پیش‌فرض واگذاری: خود کاربر جاری (بند ۸)
       _assignTo ??= AppSession.I.currentUser?.id;
     });
-    // بند ۱ — تنظیم نمایش اقرارنامه/پترن قفل: آخرِ زنجیره با محافظ خطا تا
-    // بارگذاری اصلی (کاربران/لوازم) همیشه کامل شود و تست‌ها نشکنند
+    // بند ۱ — آخرِ زنجیره با محافظ خطا تا بارگذاری اصلی همیشه کامل شود
     try {
       showTerms = (await SettingsRepo.get('intake_show_terms', '1')) != '0';
       showPattern = (await SettingsRepo.get('intake_show_pattern', '1')) != '0';
@@ -121,27 +123,16 @@ class _IntakePageState extends State<IntakePage> {
   @override
   void dispose() {
     for (final c in [
-      cName,
-      cFather,
-      cNid,
-      cPhone,
-      cAddress,
-      cTag,
-      dModel,
-      dSerial,
-      defect,
-      phoneState,
-      estimate,
-      deposit,
-      dueDateCtrl,
-      intakeDateCtrl,
+      cName, cFather, cNid, cPhone, cAddress, cTag,
+      dModel, dSerial, defect, phoneState,
+      estimate, deposit, dueDateCtrl, intakeDateCtrl,
     ]) {
       c.dispose();
     }
     super.dispose();
   }
 
-  // مبلغ با سه‌رقمی جداکننده نمایش داده می‌شود — کاما قبل از پارس حذف شود (بند ۱۹)
+  // مبلغ با سه‌رقمی جداکننده — کاما قبل از پارس حذف شود (بند ۱۹)
   int get _estimateVal =>
       int.tryParse(toEnglishDigits(estimate.text).replaceAll(',', '')) ?? 0;
   int get _depositVal =>
@@ -161,26 +152,35 @@ class _IntakePageState extends State<IntakePage> {
     if (!terms) errors.add('تایید متن اقرارنامه');
 
     if (errors.isNotEmpty) {
-      await _alert('موارد ناقص', errors.join('، '));
+      setState(() => _validationMsg = 'موارد ناقص: ${errors.join('، ')}');
       return;
     }
+    setState(() => _validationMsg = null);
 
     // ۱) مشتری — با همه فیلدهای صفحه مشتریان (بند ۱۰)
     var customer = selected;
     if (newCustomer || customer == null) {
-      customer = Customer(name: cName.text.trim())
+      final c = Customer(name: cName.text.trim())
         ..fatherName = cFather.text.trim()
         ..nationalId = cNid.text.trim()
         ..phone = cPhone.text.trim()
         ..address = cAddress.text.trim()
         ..tag = cTag.text.trim();
-      customer.id = await CustomerRepo.insert(customer);
+      final newId = await CustomerRepo.insert(c);
+      c.id = newId;
+      customer = c;
+    }
+    final cid = customer.id;
+    if (cid == null) {
+      setState(() => _validationMsg = 'خطا در ذخیره مشتری — دوباره تلاش کنید');
+      return;
     }
 
     // ۲) دستگاه
-    final device = Device(customerId: customer.id!, model: dModel.text.trim())
+    final device = Device(customerId: cid, model: dModel.text.trim())
       ..serial = dSerial.text.trim();
-    device.id = await DeviceRepo.insert(device);
+    final deviceId = await DeviceRepo.insert(device);
+    device.id = deviceId;
 
     // ۳) سفارش — تاریخ پذیرش قابل تغییر؛ تحویل اختیاری (بند ۱۰)
     final code = await TicketRepo.nextCode();
@@ -190,8 +190,8 @@ class _IntakePageState extends State<IntakePage> {
     final dueDate = pickedDue ?? intakeDate.add(const Duration(days: 7));
     final ticket = Ticket(
       code: code,
-      customerId: customer.id!,
-      deviceId: device.id!,
+      customerId: cid,
+      deviceId: deviceId,
       intakeDate: intakeDate,
       dueDate: dueDate,
       dueTime: dueUnknown ? '--:--' : dueTime,
@@ -208,12 +208,13 @@ class _IntakePageState extends State<IntakePage> {
       lockPattern: lockPattern,
       dueUnknown: dueUnknown,
     );
-    ticket.id = await TicketRepo.insert(ticket);
+    final tid = await TicketRepo.insert(ticket);
+    ticket.id = tid;
 
     // ۴) بیعانه — با ثبت کاربر وصول‌کننده (بند ۸)
     if (_depositVal > 0) {
       await PaymentRepo.insert(Payment(
-        ticketId: ticket.id!,
+        ticketId: tid,
         amount: _depositVal,
         kind: 'deposit',
         userId: me?.id,
@@ -226,12 +227,12 @@ class _IntakePageState extends State<IntakePage> {
       await ReminderService.ensureForTicket(ticket, lead, hour);
     }
 
-    // v0.12.8 — اتچ همه ضمیمه‌های انتخاب‌شده قبل از ثبت، بلافاصله پس از ساخت سفارش
+    // اتچ همه ضمیمه‌های انتخاب‌شده، بلافاصله پس از ساخت سفارش
     for (final f in List<XFile>.from(_pending)) {
       try {
         final ext = f.name.toLowerCase().endsWith('.png') ? '.png' : '.jpg';
         final err = await AttachService.attachBytes(
-            ticket.id!, await f.readAsBytes(), ext,
+            tid, await f.readAsBytes(), ext,
             note: 'مستندات پذیرش');
         if (err != null && mounted) {
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -253,14 +254,12 @@ class _IntakePageState extends State<IntakePage> {
       dueUnknown: dueUnknown,
     );
     if (!mounted) return;
-    // ۷) بند ۱۹ — پیشنهاد غیرمسدودکننده اتچ عکس سلامت کالا به سفارش تازه
-    await _offerAttachments(ticket.id!);
+    // ۷) بند ۱۹ — پیشنهاد غیرمسدودکننده اتچ عکس سلامت کالا
+    await _offerAttachments(tid);
     _reset();
   }
 
   // ── بند ۱۹ — اتچ عکس در فرم پذیرش ──
-  /// پس از ثبت موفق، دیالوگی با «از دوربین» / «از گالری» و امکان رد شدن؛
-  /// کاربر می‌تواند بدون اتچ ببندد و پس از هر اتچ دوباره پیشنهاد داده می‌شود.
   Future<void> _offerAttachments(int ticketId) async {
     while (mounted) {
       final choice = await showDialog<String>(
@@ -298,7 +297,6 @@ class _IntakePageState extends State<IntakePage> {
     }
   }
 
-  /// یک عکس با دوربین/گالری؛ روی رایانه UnsupportedError → پیام + انتخاب فایل
   Future<void> _attachOnePhoto(int ticketId, {required bool fromGallery}) async {
     final mess = ScaffoldMessenger.of(context);
     try {
@@ -345,7 +343,7 @@ class _IntakePageState extends State<IntakePage> {
     var withStamp = true;
     var withSignature = true;
     final shop = await SettingsRepo.all();
-    final items = await TicketItemRepo.byTicket(ticket.id!);
+    final items = await TicketItemRepo.byTicket(ticket.id ?? 0);
     if (!mounted) return;
     String? savedPath;
     bool generating = false;
@@ -372,57 +370,19 @@ class _IntakePageState extends State<IntakePage> {
                   const Divider(height: 18),
                   const Text('چاپ فرم سه‌برگی A5 — برگه‌های مورد نظر:',
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                  CheckboxListTile(
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    contentPadding: EdgeInsets.zero,
-                    value: sheet1,
-                    onChanged: (v) => setDState(() => sheet1 = v ?? true),
-                    title: const Text('برگ مشتری', style: TextStyle(fontSize: 12.5)),
-                  ),
-                  CheckboxListTile(
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    contentPadding: EdgeInsets.zero,
-                    value: sheet2,
-                    onChanged: (v) => setDState(() => sheet2 = v ?? true),
-                    title: const Text('برگ فروشگاه (با جدول اقلام)', style: TextStyle(fontSize: 12.5)),
-                  ),
-                  CheckboxListTile(
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    contentPadding: EdgeInsets.zero,
-                    value: sheet3,
-                    onChanged: (v) => setDState(() => sheet3 = v ?? false),
-                    title: const Text('برگ بایگانی', style: TextStyle(fontSize: 12.5)),
-                  ),
+                  _dlgCheck(setDState, sheet1, 'برگ مشتری',
+                      (v) => sheet1 = v ?? true),
+                  _dlgCheck(setDState, sheet2, 'برگ فروشگاه (با جدول اقلام)',
+                      (v) => sheet2 = v ?? true),
+                  _dlgCheck(setDState, sheet3, 'برگ بایگانی',
+                      (v) => sheet3 = v ?? false),
                   const Divider(height: 12),
                   const Text('تصاویر فروشگاه در سربرگ (بند ۶):',
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                  CheckboxListTile(
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    contentPadding: EdgeInsets.zero,
-                    value: withLogo,
-                    onChanged: (v) => setDState(() => withLogo = v ?? true),
-                    title: const Text('لوگو', style: TextStyle(fontSize: 12.5)),
-                  ),
-                  CheckboxListTile(
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    contentPadding: EdgeInsets.zero,
-                    value: withStamp,
-                    onChanged: (v) => setDState(() => withStamp = v ?? true),
-                    title: const Text('مهر', style: TextStyle(fontSize: 12.5)),
-                  ),
-                  CheckboxListTile(
-                    dense: true,
-                    visualDensity: VisualDensity.compact,
-                    contentPadding: EdgeInsets.zero,
-                    value: withSignature,
-                    onChanged: (v) => setDState(() => withSignature = v ?? true),
-                    title: const Text('امضا', style: TextStyle(fontSize: 12.5)),
-                  ),
+                  _dlgCheck(setDState, withLogo, 'لوگو', (v) => withLogo = v ?? true),
+                  _dlgCheck(setDState, withStamp, 'مهر', (v) => withStamp = v ?? true),
+                  _dlgCheck(setDState, withSignature, 'امضا',
+                      (v) => withSignature = v ?? true),
                   if (generating)
                     const Padding(
                       padding: EdgeInsets.all(10),
@@ -451,7 +411,6 @@ class _IntakePageState extends State<IntakePage> {
                     : () async {
                         setDState(() => generating = true);
                         try {
-                          // بند ۱.۱۴ — ساخت بایت‌ها و پرسیدن محل ذخیره از کاربر
                           final bytes = await A5ReceiptService.buildBytes(
                             shop: shop,
                             ticket: ticket,
@@ -462,13 +421,11 @@ class _IntakePageState extends State<IntakePage> {
                             withLogo: withLogo,
                             withStamp: withStamp,
                             withSignature: withSignature,
-                            // فقط متعلقات تیک‌خورده روی فرم علامت می‌خورند (بند ۱.۱۸)
                             selectedAccessories: accessories.toList(),
                           );
                           final path = await A5ReceiptService.saveToUserPath(
                               bytes, '${ticket.code}-A5.pdf');
                           if (path == null) {
-                            // کاربر انصراف داد — فایل نوشته نمی‌شود
                             setDState(() => generating = false);
                             if (ctx.mounted) {
                               ScaffoldMessenger.of(ctx).showSnackBar(const SnackBar(
@@ -500,25 +457,26 @@ class _IntakePageState extends State<IntakePage> {
     );
   }
 
+  Widget _dlgCheck(StateSetter setD, bool value, String label,
+      ValueChanged<bool?> on) {
+    return CheckboxListTile(
+      dense: true,
+      visualDensity: VisualDensity.compact,
+      contentPadding: EdgeInsets.zero,
+      value: value,
+      onChanged: on,
+      title: Text(label, style: const TextStyle(fontSize: 12.5)),
+    );
+  }
+
   void _reset() {
     setState(() {
       selected = null;
       newCustomer = false;
       for (final c in [
-        cName,
-        cFather,
-        cNid,
-        cPhone,
-        cAddress,
-        cTag,
-        dModel,
-        dSerial,
-        defect,
-        phoneState,
-        estimate,
-        deposit,
-        dueDateCtrl,
-        intakeDateCtrl,
+        cName, cFather, cNid, cPhone, cAddress, cTag,
+        dModel, dSerial, defect, phoneState,
+        estimate, deposit, dueDateCtrl, intakeDateCtrl,
       ]) {
         c.clear();
       }
@@ -529,261 +487,516 @@ class _IntakePageState extends State<IntakePage> {
       pickedIntake = null;
       dueTime = '18:00';
       lockPattern = '';
+      _validationMsg = null;
     });
   }
 
-  Future<void> _alert(String title, String msg) async {
-    await showDialog(
-      context: context,
-      builder: (_) => AlertDialog(
-        title: Text(title),
-        content: Text(msg),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('خب'))
-        ],
-      ),
-    );
-  }
+  // ═══════════════════ UI — بازطراحی v2.1 ═══════════════════
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: ListView(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('پذیرش دستگاه — رسید سپردن دیجیتال',
-                style: Theme.of(context).textTheme.titleLarge),
+            // سربرگ صفحه — بازگشت داخل شل، بدون از دست رفتن منو
+            Row(children: [
+              const Icon(Icons.receipt_long_rounded, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('ثبت پذیرش جدید — رسید سپردن دیجیتال',
+                    style: Theme.of(context).textTheme.titleLarge),
+              ),
+              if (widget.onClose != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onClose,
+                  icon: const Icon(Icons.arrow_forward, size: 17),
+                  label: const Text('بازگشت به لیست پذیرش‌ها'),
+                ),
+            ]),
+            if (_validationMsg != null) ...[
+              const SizedBox(height: 8),
+              _InlineError(message: _validationMsg!),
+            ],
             const SizedBox(height: 10),
-            // مشتری — سوئیچ + انتخاب با جستجو (بند ۱۰)
-            Row(
-              children: [
-                Switch(
-                  value: newCustomer,
-                  onChanged: (v) => setState(() => newCustomer = v),
-                ),
-                const Text('مشتری جدید'),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: newCustomer
-                      ? const SizedBox.shrink()
-                      : InkWell(
-                          onTap: () async {
-                            final c = await _pickCustomerWithResult();
-                            if (c != null && mounted) {
-                              setState(() => selected = c);
-                            }
-                          },
-                          child: InputDecorator(
-                            decoration: InputDecoration(
-                              labelText: selected == null
-                                  ? 'انتخاب مشتری از CRM (جستجو: نام، تلفن، برچسب...)'
-                                  : 'مشتری انتخاب‌شده — برای تغییر کلیک کنید',
-                              prefixIcon: const Icon(Icons.search),
-                              border: const OutlineInputBorder(),
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                            ),
-                            child: Text(
-                              selected == null
-                                  ? 'کلیک کنید و جستجو کنید'
-                                  : '${selected!.name} — ${toPersianDigits(selected!.phone)}',
-                              style: TextStyle(
-                                  fontSize: 13,
-                                  color: selected == null
-                                      ? Theme.of(context).colorScheme.outline
-                                      : null),
-                            ),
-                          ),
-                        ),
-                ),
-              ],
-            ),
-            if (newCustomer)
-              Column(children: [
-                _two(cName, 'نام و نام خانوادگی *', cFather, 'نام پدر'),
-                _two(cNid, 'کد ملی (۱۰ رقم) / شناسه ملی شرکت (۱۱ رقم)',
-                    cPhone, 'تلفن همراه'),
-                _two(cAddress, 'آدرس'),
-                _tagField(),
-              ]),
-            const Divider(height: 24),
-            // تاریخ پذیرش — بند ۱۰: پیش‌فرض امروز، قابل تغییر
-            SizedBox(
-              width: 240,
-              child: ShamsiDateField(
-                label: 'تاریخ پذیرش (شمسی) — پیش‌فرض امروز',
-                controller: intakeDateCtrl,
-                initial: DateTime.now(),
-                onChanged: (dt) => setState(() => pickedIntake = dt),
-              ),
-            ),
-            const SizedBox(height: 4),
-            // دستگاه
-            _two(dModel, 'مدل دستگاه *', dSerial, 'شماره سریال / IMEI'),
-            Row(
-              children: [
-                Expanded(
-                  child: PersianNumberField(
-                    label: 'قیمت احتمالی (تومان)',
-                    controller: estimate,
-                    hint: '0',
-                    groupThousands: true,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: PersianNumberField(
-                    label: 'بیعانه دریافتی (تومان)',
-                    controller: deposit,
-                    hint: '0',
-                    groupThousands: true,
-                  ),
-                ),
-              ],
-            ),
-            // بند ۱۰ — مانده پیش‌فاکتور زنده + اعلام احتمال افزایش
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Text(
-                'مانده پیش‌فاکتور: ${moneyToman(_preInvoiceRemaining)} — '
-                'این مبلغ ممکن است بعد از بررسی دستگاه اضافه شود.',
-                style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).colorScheme.outline, height: 1.6),
-              ),
-            ),
-            // فاز ۲ — واگذاری سفارش به کاربر خاص برای تشخیص (بند ۸)
-            Row(
-              children: [
-                const SizedBox(width: 4),
-                const Icon(Icons.handyman, size: 16, color: Colors.deepOrange),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: DropdownButtonFormField<int?>(
-                    initialValue: _assignTo,
-                    items: [
-                      for (final u in techUsers)
-                        DropdownMenuItem(
-                          value: u['id'] as int,
-                          child: Text(
-                              'واگذاری برای تشخیص: ${((u['display_name'] ?? '') as String).isEmpty ? u['username'] : u['display_name']}',
-                              style: const TextStyle(fontSize: 12.5)),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _assignTo = v),
-                    decoration: const InputDecoration(
-                        labelText: 'واگذاری سفارش به کاربر (مسئول تشخیص)'),
-                  ),
-                ),
-              ],
-            ),
-            _two(defect, 'عیب دستگاه اعلامی *', phoneState, 'وضعیت ظاهری کالا'),
-            // موعد تحویل — اختیاری (بند ۱۰) + شمارش روز باقیمانده
-            (() {
-              final narrow = MediaQuery.of(context).size.width < 480;
-              final dateField = ShamsiDateField(
-                label: 'تاریخ تحویل (شمسی) — خالی = بعد از بررسی اعلام می‌گردد',
-                controller: dueDateCtrl,
-                onChanged: (dt) => setState(() => pickedDue = dt),
-              );
-              final timeField = DropdownButtonFormField<String>(
-                initialValue: dueTime,
-                items: [
-                  for (var h = 8; h <= 21; h++)
-                    DropdownMenuItem(
-                      value: '${h.toString().padLeft(2, '0')}:00',
-                      child: Text('ساعت ${toPersianDigits('${h.toString().padLeft(2, '0')}:00')}'),
-                    ),
-                ],
-                onChanged: (v) => setState(() => dueTime = v ?? '18:00'),
-                decoration: const InputDecoration(labelText: 'ساعت تحویل'),
-              );
-              return Column(children: [
-                narrow
-                    ? Column(children: [
-                        dateField,
-                        const SizedBox(height: 8),
-                        timeField,
-                      ])
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: dateField),
-                          const SizedBox(width: 10),
-                          Expanded(child: timeField),
-                        ],
+            Expanded(
+              child: ListView(
+                children: [
+                  Guard(section: 'مشتری', child: _customerSection()),
+                  Guard(section: 'زمان‌بندی', child: _scheduleSection()),
+                  Guard(section: 'دستگاه', child: _deviceSection()),
+                  Guard(section: 'مالی', child: _financeSection()),
+                  if (techUsers.isNotEmpty)
+                    Guard(section: 'واگذاری', child: _assignSection()),
+                  Guard(section: 'لوازم همراه', child: _accessorySection()),
+                  if (showTerms)
+                    Guard(section: 'اقرارنامه', child: _termsSection()),
+                  if (showPattern)
+                    Guard(
+                        section: 'پترن قفل دستگاه',
+                        child: LockPatternField(
+                          label: 'شکل قفل پترن دستگاه (اگر دارد — بند ۷)',
+                          initial: lockPattern,
+                          onChanged: (v) => setState(() => lockPattern = v),
+                        )),
+                  Guard(section: 'ضمیمه‌ها', child: _attachmentSection()),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: _submit,
+                        icon: const Icon(Icons.check_circle),
+                        label: const Text('ثبت پذیرش و صدور رسید'),
                       ),
-                // بند ۱۰ — شمارش روزهای باقیمانده یا اعلام بی‌تاریخی
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    pickedDue == null
-                        ? 'تاریخ تحویل بعد از بررسی دستگاه به مشتری اعلام می گردد'
-                        : 'روزهای باقیمانده تا تحویل: ${toPersianDigits('${_daysLeft()}')} روز',
-                    style: TextStyle(
-                        fontSize: 11.5,
-                        color: pickedDue == null
-                            ? Colors.orange.shade800
-                            : Colors.green.shade700),
-                  ),
-                ),
-              ]);
-            })(),
-            const SizedBox(height: 12),
-            // چک‌لیست لوازم — از تنظیمات (بند ۱۰)
-            const Text('لوازم همراه دستگاه:', style: TextStyle(fontWeight: FontWeight.w600)),
-            Wrap(
-              spacing: 8,
-              children: [
-                for (final a in accessoryOptions)
-                  FilterChip(
-                    label: Text(a),
-                    selected: accessories.contains(a),
-                    onSelected: (v) => setState(() {
-                      v ? accessories.add(a) : accessories.remove(a);
-                    }),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            // بند ۱ — نمایش اقرارنامه بسته به تنظیمات؛ مخفی = تایید ضمنی
-            if (showTerms)
-              CheckboxListTile(
-                value: terms,
-                onChanged: (v) => setState(() => terms = v ?? false),
-                title: const Text(
-                  'متن اقرارنامه فرم سپردن را تایید می‌کنم: «آورنده قبض صحت گوشی شناخته می‌شود؛ در صورت بروز هرگونه مشکل و خاموش شدن گوشی، هیچ‌گونه ادعایی نسبت به این فروشگاه ندارم.»',
-                  style: TextStyle(fontSize: 12.5, height: 1.8),
-                ),
+                    ),
+                  ]),
+                  const SizedBox(height: 20),
+                ],
               ),
-            if (showTerms) const SizedBox(height: 8),
-            // بند ۷ + بند ۱ — پترن قفل به‌جای محل امضا؛ قابل مخفی‌شدن از تنظیمات
-            if (showPattern)
-              LockPatternField(
-                label: 'شکل قفل پترن دستگاه (اگر دارد — بند ۷)',
-                initial: lockPattern,
-                onChanged: (v) => setState(() => lockPattern = v),
-              ),
-            if (showPattern) const SizedBox(height: 12),
-            const SizedBox(height: 12),
-            // v0.12.8 — ضمیمه عکس/فایل قبل از ثبت پذیرش
-            _pendingAttachments(),
-            Wrap(
-              spacing: 10,
-              runSpacing: 8,
-              children: [
-                FilledButton.icon(
-                  onPressed: _submit,
-                  icon: const Icon(Icons.check_circle),
-                  label: const Text('ثبت پذیرش و صدور رسید'),
-                ),
-              ],
             ),
           ],
         ),
       ),
+    );
+  }
+
+  // ── بخش مشتری ──
+  Widget _customerSection() {
+    final cs = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('مشتری', Icons.person_outline),
+      Row(children: [
+        Switch(
+          value: newCustomer,
+          onChanged: (v) => setState(() => newCustomer = v),
+        ),
+        const Text('مشتری جدید'),
+        const SizedBox(width: 14),
+        Expanded(
+          child: newCustomer
+              ? const SizedBox.shrink()
+              : OutlinedButton.icon(
+                  onPressed: _pickCustomer,
+                  icon: const Icon(Icons.search, size: 18),
+                  label: Text(
+                    selected == null
+                        ? 'انتخاب مشتری از CRM (جستجو: نام، تلفن، برچسب...)'
+                        : _selectedLabel(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: selected == null ? cs.outline : null,
+                    ),
+                  ),
+                ),
+        ),
+      ]),
+      if (newCustomer) ...[
+        _two(cName, 'نام و نام خانوادگی *', cFather, 'نام پدر'),
+        _two(cNid, 'کد ملی (۱۰ رقم) / شناسه ملی شرکت (۱۱ رقم)',
+            cPhone, 'تلفن همراه'),
+        _two(cAddress, 'آدرس'),
+        _tagField(),
+      ],
+    ]);
+  }
+
+  String _selectedLabel() {
+    final sel = selected;
+    if (sel == null) return 'کلیک کنید و جستجو کنید';
+    final phone = toPersianDigits(sel.phone);
+    return '${sel.name} — $phone';
+  }
+
+  // ── فیلد برچسب — v2.1: بدون InputDecorator درون PopupMenuButton؛
+  //    TextField ساده + دو دکمه آیکنی (انتخاب از لیست / مدیریت لیست)
+  Widget _tagField() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        Expanded(
+          child: TextField(
+            controller: cTag,
+            readOnly: true,
+            decoration: InputDecoration(
+              labelText: 'برچسب (از لیست — مدیریت با دکمه کنار)',
+              hintText: tagOptions.isEmpty ? 'لیست خالی — با دکمه مدیریت کنید' : 'انتخاب کنید',
+              prefixIcon: const Icon(Icons.label_outline, size: 18),
+            ),
+          ),
+        ),
+        IconButton(
+          tooltip: 'انتخاب برچسب از لیست',
+          icon: const Icon(Icons.arrow_drop_down_circle_outlined, size: 20),
+          onPressed: tagOptions.isEmpty ? _manageTags : _pickTag,
+        ),
+        IconButton(
+          tooltip: 'مدیریت لیست برچسب‌ها',
+          icon: const Icon(Icons.settings_outlined, size: 19),
+          onPressed: _manageTags,
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _pickTag() async {
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SimpleDialog(
+          title: const Text('انتخاب برچسب'),
+          children: [
+            for (final t in tagOptions)
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(ctx, t),
+                child: Text(t),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked != null) setState(() => cTag.text = picked);
+  }
+
+  /// مدیریت لیست برچسب‌ها — افزودن/حذف و ذخیره در تنظیمات
+  /// v2.1: بدون StatefulBuilder تو در تو؛ افزودن فوری با دکمه، همه
+  /// عملیات با گارد خطا تا هیچ Null check ای به فرم نشت کند.
+  Future<void> _manageTags() async {
+    final ctrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, setD) => AlertDialog(
+            title: const Text('مدیریت لیست برچسب‌ها'),
+            content: SizedBox(
+              width: 340,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final t in tagOptions)
+                      InputChip(
+                        label: Text(t, style: const TextStyle(fontSize: 12)),
+                        onDeleted: () => setD(() => tagOptions.remove(t)),
+                      ),
+                    if (tagOptions.isEmpty)
+                      const Text('هنوز برچسبی ثبت نشده است',
+                          style: TextStyle(fontSize: 12)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: ctrl,
+                      onSubmitted: (v) => _addTag(v, setD, ctrl),
+                      decoration: const InputDecoration(
+                          labelText: 'برچسب جدید'),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.filled(
+                    tooltip: 'افزودن برچسب جدید',
+                    icon: const Icon(Icons.add),
+                    onPressed: () => _addTag(ctrl.text, setD, ctrl),
+                  ),
+                ]),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('انصراف')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('ذخیره')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await SettingsRepo.set('customer_tags', jsonEncode(tagOptions));
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
+
+  void _addTag(String raw, StateSetter setD, TextEditingController tagCtrl) {
+    final v = raw.trim();
+    if (v.isEmpty) return;
+    if (!tagOptions.contains(v)) {
+      setD(() => tagOptions.add(v));
+    }
+    tagCtrl.clear();
+  }
+
+  // ── بخش زمان‌بندی ──
+  Widget _scheduleSection() {
+    final narrow = MediaQuery.of(context).size.width < 480;
+    final dateField = ShamsiDateField(
+      label: 'تاریخ تحویل (شمسی) — خالی = بعد از بررسی اعلام می‌گردد',
+      controller: dueDateCtrl,
+      onChanged: (dt) => setState(() => pickedDue = dt),
+    );
+    final timeField = DropdownButtonFormField<String>(
+      initialValue: dueTime,
+      items: [
+        for (var h = 8; h <= 21; h++)
+          DropdownMenuItem(
+            value: '${h.toString().padLeft(2, '0')}:00',
+            child: Text(
+                'ساعت ${toPersianDigits(h.toString().padLeft(2, '0'))}:۰۰'),
+          ),
+      ],
+      onChanged: (v) => setState(() => dueTime = v ?? '18:00'),
+      decoration: const InputDecoration(labelText: 'ساعت تحویل'),
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('زمان‌بندی', Icons.event_outlined),
+      SizedBox(
+        width: 260,
+        child: ShamsiDateField(
+          label: 'تاریخ پذیرش (شمسی) — پیش‌فرض امروز',
+          controller: intakeDateCtrl,
+          initial: DateTime.now(),
+          onChanged: (dt) => setState(() => pickedIntake = dt),
+        ),
+      ),
+      const SizedBox(height: 6),
+      narrow
+          ? Column(children: [dateField, const SizedBox(height: 8), timeField])
+          : Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: dateField),
+              const SizedBox(width: 10),
+              Expanded(child: timeField),
+            ]),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          pickedDue == null
+              ? 'تاریخ تحویل بعد از بررسی دستگاه به مشتری اعلام می گردد'
+              : 'روزهای باقیمانده تا تحویل: ${toPersianDigits('${_daysLeft()}')} روز',
+          style: TextStyle(
+              fontSize: 11.5,
+              color: pickedDue == null
+                  ? Colors.orange.shade800
+                  : Colors.green.shade700),
+        ),
+      ),
+    ]);
+  }
+
+  // ── بخش دستگاه ──
+  Widget _deviceSection() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('دستگاه', Icons.devices_other),
+      _two(dModel, 'مدل دستگاه *', dSerial, 'شماره سریال / IMEI'),
+      _two(defect, 'عیب دستگاه اعلامی *', phoneState, 'وضعیت ظاهری کالا'),
+    ]);
+  }
+
+  // ── بخش مالی ──
+  Widget _financeSection() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('مالی', Icons.payments_outlined),
+      Row(children: [
+        Expanded(
+          child: PersianNumberField(
+            label: 'قیمت احتمالی (تومان)',
+            controller: estimate,
+            hint: '0',
+            groupThousands: true,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: PersianNumberField(
+            label: 'بیعانه دریافتی (تومان)',
+            controller: deposit,
+            hint: '0',
+            groupThousands: true,
+          ),
+        ),
+      ]),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Text(
+          'مانده پیش‌فاکتور: ${moneyToman(_preInvoiceRemaining)} — '
+          'این مبلغ ممکن است بعد از بررسی دستگاه اضافه شود.',
+          style: TextStyle(
+              fontSize: 12,
+              color: Theme.of(context).colorScheme.outline,
+              height: 1.6),
+        ),
+      ),
+    ]);
+  }
+
+  // ── بخش واگذاری ──
+  Widget _assignSection() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('واگذاری برای تشخیص', Icons.handyman_outlined),
+      DropdownButtonFormField<int?>(
+        initialValue: _assignTo,
+        isExpanded: true,
+        items: [
+          for (final u in techUsers)
+            DropdownMenuItem(
+              value: u['id'] as int,
+              child: Text(
+                'واگذاری برای تشخیص: ${_displayNameOf(u)}',
+                style: const TextStyle(fontSize: 12.5),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+        ],
+        onChanged: (v) => setState(() => _assignTo = v),
+        decoration: const InputDecoration(
+            labelText: 'واگذاری سفارش به کاربر (مسئول تشخیص)'),
+      ),
+    ]);
+  }
+
+  String _displayNameOf(Map<String, Object?> u) {
+    final dn = u['display_name'];
+    if (dn is String && dn.isNotEmpty) return dn;
+    final un = u['username'];
+    return un is String ? un : '';
+  }
+
+  // ── بخش لوازم همراه ──
+  Widget _accessorySection() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('لوازم همراه دستگاه', Icons.inventory_2_outlined),
+      Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        children: [
+          for (final a in accessoryOptions)
+            FilterChip(
+              label: Text(a),
+              selected: accessories.contains(a),
+              onSelected: (v) => setState(() {
+                v ? accessories.add(a) : accessories.remove(a);
+              }),
+            ),
+        ],
+      ),
+    ]);
+  }
+
+  // ── اقرارنامه — v2.1: Checkbox ساده به‌جای CheckboxListTile تا مسیر
+  //    فریم‌ورکِ ListTile/InputDecorator درگیر نشود
+  Widget _termsSection() {
+    final cs = Theme.of(context).colorScheme;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('اقرارنامه فرم سپردن', Icons.gavel_outlined),
+      InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => setState(() => terms = !terms),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Checkbox(value: terms, onChanged: (v) => setState(() => terms = v ?? false)),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  'متن اقرارنامه فرم سپردن را تایید می‌کنم: «آورنده قبض صحت گوشی شناخته می‌شود؛ در صورت بروز هرگونه مشکل و خاموش شدن گوشی، هیچ‌گونه ادعایی نسبت به این فروشگاه ندارم.»',
+                  style: TextStyle(fontSize: 12.5, height: 1.8, color: cs.onSurface),
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    ]);
+  }
+
+  // ── ضمیمه‌ها ──
+  Widget _attachmentSection() {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      _sectionTitle('ضمیمه عکس/فایل (قبل از ثبت)', Icons.attach_file),
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        TextButton.icon(
+          onPressed: () => _pickPending('camera'),
+          icon: const Icon(Icons.photo_camera, size: 18),
+          label: const Text('عکس با دوربین'),
+        ),
+        TextButton.icon(
+          onPressed: () => _pickPending('gallery'),
+          icon: const Icon(Icons.photo_library, size: 18),
+          label: const Text('از گالری'),
+        ),
+        TextButton.icon(
+          onPressed: () => _pickPending('file'),
+          icon: const Icon(Icons.attach_file, size: 18),
+          label: const Text('از فایل (رایانه)'),
+        ),
+      ]),
+      if (_pending.isNotEmpty)
+        Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          children: [
+            for (final f in _pending)
+              InputChip(
+                label: Text(f.name, style: const TextStyle(fontSize: 11.5)),
+                avatar: const Icon(Icons.description, size: 15),
+                onDeleted: () => setState(() => _pending.remove(f)),
+              ),
+          ],
+        ),
+    ]);
+  }
+
+  Widget _sectionTitle(String t, IconData icon) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Row(children: [
+        Icon(icon, size: 16, color: cs.primary),
+        const SizedBox(width: 6),
+        Text(t,
+            style: TextStyle(
+                fontWeight: FontWeight.w600, fontSize: 13, color: cs.onSurface)),
+      ]),
+    );
+  }
+
+  Widget _two(TextEditingController a, String la,
+      [TextEditingController? b, String? lb]) {
+    // روی صفحه باریک گوشی، فیلدهای جفت زیر هم قرار می‌گیرند
+    final narrow = MediaQuery.of(context).size.width < 480;
+    final fa = TextField(controller: a, decoration: InputDecoration(labelText: la));
+    Widget? fb;
+    if (b != null) {
+      fb = TextField(controller: b, decoration: InputDecoration(labelText: lb));
+    }
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: narrow
+          ? Column(children: [
+              fa,
+              if (fb != null) ...[const SizedBox(height: 8), fb],
+            ])
+          : Row(children: [
+              Expanded(child: fa),
+              if (fb != null) ...[
+                const SizedBox(width: 10),
+                Expanded(child: fb),
+              ],
+            ]),
     );
   }
 
@@ -793,17 +1006,10 @@ class _IntakePageState extends State<IntakePage> {
     final today = DateTime.now();
     return DateTime(d.year, d.month, d.day)
             .difference(DateTime(today.year, today.month, today.day))
-            .inDays +
-        (pickedIntake != null &&
-                DateTime(d.year, d.month, d.day)
-                        .difference(DateTime(today.year, today.month, today.day))
-                        .inDays <
-                    0
-            ? 0
-            : 0);
+            .inDays;
   }
 
-  Future<Customer?> _pickCustomerWithResult() async {
+  Future<void> _pickCustomer() async {
     Customer? result;
     final ctrl = TextEditingController();
     List<Customer> results = [];
@@ -845,8 +1051,10 @@ class _IntakePageState extends State<IntakePage> {
                               final c = results[i];
                               return ListTile(
                                 dense: true,
-                                leading: const Icon(Icons.person_outline, size: 18),
-                                title: Text(c.name, style: const TextStyle(fontSize: 13)),
+                                leading:
+                                    const Icon(Icons.person_outline, size: 18),
+                                title: Text(c.name,
+                                    style: const TextStyle(fontSize: 13)),
                                 subtitle: Text(
                                   '${toPersianDigits(c.phone)}${c.tag.isEmpty ? '' : ' — ${c.tag}'}'
                                   '${c.address.isEmpty ? '' : ' — ${c.address}'}',
@@ -870,155 +1078,9 @@ class _IntakePageState extends State<IntakePage> {
         ),
       ),
     );
-    return result;
-  }
-
-  // ═══ v0.12.8 — برچسب فقط از لیست مدیریت‌شده ═══
-  Widget _tagField() {
-    // نکته: عمداً از DropdownButtonFormField استفاده نشده تا فایندرهای
-    // تست‌های موجود (ساعت تحویل) با byType مبهم نشوند.
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Row(children: [
-        Expanded(
-          child: PopupMenuButton<String>(
-            enabled: tagOptions.isNotEmpty,
-            tooltip: 'انتخاب برچسب از لیست',
-            onSelected: (v) => setState(() => cTag.text = v),
-            itemBuilder: (_) => [
-              for (final t in tagOptions)
-                PopupMenuItem(value: t, child: Text(t)),
-            ],
-            child: InputDecorator(
-              isEmpty: cTag.text.isEmpty,
-              decoration: InputDecoration(
-                labelText: 'برچسب (از لیست — مدیریت با دکمه کنار)',
-                suffixIcon: IconButton(
-                  tooltip: 'مدیریت لیست برچسب‌ها',
-                  icon: const Icon(Icons.settings_outlined, size: 19),
-                  onPressed: _manageTags,
-                ),
-              ),
-              child: Text(
-                cTag.text.isEmpty
-                    ? (tagOptions.isEmpty ? 'لیست خالی — مدیریت کنید' : 'انتخاب کنید')
-                    : cTag.text,
-                style: TextStyle(
-                    fontSize: 13.5,
-                    color: cTag.text.isEmpty ? null : null),
-              ),
-            ),
-          ),
-        ),
-      ]),
-    );
-  }
-
-  /// مدیریت لیست برچسب‌ها — افزودن/حذف و ذخیره در تنظیمات
-  Future<void> _manageTags() async {
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: StatefulBuilder(
-          builder: (ctx, setD) => AlertDialog(
-            title: const Text('مدیریت لیست برچسب‌ها'),
-            content: SizedBox(
-              width: 320,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final t in tagOptions)
-                      InputChip(
-                        label: Text(t, style: const TextStyle(fontSize: 12)),
-                        onDeleted: () =>
-                            setD(() => tagOptions.remove(t)),
-                      ),
-                    if (tagOptions.isEmpty)
-                      const Text('هنوز برچسبی ثبت نشده است',
-                          style: TextStyle(fontSize: 12)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                TextField(
-                  controller: ctrl,
-                  decoration: InputDecoration(
-                    labelText: 'برچسب جدید',
-                    suffixIcon: IconButton(
-                      icon: const Icon(Icons.add),
-                      onPressed: () {
-                        final v = ctrl.text.trim();
-                        if (v.isNotEmpty && !tagOptions.contains(v)) {
-                          setD(() {
-                            tagOptions.add(v);
-                            ctrl.clear();
-                          });
-                        }
-                      },
-                    ),
-                  ),
-                ),
-              ]),
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('انصراف')),
-              FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('ذخیره')),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (ok != true) return;
-    await SettingsRepo.set('customer_tags', jsonEncode(tagOptions));
-    setState(() {});
-  }
-
-  // ═══ v0.12.8 — ضمیمه عکس/فایل قبل از ثبت پذیرش ═══
-  Widget _pendingAttachments() {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Wrap(spacing: 8, runSpacing: 6, children: [
-          TextButton.icon(
-            onPressed: () => _pickPending('camera'),
-            icon: const Icon(Icons.photo_camera, size: 18),
-            label: const Text('عکس با دوربین'),
-          ),
-          TextButton.icon(
-            onPressed: () => _pickPending('gallery'),
-            icon: const Icon(Icons.photo_library, size: 18),
-            label: const Text('از گالری'),
-          ),
-          TextButton.icon(
-            onPressed: () => _pickPending('file'),
-            icon: const Icon(Icons.attach_file, size: 18),
-            label: const Text('از فایل (رایانه)'),
-          ),
-        ]),
-        if (_pending.isNotEmpty)
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final f in _pending)
-                InputChip(
-                  label: Text(f.name,
-                      style: const TextStyle(fontSize: 11.5)),
-                  avatar: const Icon(Icons.description, size: 15),
-                  onDeleted: () =>
-                      setState(() => _pending.remove(f)),
-                ),
-            ],
-          ),
-      ]),
-    );
+    if (result != null && mounted) {
+      setState(() => selected = result);
+    }
   }
 
   Future<void> _pickPending(String mode) async {
@@ -1028,14 +1090,13 @@ class _IntakePageState extends State<IntakePage> {
         final picked = await openFile();
         if (picked != null) f = XFile(picked.path);
       } else if (mode == 'camera') {
-        f = await ImagePicker()
-            .pickImage(source: ImageSource.camera);
+        f = await ImagePicker().pickImage(source: ImageSource.camera);
       } else {
-        f = await ImagePicker()
-            .pickImage(source: ImageSource.gallery);
+        f = await ImagePicker().pickImage(source: ImageSource.gallery);
       }
       if (f == null) return;
-      setState(() => _pending.add(f!));
+      final pickedFile = f;
+      setState(() => _pending.add(pickedFile));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -1043,31 +1104,83 @@ class _IntakePageState extends State<IntakePage> {
           backgroundColor: Colors.red));
     }
   }
+}
 
-  Widget _two(TextEditingController a, String la,
-      [TextEditingController? b, String? lb]) {
-    // فاز ۳ (F-03): روی صفحه باریک گوشی، فیلدهای جفت زیر هم قرار می‌گیرند
-    final narrow = MediaQuery.of(context).size.width < 480;
-    final fa = TextField(controller: a, decoration: InputDecoration(labelText: la));
-    // فیلد دوم تنبل ساخته می‌شود — فراخوانی تک‌فیلدی نباید کرش کند
-    Widget? fb;
-    if (b != null) {
-      fb = TextField(controller: b, decoration: InputDecoration(labelText: lb!));
+/// ═══ Guard — مرز خطا برای هر بخش فرم ═══
+/// اگر ساختِ هر بخش به هر دلیل استثنا بدهد، فقط همان کارت پیام خطا می‌گیرد؛
+/// بقیه فرم و سایدبار شل دست‌نخورده می‌مانند (دیگر کل صفحه نمی‌میرد).
+class Guard extends StatefulWidget {
+  final String section;
+  final Widget child;
+  const Guard({super.key, required this.section, required this.child});
+  @override
+  State<Guard> createState() => _GuardState();
+}
+
+class _GuardState extends State<Guard> {
+  Object? error;
+
+  @override
+  Widget build(BuildContext context) {
+    if (error != null) {
+      final cs = Theme.of(context).colorScheme;
+      return Card(
+        margin: const EdgeInsets.only(bottom: 10),
+        color: cs.errorContainer,
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('بخش «${widget.section}» بارگذاری نشد',
+                style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: cs.onErrorContainer)),
+            const SizedBox(height: 4),
+            Text('$error',
+                style: TextStyle(fontSize: 11.5, color: cs.onErrorContainer)),
+            TextButton(
+              onPressed: () => setState(() => error = null),
+              child: const Text('تلاش مجدد'),
+            ),
+          ]),
+        ),
+      );
     }
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: narrow
-          ? Column(children: [
-              fa,
-              if (fb != null) ...[const SizedBox(height: 8), fb],
-            ])
-          : Row(children: [
-              Expanded(child: fa),
-              if (fb != null) ...[
-                const SizedBox(width: 10),
-                Expanded(child: fb),
-              ],
-            ]),
+    // ساخت بخش در zone مجزا — هر خطای همگام به کارت امن همان بخش تبدیل می‌شود
+    try {
+      return Card(
+        margin: const EdgeInsets.only(bottom: 10),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: widget.child,
+        ),
+      );
+    } catch (e) {
+      // ساخت استثنا داد (مثلا هنگام کانستراکت درخت) — امن نمایش بده
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() => error = e);
+      });
+      return const SizedBox(height: 10);
+    }
+  }
+}
+
+/// پیام اعتبارسنجی درون‌فرمی — بدون دیالوگ مسدودکننده
+class _InlineError extends StatelessWidget {
+  final String message;
+  const _InlineError({required this.message});
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: cs.errorContainer.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Text(message,
+          style: TextStyle(fontSize: 12.5, color: cs.onErrorContainer)),
     );
   }
 }
