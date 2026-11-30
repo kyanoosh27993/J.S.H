@@ -14,6 +14,7 @@ import 'package:flutter/services.dart' show Uint8List;
 
 import '../../core/db/db.dart';
 import '../../core/repos.dart' show SettingsRepo;
+import '../../shared/widgets/shamsi_calendar.dart'; // قانون تقویم بند ۱۴
 import '../../core/repos_accounting.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/attach_service.dart';
@@ -564,11 +565,7 @@ class _ManageDialogState extends State<_ManageDialog> {
                   icon: const Icon(Icons.calendar_today, size: 16),
                   label: Text('تاریخ: ${shamsiDate(date)}'),
                   onPressed: () async {
-                    final d = await showDatePicker(
-                        context: ctx2,
-                        initialDate: date,
-                        firstDate: DateTime(2015),
-                        lastDate: DateTime(2040));
+                    final d = await showShamsiDatePicker(ctx2, initial: date);
                     if (d != null) setD(() => date = d);
                   },
                 ),

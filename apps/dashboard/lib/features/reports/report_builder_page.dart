@@ -17,6 +17,7 @@ import 'package:flutter/material.dart';
 import 'package:pdf/pdf.dart' as pdf;
 import 'package:pdf/widgets.dart' as pw;
 
+import '../../shared/widgets/shamsi_calendar.dart'; // قانون تقویم بند ۱۴
 import '../../core/db/db.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/export_saver.dart';
@@ -569,11 +570,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
                             ? 'از تاریخ'
                             : shamsiDate(from!)),
                         onPressed: () async {
-                          final d = await showDatePicker(
-                              context: context,
-                              initialDate: from ?? DateTime.now(),
-                              firstDate: DateTime(2020),
-                              lastDate: DateTime(2100));
+                          final d = await showShamsiDatePicker(context, initial: from ?? DateTime.now());
                           if (d != null) setState(() => from = d);
                         },
                       ),
@@ -584,11 +581,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
                         icon: const Icon(Icons.date_range, size: 16),
                         label: Text(to == null ? 'تا تاریخ' : shamsiDate(to!)),
                         onPressed: () async {
-                          final d = await showDatePicker(
-                              context: context,
-                              initialDate: to ?? DateTime.now(),
-                              firstDate: DateTime(2020),
-                              lastDate: DateTime(2100));
+                          final d = await showShamsiDatePicker(context, initial: to ?? DateTime.now());
                           if (d != null) setState(() => to = d);
                         },
                       ),

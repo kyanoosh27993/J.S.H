@@ -11,6 +11,7 @@ import 'package:shamsi_date/shamsi_date.dart' as j;
 import '../../core/services/xlsx_export_service.dart';
 import '../../core/utils.dart';
 import 'data_table_pro.dart';
+import 'shamsi_calendar.dart'; // نسخه ۳ — قانون تقویم شمسی (بند ۱۴)
 import 'app_text.dart';
 
 /// انتخاب بازه تاریخی شمسی — سربرگ لیست‌ها
@@ -33,14 +34,12 @@ class DateRangeBar extends StatelessWidget {
   }
 
   Future<void> _pick(BuildContext context, bool isFrom) async {
+    // نسخه ۳ — فاز ۷ (بند ۱۴ — قانون تقویم): همه فیلدهای تاریخ در کل برنامه
+    // فقط با تقویم هجری شمسی باز می‌شوند (همان پاپ‌آپ فرم پذیرش)؛
+    // تقویم میلادی/قمری در هیچ لیستی مجاز نیست.
     final now = DateTime.now();
     final initial = isFrom ? (from ?? now) : (to ?? now);
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: initial,
-      firstDate: DateTime(now.year - 10),
-      lastDate: DateTime(now.year + 5),
-    );
+    final picked = await showShamsiDatePicker(context, initial: initial);
     if (picked != null) {
       if (isFrom) {
         onChanged(picked, to);
