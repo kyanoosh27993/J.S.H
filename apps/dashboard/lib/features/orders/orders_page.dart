@@ -13,6 +13,8 @@ import '../../core/services/export_saver.dart';
 
 import '../../core/constants.dart';
 import '../../core/services/mobile_link_service.dart';
+import '../../core/db/db.dart';
+import '../../core/services/xlsx_export_service.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/a5_receipt_service.dart';
@@ -238,6 +240,121 @@ Future<void> showPrintMenu(BuildContext context, Ticket t) async {
   }
 }
 
+/// نسخه ۳ — فاز ۳ (بند ۵ گزارش کاربر): خروجی اکسل کامل سفارش‌ها
+/// همه جزئیات ریز: کد سفارش، تاریخ و ساعت ثبت، کاربر ثبت‌کننده و مسئول،
+/// مشخصات کامل مشتری (نام/پدر/تلفن/کدملی/برچسب)، دستگاه (مدل/دسته/سریال)،
+/// اعلام خرابی، وضعیت ظاهری، برآورد، بیعانه، پترن قفل، لوازم همراه، وضعیت،
+/// شماره سند و نوع آن، تعداد و جمع اقلام
+Future<void> exportOrdersExcelFull(BuildContext context, List<Ticket> tickets) async {
+  final mess = ScaffoldMessenger.of(context);
+  try {
+    // نگاشت کامل مشتریان و دستگاه‌ها — کوئری تجمیعی (قاعده ۱۱)
+    final db = await Db.instance();
+    final custMap = {
+      for (final r in await db.query('customers'))
+        (r['id'] as int): Customer.fromMap(r)
+    };
+    final devMap = {
+      for (final r in await db.query('devices'))
+        (r['id'] as int): Device.fromMap(r)
+    };
+
+    final invoices = await InvoiceRepo.allByTicketMap();
+    final sums = await TicketItemRepo.sumsForAllTickets();
+    final users = <int, String>{};
+    try {
+      for (final u in await UserRepo.list()) {
+        users[u['id'] as int] = ((u['display_name'] ?? '') as String)
+                .isNotEmpty
+            ? (u['display_name'] as String)
+            : (u['username'] as String);
+      }
+    } catch (_) {}
+    String userOf(int? id) => id == null ? '' : (users[id] ?? 'کاربر #$id');
+
+    const statusFa = {
+      'intake': 'پذیرش',
+      'diagnosis': 'عیب‌یابی',
+      'waiting_part': 'انتظار قطعه',
+      'repairing': 'در حال تعمیر',
+      'ready': 'آماده تحویل',
+      'delivered': 'تحویل شده',
+      'cancelled': 'ابطال شده',
+    };
+
+    final header = [
+      'ردیف', 'کد سفارش', 'تاریخ و ساعت ثبت', 'کاربر ثبت‌کننده',
+      'نام مشتری', 'نام پدر', 'تلفن', 'کد ملی', 'برچسب مشتری',
+      'مدل دستگاه', 'دسته', 'شماره سریال', 'عیب اعلامی (اعلام خرابی)',
+      'وضعیت ظاهری', 'قیمت احتمالی (تومان)', 'بیعانه (تومان)',
+      'پترن قفل', 'لوازم همراه', 'وضعیت سفارش', 'تاریخ پذیرش',
+      'تاریخ و ساعت تحویل', 'کاربر مسئول', 'شماره سند', 'نوع سند',
+      'جمع اقلام (تومان)',
+    ];
+    final rows = <List<String>>[];
+    var i = 1;
+    for (final t in tickets) {
+      final c = custMap[t.customerId];
+      final d = devMap[t.deviceId];
+      final inv = invoices[t.id];
+      final invKind = inv == null
+          ? ''
+          : (inv['kind'] == 'pre' ? 'پیش‌فاکتور' : 'فاکتور فروش');
+      final due = t.dueUnknown
+          ? 'بعد از بررسی اعلام می‌گردد'
+          : '${shamsiDate(t.dueDate)} — ${toPersianDigits(t.dueTime)}';
+      rows.add([
+        '$i',
+        t.code,
+        t.createdAt.isEmpty
+            ? ''
+            : (DateTime.tryParse(t.createdAt) == null
+                ? ''
+                : shamsiDateTime(DateTime.tryParse(t.createdAt)!)),
+        userOf(t.createdBy),
+        c?.name ?? '',
+        c?.fatherName ?? '',
+        c?.phone ?? '',
+        c?.nationalId ?? '',
+        c?.tag ?? '',
+        d?.model ?? '',
+        d?.category ?? '',
+        d?.serial ?? '',
+        t.defect,
+        t.phoneState,
+        t.estimateAmount > 0 ? '${t.estimateAmount}' : '',
+        t.depositAmount > 0 ? '${t.depositAmount}' : '',
+        t.lockPattern,
+        t.accessories.join('، '),
+        statusFa[t.status] ?? t.status,
+        shamsiDate(t.intakeDate),
+        due,
+        userOf(t.assignedTo),
+        inv == null ? '' : '${inv['number'] ?? ''}',
+        invKind,
+        '${sums[t.id] ?? 0}',
+      ]);
+      i++;
+    }
+    final bytes = XlsxExportService.build(
+      'خروجی کامل سفارش‌ها — ${toPersianDigits(shamsiDate(DateTime.now()))}',
+      header,
+      rows,
+      sheetName: 'سفارش‌ها',
+    );
+    final path = await ExportSaver.saveBytes(
+        context, bytes, 'orders-full-${DateTime.now().millisecondsSinceEpoch}.xlsx');
+    if (path != null) {
+      mess.showSnackBar(SnackBar(content: Text('خروجی اکسل کامل ذخیره شد: $path')));
+    }
+  } catch (e) {
+    mess.showSnackBar(SnackBar(
+      content: Text('خطا در خروجی اکسل: $e'),
+      backgroundColor: Colors.red,
+    ));
+  }
+}
+
 class OrdersPage extends StatefulWidget {
   const OrdersPage({super.key});
 
@@ -449,6 +566,14 @@ class _OrdersPageState extends State<OrdersPage> {
                 onPressed: _lookupByNumber,
                 icon: const Icon(Icons.search, size: 18),
                 label: const Text('باز کردن با شماره / QR'),
+              ),
+              // نسخه ۳ — فاز ۳ (بند ۵): خروجی اکسل کامل با همه جزئیات
+              OutlinedButton.icon(
+                onPressed: loading
+                    ? null
+                    : () => exportOrdersExcelFull(context, tickets),
+                icon: const Icon(Icons.grid_on, size: 18),
+                label: const Text('خروجی اکسل کامل'),
               ),
               // بند ۱۰.۶۰ — جستجوی بارکدی؛ فقط موبایل
               if (_isMobile)

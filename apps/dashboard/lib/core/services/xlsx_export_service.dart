@@ -15,6 +15,8 @@ class XlsxExportService {
       .replaceAll('"', '&quot;')
       .replaceAll("'", '&apos;');
 
+  /// نسخه ۳ — فاز ۳ (بند ۵): سلول عددی واقعی اکسل — فقط ارقام خالص بدون صفر
+  /// ابتدایی و بدون کد/تلفن (تلفن با صفر اول باید متن بماند تا صفرها نیفتند)
   static String _cell(int col, int r, String text) {
     // نام ستون اکسل: A, B, ..., Z, AA, ...
     var c = col;
@@ -24,6 +26,12 @@ class XlsxExportService {
       letters = String.fromCharCode(65 + m) + letters;
       c = c ~/ 26 - 1;
       if (c < 0) break;
+    }
+    final v = text.trim();
+    final isPureNumber = RegExp(r'^\d{1,14}$').hasMatch(v) &&
+        (v.length == 1 || v.codeUnitAt(0) != 0x30); // بدون صفر آغازین
+    if (isPureNumber) {
+      return '<c r="$letters$r"><v>$v</v></c>';
     }
     return '<c r="$letters$r" t="inlineStr"><is><t xml:space="preserve">'
         '${_xmlEsc(text)}</t></is></c>';

@@ -14,6 +14,7 @@ import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
 import '../../shared/widgets/list_page_pro.dart';
+import '../../shared/widgets/searchable_pick.dart'; // نسخه ۳ — بند ۲۲
 import '../../shared/widgets/perm.dart';
 
 class WarehouseReportsPage extends StatefulWidget {
@@ -464,27 +465,45 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
             content: SizedBox(
               width: 380,
               child: ListView(shrinkWrap: true, children: [
-                DropdownButtonFormField<Map<String, Object?>>(
-                  initialValue: part,
-                  isExpanded: true,
-                  items: [
-                    const DropdownMenuItem(
-                        value: null, child: Text('کالای جدید (بدون قطعه موجود)')),
-                    for (final p in _partsCache)
-                      DropdownMenuItem(
-                          value: p,
-                          child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: Text('${p['name']} (موجودی: ${toPersianDigits('${p['qty']}')})'))),
-                  ],
-                  onChanged: (v) => setD(() {
-                    part = v;
-                    if (v != null) nameCtrl.text = '${v['name']}';
-                    if (v != null && '${v['buy_price']}' != '0') {
-                      costCtrl.text = '${v['buy_price']}';
-                    }
-                  }),
-                  decoration: const InputDecoration(labelText: 'از قطعات موجود (اختیاری)'),
+                // نسخه ۳ — بند ۲۲: انتخاب کالا با جستجو
+                InkWell(
+                  onTap: () async {
+                    final pick = await showSearchablePickDialog(
+                      ctx2,
+                      title: 'انتخاب کالا',
+                      searchHint: 'جستجو با نام/بارکد…',
+                      options: [
+                        const PickOption(value: '', title: 'کالای جدید (بدون قطعه موجود)'),
+                        for (final p in _partsCache)
+                          PickOption(
+                              value: '${p['id']}',
+                              title: '${p['name']}',
+                              subtitle: 'موجودی: ${toPersianDigits('${p['qty']}')}',
+                              search: '${p['barcode'] ?? ''}'),
+                      ],
+                    );
+                    if (pick == null) return;
+                    setD(() {
+                      part = pick.value.isEmpty
+                          ? null
+                          : _partsCache.firstWhere(
+                              (p) => p['id'] == int.tryParse(pick.value),
+                              orElse: () => part ?? <String, Object?>{});
+                      if (part != null) nameCtrl.text = '${part!['name']}';
+                      if (part != null && '${part!['buy_price']}' != '0') {
+                        costCtrl.text = '${part!['buy_price']}';
+                      }
+                    });
+                  },
+                  child: InputDecorator(
+                    decoration: const InputDecoration(
+                        labelText: 'کالا *',
+                        border: OutlineInputBorder(),
+                        suffixIcon: Icon(Icons.search, size: 20)),
+                    child: Text(part == null
+                        ? 'کالای جدید (بدون قطعه موجود)'
+                        : '${part!['name']}'),
+                  ),
                 ),
                 TextField(controller: nameCtrl,
                     decoration: const InputDecoration(labelText: 'نام کالا / شرح')),
@@ -493,18 +512,29 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
                       child: TextField(controller: qtyCtrl,
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(labelText: 'تعداد'))),
-                  SizedBox(width: 150,
-                      child: DropdownButtonFormField<int?>(
-                        initialValue: whId,
-                        isExpanded: true,
-                        items: [
-                          for (final w in warehouses)
-                            DropdownMenuItem(value: w['id'] as int,
-                                child: FittedBox(fit: BoxFit.scaleDown, child: Text('${w['name']}'))),
-                        ],
-                        onChanged: (v) => setD(() => whId = v),
-                        decoration: const InputDecoration(labelText: 'از انبار'),
-                      )),
+                  SizedBox(
+                    width: 150,
+                    child: SearchablePickField(
+                      label: 'از انبار',
+                      display: whId == null
+                          ? '—'
+                          : '${warehouses.firstWhere((w) => w['id'] == whId, orElse: () => {'name': ''})['name']}',
+                      onPick: () async {
+                        final pick = await showSearchablePickDialog(
+                          ctx2,
+                          title: 'انتخاب انبار مبدأ',
+                          searchHint: 'جستجو با نام انبار…',
+                          options: [
+                            for (final w in warehouses)
+                              PickOption(
+                                  value: '${w['id']}', title: '${w['name']}'),
+                          ],
+                        );
+                        if (pick == null) return;
+                        setD(() => whId = int.tryParse(pick.value));
+                      },
+                    ),
+                  ),
                 ]),
                 TextField(controller: costCtrl,
                     keyboardType: TextInputType.number,
@@ -644,18 +674,26 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
         ]),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          // نسخه ۳ — فاز ۳ (بند ۲۲): همه انتخابگرهای گزارش انبار با جستجو
           SizedBox(
             width: 280,
-            child: DropdownButtonFormField<String>(
-              initialValue: report,
-              isExpanded: true,
-              items: [
-                for (final r in reports)
-                  DropdownMenuItem(value: r, child: FittedBox(fit: BoxFit.scaleDown, child: Text(r))),
-              ],
-              onChanged: (v) {
+            child: SearchablePickField(
+              label: 'انتخاب گزارش *',
+              display: report,
+              onPick: () async {
+                final pick = await showSearchablePickDialog(
+                  context,
+                  title: 'انتخاب گزارش',
+                  searchHint: 'جستجو با نام گزارش…',
+                  options: [
+                    for (final r in reports)
+                      PickOption(value: r, title: r),
+                  ],
+                  initial: PickOption(value: report, title: report),
+                );
+                if (pick == null || pick.value == report) return;
                 setState(() {
-                  report = v ?? report;
+                  report = pick.value;
                   rows = [];
                   kardexData = null;
                 });
@@ -665,7 +703,6 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
                 }
                 _run();
               },
-              decoration: const InputDecoration(labelText: 'انتخاب گزارش *'),
             ),
           ),
           if (_needsDates)
@@ -680,21 +717,31 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
               }),
             ),
           SizedBox(
-            width: 150,
-            child: DropdownButtonFormField<int?>(
-              initialValue: warehouseId,
-              isExpanded: true,
-              items: [
-                const DropdownMenuItem(value: null, child: Text('همه انبارها')),
-                for (final w in warehouses)
-                  DropdownMenuItem(value: w['id'] as int,
-                      child: FittedBox(fit: BoxFit.scaleDown, child: Text('${w['name']}'))),
-              ],
-              onChanged: (v) {
-                setState(() => warehouseId = v);
+            width: 170,
+            child: SearchablePickField(
+              label: 'انبار',
+              display: warehouseId == null
+                  ? 'همه انبارها'
+                  : '${warehouses.firstWhere((w) => w['id'] == warehouseId, orElse: () => {'name': ''})['name']}',
+              onPick: () async {
+                final pick = await showSearchablePickDialog(
+                  context,
+                  title: 'انتخاب انبار',
+                  searchHint: 'جستجو با نام انبار…',
+                  options: [
+                    const PickOption(value: '', title: 'همه انبارها'),
+                    for (final w in warehouses)
+                      PickOption(
+                          value: '${w['id']}',
+                          title: '${w['name']}',
+                          search: '${w['kind'] ?? ''}'),
+                  ],
+                );
+                if (pick == null) return;
+                setState(() =>
+                    warehouseId = pick.value.isEmpty ? null : int.tryParse(pick.value));
                 _run();
               },
-              decoration: const InputDecoration(labelText: 'انبار'),
             ),
           ),
           if (report == 'کلی خرید از فروشندگان اجناس' ||
@@ -702,20 +749,27 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
               report == 'فاکتورهای خریداری‌شده از یک فروشنده در همه انبارها')
             SizedBox(
               width: 170,
-              child: DropdownButtonFormField<int?>(
-                initialValue: vendorId,
-                isExpanded: true,
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('همه فروشندگان')),
-                  for (final v in vendors)
-                    DropdownMenuItem(value: v['id'] as int,
-                        child: FittedBox(fit: BoxFit.scaleDown, child: Text('${v['name']}'))),
-                ],
-                onChanged: (v) {
-                  setState(() => vendorId = v);
+              child: SearchablePickField(
+                label: 'فروشنده',
+                display: vendorId == null
+                    ? 'همه فروشندگان'
+                    : '${vendors.firstWhere((v) => v['id'] == vendorId, orElse: () => {'name': ''})['name']}',
+                onPick: () async {
+                  final pick = await showSearchablePickDialog(
+                    context,
+                    title: 'انتخاب فروشنده',
+                    searchHint: 'جستجو با نام فروشنده…',
+                    options: [
+                      const PickOption(value: '', title: 'همه فروشندگان'),
+                      for (final v in vendors)
+                        PickOption(value: '${v['id']}', title: '${v['name']}'),
+                    ],
+                  );
+                  if (pick == null) return;
+                  setState(() =>
+                      vendorId = pick.value.isEmpty ? null : int.tryParse(pick.value));
                   _run();
                 },
-                decoration: const InputDecoration(labelText: 'فروشنده'),
               ),
             ),
           if (report == 'موجودی تعدادی و ریالی انبار' ||
@@ -731,20 +785,29 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
           if (report == 'کارتکس کالای انبار')
             SizedBox(
               width: 200,
-              child: DropdownButtonFormField<int?>(
-                initialValue: kardexPartId,
-                isExpanded: true,
-                items: [
-                  const DropdownMenuItem(value: null, child: Text('کالا را انتخاب کنید')),
-                  for (final p in _partsCache)
-                    DropdownMenuItem(value: p['id'] as int,
-                        child: FittedBox(fit: BoxFit.scaleDown, child: Text('${p['name']}'))),
-                ],
-                onChanged: (v) {
-                  setState(() => kardexPartId = v);
+              child: SearchablePickField(
+                label: 'کالای کارتکس *',
+                display: kardexPartId == null
+                    ? '— انتخاب کالا —'
+                    : '${_partsCache.firstWhere((p) => p['id'] == kardexPartId, orElse: () => {'name': ''})['name']}',
+                onPick: () async {
+                  if (_partsCache.isEmpty) await _loadParts();
+                  final pick = await showSearchablePickDialog(
+                    context,
+                    title: 'انتخاب کالا برای کارتکس',
+                    searchHint: 'جستجو با نام/بارکد/برچسب…',
+                    options: [
+                      for (final p in _partsCache)
+                        PickOption(
+                            value: '${p['id']}',
+                            title: '${p['name']}',
+                            search: '${p['barcode'] ?? ''} ${p['tags'] ?? ''}'),
+                    ],
+                  );
+                  if (pick == null) return;
+                  setState(() => kardexPartId = int.tryParse(pick.value));
                   _run();
                 },
-                decoration: const InputDecoration(labelText: 'کالای کارتکس *'),
               ),
             ),
           if (report == 'موجودی تعدادی و ریالی انبار')
