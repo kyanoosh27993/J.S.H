@@ -8,6 +8,7 @@ import '../../core/db/db.dart';
 import '../../core/services/app_session.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/repos_accounting.dart';
+import '../../core/services/supervisor_service.dart' show AuditRepo;
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
@@ -652,9 +653,29 @@ class _NewPurchaseInvoiceDialogState extends State<NewPurchaseInvoiceDialog> {
                   decoration: const InputDecoration(
                       labelText: 'انتخاب از قطعات موجود (اختیاری)'),
                 ),
-                TextField(controller: name,
-                    decoration: const InputDecoration(
-                        labelText: 'نام کالا / شرح')),
+                Row(children: [
+                  Expanded(
+                    child: TextField(controller: name,
+                        decoration: const InputDecoration(
+                            labelText: 'نام کالا / شرح')),
+                  ),
+                  const SizedBox(width: 6),
+                  // v2.3 (مورد ۱۳) — تعریف کالا از همین فرم خرید
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.add, size: 16),
+                    label: const Text('کالای جدید'),
+                    onPressed: () async {
+                      final created = await _quickCreatePart(ctx2, setD);
+                      if (created != null) setD(() {
+                        part = created;
+                        name.text = '${created['name']}';
+                        if ('${created['buy_price']}' != '0') {
+                          cost.text = '${created['buy_price']}';
+                        }
+                      });
+                    },
+                  ),
+                ]),
                 Wrap(spacing: 8, children: [
                   SizedBox(
                     width: 100,
@@ -741,6 +762,65 @@ class _NewPurchaseInvoiceDialogState extends State<NewPurchaseInvoiceDialog> {
         'warehouseId': destWh?['id'] as int?,
       });
     });
+  }
+
+  /// v2.3 (مورد ۱۳) — تعریف سریع کالای جدید داخل فرم خرید؛
+  /// کالا بلافاصله در جدول parts ثبت و برای این قلم انتخاب می‌شود تا
+  /// موجودی و بهای تمام‌شده از همان لحظه درست کار کند
+  Future<Map<String, Object?>?> _quickCreatePart(
+      BuildContext ctx, StateSetter setD) async {
+    final nm = TextEditingController();
+    final buy = TextEditingController();
+    final sell = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: ctx,
+      builder: (c) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          icon: const Icon(Icons.category_outlined),
+          title: const Text('تعریف کالای جدید'),
+          content: SizedBox(
+            width: 320,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: nm, autofocus: true,
+                  decoration: const InputDecoration(labelText: 'نام کالا *')),
+              const SizedBox(height: 8),
+              TextField(controller: buy, keyboardType: TextInputType.number,
+                  decoration:
+                      const InputDecoration(labelText: 'قیمت خرید (تومان)')),
+              const SizedBox(height: 8),
+              TextField(controller: sell, keyboardType: TextInputType.number,
+                  decoration:
+                      const InputDecoration(labelText: 'قیمت فروش (تومان)')),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('ثبت کالا')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return null;
+    final n = nm.text.trim();
+    if (n.isEmpty) return null;
+    final db = await Db.instance();
+    final id = await db.insert('parts', {
+      'name': n,
+      'buy_price': int.tryParse(toEnglishDigits(buy.text)) ?? 0,
+      'sell_price': int.tryParse(toEnglishDigits(sell.text)) ?? 0,
+    });
+    // تازه‌سازی فهرست قطعات دیالوگ + والد
+    final fresh = await db.query('parts', orderBy: 'name');
+    setD(() => widget.parts
+      ..clear()
+      ..addAll(fresh));
+    await AuditRepo.log('part_create', 'کالا «$n» از فرم خرید تعریف شد');
+    return {'id': id, 'name': n, 'buy_price': buy.text, 'qty': 0};
   }
 
   /// زیرنویس قلم: انبار مقصد + گارانتی — همیشه داخل کادر (قاعده ۴)

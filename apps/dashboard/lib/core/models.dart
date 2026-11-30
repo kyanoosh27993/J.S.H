@@ -229,6 +229,7 @@ class TicketItem {
   // فاز ۵b (بند ۱۰.۶۹) — نوع قلم: '' (قدیمی: طبق kind) | 'piece' | 'service'
   // | 'discount' (قیمت منفی ذخیره می‌شود) | 'damage' (در جمع فاکتور حساب نمی‌شود)
   String type;
+  int? userId; // v2.3 — کاربر ثبت‌کننده (جزئیات دفتر حساب / LOGFILE)
   String createdAt;
 
   TicketItem({
@@ -241,6 +242,7 @@ class TicketItem {
     this.partId,
     this.warrantyMonths = 0,
     this.type = '',
+    this.userId,
     String? createdAt,
   }) : createdAt = createdAt ?? DateTime.now().toIso8601String();
 
@@ -254,6 +256,7 @@ class TicketItem {
         partId: m['part_id'] as int?,
         warrantyMonths: (m['warranty_months'] ?? 0) as int,
         type: (m['item_type'] ?? '') as String,
+        userId: m['user_id'] as int?,
         createdAt: (m['created_at'] ?? '') as String,
       );
 
@@ -271,6 +274,7 @@ class TicketItem {
         'part_id': partId,
         'warranty_months': warrantyMonths,
         'item_type': type,
+        if (userId != null) 'user_id': userId,
         'created_at': createdAt,
       };
 }

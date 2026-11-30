@@ -9,13 +9,37 @@ import '../../core/services/activation_service.dart';
 import '../../core/services/app_session.dart';
 import '../../core/utils.dart';
 
-class SupportPage extends StatelessWidget {
+class SupportPage extends StatefulWidget {
   final AppSession session;
   const SupportPage({super.key, required this.session});
+  @override
+  State<SupportPage> createState() => _SupportPageState();
+}
+
+class _SupportPageState extends State<SupportPage> {
+  final _code = TextEditingController();
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  /// v2.3 (مورد ۴) — ثبت کد فعال‌سازی و تمدید اعتبار
+  Future<void> _applyCode(BuildContext context) async {
+    final s = widget.session;
+    final err = await ActivationService.activate(s.license, _code.text);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(err ?? 'کد فعال‌سازی ثبت شد — اعتبار برنامه تمدید شد'),
+      backgroundColor: err == null ? Colors.green : Colors.red,
+    ));
+    if (err == null) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
-    final s = session;
+    final s = widget.session;
     final remaining = ActivationService.remainingDays(s.license);
     final expiryStr = s.license.activationExpiry.isEmpty
         ? '—'
@@ -107,6 +131,24 @@ class SupportPage extends StatelessWidget {
                         style: const TextStyle(fontSize: 13)),
                     const SizedBox(height: 10),
                     const Divider(height: 16),
+                    // v2.3 (مورد ۴) — ورود شماره فعال‌سازی برای تمدید اعتبار
+                    const Text('تمدید / فعال‌سازی با شماره فعال‌سازی:',
+                        style: TextStyle(fontSize: 12.5, color: Colors.blueGrey)),
+                    const SizedBox(height: 6),
+                    TextField(
+                      controller: _code,
+                      decoration: const InputDecoration(
+                        labelText: 'کد فعال‌سازی (JSH-XXXXXX-…)',
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.icon(
+                      icon: const Icon(Icons.key, size: 18),
+                      label: const Text('فعال‌سازی / تمدید اعتبار'),
+                      onPressed: () => _applyCode(context),
+                    ),
+                    const SizedBox(height: 10),
                     const Text('شماره شناسه دستگاه:',
                         style: TextStyle(fontSize: 12.5, color: Colors.blueGrey)),
                     const SizedBox(height: 4),

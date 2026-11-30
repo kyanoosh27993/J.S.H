@@ -111,6 +111,13 @@ class AssistantService {
     final registryMatch = AssistantRegistry.match(norm);
     if (registryMatch != null) {
       final (a, params) = registryMatch;
+      // v2.3 — گارد مجوز برای همه اکشن‌های ماژول‌دار؛ پاسخ انصراف مودبانه
+      // (بدون نشست، مثل لایه _guard قدیمی، محدودسازی نمی‌کنیم)
+      final perm = _modulePerm(a.module);
+      if (perm != null && me != null && !me.can(perm)) {
+        return AssistantReply(
+            'دسترسی لازم را نداری — این بخش فقط برای کاربران مجاز باز است.');
+      }
       if (a.needsConfirm) {
         AssistantRegistry.pendingConfirm = a;
         AssistantRegistry.pendingParams = params;
@@ -331,6 +338,32 @@ class AssistantService {
 
   /// پالایش دسترسی — نیت‌های مربوط به هر صفحه فقط با اجازه همان صفحه پاسخ داده
   /// می‌شوند. بدون نشست (پیش از ورود) سخت‌گیری نمی‌کنیم تا رفتار قدیمی دست نخورد.
+  /// v2.3 — نگاشت ماژول Registry به مجوز صفحه
+  static String? _modulePerm(String module) {
+    switch (module) {
+      case 'فروش':
+        return 'page.invoices';
+      case 'خرید':
+        return 'page.orders';
+      case 'مالی و صندوق':
+        return 'page.cashbox';
+      case 'سفارش‌ها':
+        return 'page.orders';
+      case 'مشتریان':
+        return 'page.customers';
+      case 'انبار':
+        return 'page.orders';
+      case 'گارانتی':
+        return 'page.warranty';
+      case 'یادآوری‌ها':
+        return 'page.reminders';
+      case 'تقویم':
+        return 'page.calendar';
+      default:
+        return null; // راهنماها و عمومی‌ها باز
+    }
+  }
+
   static Future<AssistantReply> _guard(AuthUser? me, String perm,
       Future<AssistantReply> Function() run) async {
     if (me != null && !me.can(perm)) {

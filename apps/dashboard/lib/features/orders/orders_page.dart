@@ -156,7 +156,7 @@ Future<void> printTicketReceipt(BuildContext context, Ticket t,
       customer: customer,
       device: device,
     );
-    await ExportSaver.saveGenerated(context, path,
+    await ExportSaver.printOrSave(context, path,
         'receipt-${t.code}-${PrintFormService.forms[formKey] ?? formKey}.pdf');
   } catch (e) {
     mess.showSnackBar(SnackBar(
@@ -185,7 +185,7 @@ Future<void> printTicketA5Sheets(BuildContext context, Ticket t) async {
       items: items,
       sheets: (true, false, false),
     );
-    await ExportSaver.saveGenerated(context, path, 'receipt-${t.code}-A5.pdf');
+    await ExportSaver.printOrSave(context, path, 'receipt-${t.code}-A5.pdf');
   } catch (e) {
     mess.showSnackBar(SnackBar(
       content: Text('خطا در ساخت PDF: $e'),

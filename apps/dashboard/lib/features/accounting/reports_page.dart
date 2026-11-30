@@ -23,6 +23,7 @@ import '../../core/services/shop_settings_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
+import '../../shared/widgets/shamsi_date_field.dart';
 import '../../shared/widgets/list_page_pro.dart';
 
 // ═══════════════════ دفتر حساب ═══════════════════
@@ -40,6 +41,8 @@ class _LedgerPageState extends State<LedgerPage> {
   List<Map<String, Object?>> rows = [];
   int balance = 0;
   String query = '';
+  // v2.3 (مورد ۶) — سربرگ دفتر حساب: ۰ مشتری/فروشنده، ۱ صندوق و بانک
+  int ledgerMode = 0;
 
   @override
   void initState() {
@@ -69,25 +72,287 @@ class _LedgerPageState extends State<LedgerPage> {
     });
   }
 
+  /// v2.3 (مورد ۷) — دفتر حساب شخص از فاکتورها/تخفیف‌ها/پرداخت‌ها ساخته می‌شود
+  /// تا بدهکاری بابت «پذیرش باز» هم دیده شود؛ هر ردیف با کلیک به
+  /// «جدول جزئیات دفتر حساب» باز می‌شود (ریز اقلام با کاربر ثبت‌کننده)
   Future<void> _openPerson(Map<String, Object?> p) async {
     setState(() {
       person = p;
       loading = true;
     });
-    final rowsL =
-        await AccountingRepo.ledgerOf(p['party_type'] as String, p['party_id'] as int);
-    int run = 0;
+    final db = await Db.instance();
+    final type = p['party_type'] as String;
+    final pid = p['party_id'] as int;
     final out = <Map<String, Object?>>[];
-    for (final r in rowsL) {
+    if (type == 'customer') {
+      // فاکتورها و پیش‌فاکتورهای فعال مشتری — حتی پذیرش باز (بدون تحویل)
+      final invs = await db.rawQuery('''
+        SELECT i.*, t.code AS ticket_code
+        FROM invoices i JOIN tickets t ON t.id = i.ticket_id
+        WHERE i.status != 'cancelled' AND t.customer_id = ?
+        ORDER BY i.issued_at''', [pid]);
+      for (final inv in invs) {
+        final total = ((inv['total'] ?? 0) as num).toInt();
+        final disc = ((inv['discount'] ?? 0) as num).toInt();
+        final kind = ((inv['kind'] ?? 'final') as String) == 'pre'
+            ? 'پیش‌فاکتور'
+            : 'فاکتور';
+        final date = '${inv['issued_at'] ?? inv['created_at'] ?? ''}';
+        if (total > 0) {
+          out.add({
+            'date': date,
+            'description':
+                'بدهکاری بابت $kind ${inv['number']} — سفارش ${inv['ticket_code']}',
+            'debit': total,
+            'credit': 0,
+            'kind': 'invoice',
+            'ticket_id': inv['ticket_id'],
+            'invoice_number': '${inv['number']}',
+            'ref': inv,
+          });
+        }
+        if (disc > 0) {
+          out.add({
+            'date': date,
+            'description': 'تخفیف $kind ${inv['number']} — سفارش ${inv['ticket_code']}',
+            'debit': 0,
+            'credit': disc,
+            'kind': 'discount',
+            'ticket_id': inv['ticket_id'],
+            'invoice_number': '${inv['number']}',
+            'ref': inv,
+          });
+        }
+        // پرداخت‌های همان سفارش — با مقصد و کاربر
+        final pays = await db.rawQuery('''
+          SELECT p.*, u.username
+          FROM payments p LEFT JOIN users u ON u.id = p.user_id
+          WHERE p.ticket_id = ? ORDER BY p.created_at''',
+            [inv['ticket_id']]);
+        for (final pay in pays) {
+          out.add({
+            'date': '${pay['created_at'] ?? ''}',
+            'description': 'دریافت وجه از مشتری — واریز به «${pay['dest_name'] ?? pay['method'] ?? '—'}»'
+                '${(pay['fish_no'] ?? '').toString().isNotEmpty ? ' — فیش ${pay['fish_no']}' : ''}',
+            'debit': 0,
+            'credit': ((pay['amount'] ?? 0) as num).toInt(),
+            'kind': 'payment',
+            'ref': pay,
+            'user': '${pay['username'] ?? '—'}',
+          });
+        }
+      }
+      // دریافت‌های دستی بدون سفارش (عملیات صندوق مستقیم)
+      final ops = await db.rawQuery('''
+        SELECT o.*, u.username
+        FROM account_ops o LEFT JOIN users u ON u.id = o.user_id
+        WHERE o.party_type = 'customer' AND o.party_id = ?
+          AND o.kind = 'receive' AND COALESCE(o.ref_kind,'') = 'manual'
+        ORDER BY o.date''', [pid]);
+      for (final o in ops) {
+        out.add({
+          'date': '${o['date'] ?? ''}',
+          'description': 'دریافت دستی از مشتری — «${o['source_name'] ?? '—'}»',
+          'debit': 0,
+          'credit': ((o['amount'] ?? 0) as num).toInt(),
+          'kind': 'op',
+          'ref': o,
+          'user': '${o['username'] ?? '—'}',
+        });
+      }
+    } else {
+      // فروشنده: فاکتورهای خرید (طلب از ما) + پرداخت‌ها
+      final invs = await db.rawQuery('''
+        SELECT * FROM purchase_invoices
+        WHERE status != 'cancelled' AND vendor_id = ?
+        ORDER BY date''', [pid]);
+      for (final inv in invs) {
+        final total = ((inv['total'] ?? 0) as num).toInt();
+        final disc = ((inv['discount'] ?? 0) as num).toInt();
+        if (total > 0) {
+          out.add({
+            'date': '${inv['date'] ?? ''}',
+            'description': 'فاکتور خرید ${inv['number']} — خرید کالا',
+            'debit': 0,
+            'credit': total,
+            'kind': 'purchase',
+            'ref': inv,
+          });
+        }
+        if (disc > 0) {
+          out.add({
+            'date': '${inv['date'] ?? ''}',
+            'description': 'تخفیف فاکتور خرید ${inv['number']}',
+            'debit': disc,
+            'credit': 0,
+            'kind': 'discount',
+            'ref': inv,
+          });
+        }
+        final pays = await db.rawQuery('''
+          SELECT o.*, u.username
+          FROM account_ops o LEFT JOIN users u ON u.id = o.user_id
+          WHERE o.kind = 'pay' AND o.party_type = 'supplier'
+            AND o.party_id = ? AND o.ref_kind = 'purchase' AND o.ref_id = ?
+          ORDER BY o.date''', [pid, inv['id']]);
+        for (final pay in pays) {
+          out.add({
+            'date': '${pay['date'] ?? ''}',
+            'description': 'پرداخت به فروشنده — از «${pay['source_name'] ?? '—'}»',
+            'debit': ((pay['amount'] ?? 0) as num).toInt(),
+            'credit': 0,
+            'kind': 'payment',
+            'ref': pay,
+            'user': '${pay['username'] ?? '—'}',
+          });
+        }
+      }
+    }
+    // مرتب‌سازی بر اساس تاریخ و مانده جاری (مثبت = بدهکار به ما)
+    out.sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
+    int run = 0;
+    final rowsOut = <Map<String, Object?>>[];
+    for (final r in out) {
       run += ((r['debit'] ?? 0) as num).toInt() -
           ((r['credit'] ?? 0) as num).toInt();
-      final m = {...r, 'balance': run};
-      out.add(m);
+      rowsOut.add({...r, 'balance': run});
     }
     if (!mounted) return;
     setState(() {
-      rows = out;
+      rows = rowsOut;
       balance = run;
+      loading = false;
+    });
+  }
+
+  /// v2.3 (مورد ۷) — جدول جزئیات دفتر حساب: ریز تک‌تک اقلام ردیف
+  Future<void> _showRowDetail(Map<String, Object?> r) async {
+    final kind = '${r['kind'] ?? ''}';
+    final db = await Db.instance();
+    final details = <Widget>[];
+    if (kind == 'invoice' || kind == 'discount') {
+      final tid = (r['ticket_id'] ?? 0) as int?;
+      if (tid != null) {
+        final items = await db.rawQuery('''
+          SELECT ti.*, u.username
+          FROM ticket_items ti LEFT JOIN users u ON u.id = ti.user_id
+          WHERE ti.ticket_id = ? ORDER BY ti.id''', [tid]);
+        for (final it in items) {
+          final type = '${it['item_type'] ?? ''}';
+          final label = type == 'discount'
+              ? 'تخفیف'
+              : type == 'damage'
+                  ? 'خسارت'
+                  : (type == 'piece' ? 'قطعه' : 'خدمت');
+          final price = ((it['price'] ?? 0) as num).toInt();
+          details.add(ListTile(
+            dense: true,
+            leading: Icon(
+                type == 'discount'
+                    ? Icons.percent
+                    : type == 'damage'
+                        ? Icons.warning_amber_rounded
+                        : Icons.inventory_2_outlined,
+                size: 17),
+            title: Text('${it['description']}',
+                style: const TextStyle(fontSize: 12.5)),
+            subtitle: Text(
+                '$label — تعداد ${toPersianDigits('${it['qty']}')} — توسط ${it['username'] ?? '—'}',
+                style: const TextStyle(fontSize: 10.5)),
+            trailing: Text(
+                '${price < 0 ? '-' : ''}${moneyToman(price.abs())}',
+                style: TextStyle(
+                    fontSize: 12,
+                    color: price < 0 ? Colors.green : null)),
+          ));
+        }
+      }
+    } else if (kind == 'payment' || kind == 'op') {
+      final Map<String, Object?> ref = (r['ref'] ?? r) as Map<String, Object?>;
+      details.add(ListTile(
+        dense: true,
+        leading: const Icon(Icons.receipt_long, size: 17),
+        title: Text(r['description'].toString(),
+            style: const TextStyle(fontSize: 12.5)),
+        subtitle: Text(
+            'مبلغ: ${moneyToman((ref['amount'] ?? 0) as num)} — کاربر: ${r['user'] ?? '—'}'
+            '${(ref['fish_no'] ?? '').toString().isNotEmpty ? ' — فیش: ${ref['fish_no']}' : ''}',
+            style: const TextStyle(fontSize: 10.5)),
+      ));
+    } else if (kind == 'purchase') {
+      final Map<String, Object?> ref = (r['ref'] ?? r) as Map<String, Object?>;
+      final items = await db.query('purchase_items',
+          where: 'invoice_id = ?', whereArgs: [ref['id']]);
+      for (final it in items) {
+        details.add(ListTile(
+          dense: true,
+          leading: const Icon(Icons.inventory_2_outlined, size: 17),
+          title: Text('${it['name']}',
+              style: const TextStyle(fontSize: 12.5)),
+          subtitle: Text(
+              'تعداد ${toPersianDigits('${it['qty']}')} — بها ${moneyToman((it['unit_cost'] ?? 0) as num)}',
+              style: const TextStyle(fontSize: 10.5)),
+        ));
+      }
+    }
+    if (!mounted) return;
+    await showDialog(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          icon: const Icon(Icons.table_rows_outlined),
+          title: const Text('جدول جزئیات دفتر حساب'),
+          content: SizedBox(
+            width: 420,
+            child: details.isEmpty
+                ? const Text('جزئیاتی برای این ردیف ثبت نشده است')
+                : SingleChildScrollView(
+                    child: Column(children: details),
+                  ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('بستن')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// v2.3 (مورد ۶) — دفتر حساب صندوق و بانک با جزئیات کاربر
+  List<Map<String, Object?>> cashLedger = [];
+  int cashBalance = 0;
+
+  Future<void> _openCashLedger() async {
+    setState(() => loading = true);
+    final db = await Db.instance();
+    final ops = await db.rawQuery('''
+      SELECT o.*, u.username
+      FROM account_ops o LEFT JOIN users u ON u.id = o.user_id
+      WHERE o.source IN ('cashbox','bank','pos')
+      ORDER BY o.date, o.id
+    ''');
+    int run = 0;
+    final out = <Map<String, Object?>>[];
+    for (final o in ops) {
+      // دریافت از مشتری = ورود به صندوق؛ پرداخت/خرید = خروج
+      final kind = '${o['kind'] ?? ''}';
+      final amount = ((o['amount'] ?? 0) as num).toInt();
+      final isIncome = kind == 'receive';
+      run += isIncome ? amount : -amount;
+      out.add({
+        ...o,
+        'debit': isIncome ? 0 : amount,
+        'credit': isIncome ? amount : 0,
+        'balance': run,
+      });
+    }
+    if (!mounted) return;
+    setState(() {
+      cashLedger = out;
+      cashBalance = run;
       loading = false;
     });
   }
@@ -216,7 +481,7 @@ class _LedgerPageState extends State<LedgerPage> {
           '$dir/ledger_${DateTime.now().millisecondsSinceEpoch}.pdf';
       await File(path).writeAsBytes(await doc.save());
       if (!mounted) return;
-      await ExportSaver.saveGenerated(context, path, 'ledger.pdf');
+      await ExportSaver.printOrSave(context, path, 'ledger.pdf');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -236,6 +501,23 @@ class _LedgerPageState extends State<LedgerPage> {
           const Icon(Icons.menu_book_rounded, size: 20),
           const SizedBox(width: 8),
           AppText('دفتر حساب', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(width: 14),
+          // v2.3 (مورد ۶) — دو سربرگ: اشخاص / صندوق و بانک
+          ChoiceChip(
+              label: const Text('دفتر حساب مشتری / فروشنده'),
+              selected: ledgerMode == 0,
+              onSelected: (_) => setState(() {
+                    ledgerMode = 0;
+                    person = null;
+                  })),
+          const SizedBox(width: 6),
+          ChoiceChip(
+              label: const Text('دفتر حساب صندوق و بانک'),
+              selected: ledgerMode == 1,
+              onSelected: (_) {
+                setState(() => ledgerMode = 1);
+                _openCashLedger();
+              }),
           if (person != null) ...[
             const Spacer(),
             Text('مانده: ${balance > 0 ? 'بدهکار ' : balance < 0 ? 'طلبکار ' : ''}${moneyToman(balance.abs())}',
@@ -250,7 +532,90 @@ class _LedgerPageState extends State<LedgerPage> {
           ],
         ]),
         const SizedBox(height: 8),
-        if (person == null) ...[
+        if (ledgerMode == 1) ...[
+          // ── دفتر حساب صندوق و بانک (مورد ۶) ──
+          Expanded(
+            child: loading
+                ? const Center(child: CircularProgressIndicator())
+                : cashLedger.isEmpty
+                    ? const Center(
+                        child: Text('عملیاتی برای صندوق/بانک ثبت نشده است'))
+                    : ListPagePro<Map<String, Object?>>(
+                        rows: cashLedger,
+                        tableId: 'ledger_cashbank',
+                        searchIndex: (r) =>
+                            '${r['party_name']} ${r['description'] ?? r['note'] ?? ''} ${r['source_name'] ?? ''}',
+                        excelTitle: 'دفتر حساب صندوق و بانک',
+                        excelBaseName: 'ledger_cashbank',
+                        actions: const [],
+                        excelRows: (rs) => excelTable(
+                          ['تاریخ', 'عملیات', 'طرف حساب', 'صندوق/بانک', 'فیش', 'ورود', 'خروج', 'مانده', 'کاربر'],
+                          [
+                            for (final r in rs)
+                              [
+                                shamsiDate(DateTime.tryParse('${r['date']}') ?? DateTime.now()),
+                                '${r['kind'] ?? ''}',
+                                '${r['party_name'] ?? ''}',
+                                '${r['source_name'] ?? ''}',
+                                '${r['fish_no'] ?? ''}',
+                                '${r['credit'] ?? 0}',
+                                '${r['debit'] ?? 0}',
+                                '${r['balance'] ?? 0}',
+                                '${r['username'] ?? '—'}',
+                              ],
+                          ],
+                          ['مانده نهایی', '', '', '', '', '', '', '$cashBalance', ''],
+                        ),
+                        columns: [
+                          ProColumn(label: 'تاریخ',
+                              display: (r) => shamsiDate(
+                                  DateTime.tryParse('${r['date']}') ?? DateTime.now()),
+                              width: 105),
+                          ProColumn(label: 'نوع عملیات',
+                              display: (r) => '${r['kind'] ?? ''}' == 'receive'
+                                  ? 'دریافت وجه از مشتری'
+                                  : '${r['kind'] ?? ''}' == 'pay'
+                                      ? 'پرداخت'
+                                      : '${r['kind'] ?? ''}',
+                              filterable: true, width: 130),
+                          ProColumn(label: 'طرف حساب',
+                              display: (r) => '${r['party_name'] ?? '—'}', width: 150),
+                          ProColumn(label: 'صندوق / بانک / پوز',
+                              display: (r) => '${r['source_name'] ?? '—'}', width: 140),
+                          ProColumn(label: 'فیش',
+                              display: (r) => '${r['fish_no'] ?? ''}'.isEmpty
+                                  ? '—'
+                                  : toPersianDigits('${r['fish_no']}'),
+                              width: 100),
+                          ProColumn(label: 'ورود',
+                              display: (r) => ((r['credit'] ?? 0) as num).toInt() > 0
+                                  ? moneyToman((r['credit'] ?? 0) as num)
+                                  : '',
+                              numeric: (r) => ((r['credit'] ?? 0) as num).toInt(),
+                              width: 120),
+                          ProColumn(label: 'خروج',
+                              display: (r) => ((r['debit'] ?? 0) as num).toInt() > 0
+                                  ? moneyToman((r['debit'] ?? 0) as num)
+                                  : '',
+                              numeric: (r) => ((r['debit'] ?? 0) as num).toInt(),
+                              width: 120),
+                          ProColumn(label: 'مانده',
+                              display: (r) => moneyToman((r['balance'] ?? 0) as num),
+                              numeric: (r) => ((r['balance'] ?? 0) as num).toInt(),
+                              width: 120),
+                          ProColumn(label: 'کاربر ثبت‌کننده',
+                              display: (r) => '${r['username'] ?? '—'}',
+                              filterable: true, width: 120),
+                        ],
+                        onRowTap: (r) => _showRowDetail({
+                          ...r,
+                          'kind': 'op',
+                          'ref': r,
+                          'user': r['username'],
+                        }),
+                      ),
+          ),
+        ] else if (person == null) ...[
           TextField(
             decoration: const InputDecoration(
                 labelText: 'جستجوی نام شخص (مشتری یا فروشنده)',
@@ -276,7 +641,7 @@ class _LedgerPageState extends State<LedgerPage> {
                       style: const TextStyle(fontSize: 11.5)),
                   trailing: p['balance'] != null
                       ? Text(
-                          '${((p['balance'] as num).toInt() > 0 ? 'بدهکار ' : (p['balance'] as num).toInt() < 0 ? 'طلبکار ' : '')}${moneyToman(((p['balance'] ?? 0) as num).toInt().abs())}',
+                          '${(((p['balance'] ?? 0) as num).toInt() > 0 ? 'بدهکار ' : ((p['balance'] ?? 0) as num).toInt() < 0 ? 'طلبکار ' : '')}${moneyToman(((p['balance'] ?? 0) as num).toInt().abs())}',
                           style: const TextStyle(fontSize: 12))
                       : null,
                   onTap: () => _openPerson(p),
@@ -335,6 +700,7 @@ class _LedgerPageState extends State<LedgerPage> {
                     display: (r) => moneyToman((r['balance'] ?? 0) as num),
                     numeric: (r) => ((r['balance'] ?? 0) as num).toInt(), width: 120),
               ],
+              onRowTap: (r) => _showRowDetail(r),
               onPrint: (_) => _printPdf(),
             ),
           ),
@@ -365,9 +731,46 @@ class _DebtorsPageState extends State<DebtorsPage> {
   Future<void> _load() async {
     setState(() => loading = true);
     final all = await AccountingRepo.allParties();
+    // v2.3 (مورد ۸) — بدهی فاکتورهای باز (پیش‌فاکتور/فاکتور، حتی پذیرش بدون
+    // تحویل) به فهرست بدهکاران اضافه می‌شود؛ مانده = مبلغ نهایی باقی‌مانده
+    final db = await Db.instance();
+    final invDebts = await db.rawQuery('''
+      SELECT c.id AS customer_id, c.name AS party_name,
+             COALESCE(SUM(i.total - i.discount - i.paid), 0) AS inv_debt
+      FROM invoices i
+      JOIN tickets t ON t.id = i.ticket_id
+      JOIN customers c ON c.id = t.customer_id
+      WHERE i.status != 'cancelled'
+      GROUP BY c.id HAVING inv_debt > 0
+    ''');
+    final map = <String, Map<String, Object?>>{};
+    for (final r in all) {
+      map['${r['party_type']}#${r['party_id']}'] = {...r, 'inv_debt': 0};
+    }
+    for (final r in invDebts) {
+      final key = 'customer#${r['customer_id']}';
+      final existing = map[key];
+      if (existing != null) {
+        existing['inv_debt'] = ((r['inv_debt'] ?? 0) as num).toInt();
+        // بدهکاری واقعی = بزرگ‌ترِ مانده دفتر و بدهی فاکتورها
+        final bal = ((existing['balance'] ?? 0) as num).toInt();
+        final inv = ((r['inv_debt'] ?? 0) as num).toInt();
+        existing['balance'] = bal > inv ? bal : inv;
+      } else {
+        map[key] = {
+          'party_type': 'customer',
+          'party_id': r['customer_id'],
+          'party_name': r['party_name'],
+          'd': 0,
+          'c': 0,
+          'balance': (r['inv_debt'] ?? 0) as int,
+          'inv_debt': (r['inv_debt'] ?? 0) as int,
+        };
+      }
+    }
     if (!mounted) return;
     setState(() {
-      rows = all;
+      rows = map.values.toList();
       loading = false;
     });
   }
@@ -487,6 +890,51 @@ class _PnlPageState extends State<PnlPage> {
     });
   }
 
+  /// v2.3 — دیالوگ مقایسه دو دوره با تقویم شمسی
+  Future<(DateTime, DateTime)?> _comparePeriodDialog() async {
+    DateTime? f = cmpFrom;
+    DateTime? t = cmpTo;
+    return showDialog<(DateTime, DateTime)>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, setD) => AlertDialog(
+            icon: const Icon(Icons.compare_arrows),
+            title: const Text('مقایسه با دوره دیگر'),
+            content: SizedBox(
+              width: 340,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ShamsiDateField(
+                  label: 'از تاریخ دوره دوم (شمسی)',
+                  initial: f,
+                  onChanged: (d) => setD(() => f = d),
+                ),
+                const SizedBox(height: 8),
+                ShamsiDateField(
+                  label: 'تا تاریخ دوره دوم (شمسی)',
+                  initial: t,
+                  onChanged: (d) => setD(() => t = d),
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('انصراف')),
+              FilledButton(
+                onPressed: (f != null && t != null)
+                    ? () => Navigator.pop(ctx, (f!, t!))
+                    : null,
+                child: const Text('مقایسه'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   void _preset(int days) {
     setState(() {
       to = DateTime.now();
@@ -574,25 +1022,30 @@ class _PnlPageState extends State<PnlPage> {
                 selected: false,
                 onSelected: (_) => _preset(days),
               ),
-          OutlinedButton.icon(
-            icon: const Icon(Icons.date_range, size: 15),
-            label: Text(
-                'بازه: ${shamsiDate(from)} تا ${shamsiDate(to)}'),
-            onPressed: () async {
-              final picked = await showDateRangePicker(
-                context: context,
-                firstDate: DateTime(2015),
-                lastDate: DateTime(2030),
-                initialDateRange: DateTimeRange(start: from, end: to),
-              );
-              if (picked != null) {
-                setState(() {
-                  from = picked.start;
-                  to = picked.end;
-                });
+          // v2.3 (مورد ۹) — انتخاب بازه با تقویم شمسی دقیقا مثل فرم پذیرش
+          SizedBox(
+            width: 170,
+            child: ShamsiDateField(
+              label: 'از تاریخ (شمسی)',
+              initial: from,
+              onChanged: (d) {
+                if (d == null) return;
+                setState(() => from = d);
                 _load();
-              }
-            },
+              },
+            ),
+          ),
+          SizedBox(
+            width: 170,
+            child: ShamsiDateField(
+              label: 'تا تاریخ (شمسی)',
+              initial: to,
+              onChanged: (d) {
+                if (d == null) return;
+                setState(() => to = d);
+                _load();
+              },
+            ),
           ),
           OutlinedButton.icon(
             icon: const Icon(Icons.compare_arrows, size: 15),
@@ -608,15 +1061,12 @@ class _PnlPageState extends State<PnlPage> {
                 _load();
                 return;
               }
-              final picked = await showDateRangePicker(
-                context: context,
-                firstDate: DateTime(2015),
-                lastDate: DateTime(2030),
-              );
-              if (picked != null) {
+              // v2.3 — مقایسه با دوره دیگر با تقویم شمسی
+              final cmpRes = await _comparePeriodDialog();
+              if (cmpRes != null) {
                 setState(() {
-                  cmpFrom = picked.start;
-                  cmpTo = picked.end;
+                  cmpFrom = cmpRes.$1;
+                  cmpTo = cmpRes.$2;
                 });
                 _load();
               }

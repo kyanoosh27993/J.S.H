@@ -342,6 +342,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
       qty: qty,
       price: price,
       warrantyMonths: monthsOut,
+      userId: AppSession.I.currentUser?.id,
     ));
     itemDesc.clear();
     itemPrice.clear();
@@ -409,6 +410,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
       description: pick.name,
       qty: pick.qty,
       price: effective,
+      userId: AppSession.I.currentUser?.id,
     ));
     try {
       await AccountingService.consumePart(

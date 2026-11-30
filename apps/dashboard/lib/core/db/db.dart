@@ -204,6 +204,13 @@ CREATE TABLE IF NOT EXISTS warranty_adjusts (
   created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_warranty_adjusts_ticket ON warranty_adjusts(ticket_id);
+CREATE TABLE IF NOT EXISTS report_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  config TEXT NOT NULL,
+  created_by INTEGER,
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS audit_log (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   action TEXT NOT NULL,
@@ -459,6 +466,13 @@ class Db {
     };
     // ستون‌های عددی/NULL
     final intCols = <String, List<String>>{
+      // v2.3 — کاربر ثبت‌کننده برای LOGFILE و جزئیات دفتر حساب
+      'audit_log': [
+        'user_id',
+      ],
+      'ticket_items': [
+        'user_id',
+      ],
       // v2.2 — مقصد دقیق واریز (کدام صندوق/پوز/بانک)
       'payments': [
         'dest_id',

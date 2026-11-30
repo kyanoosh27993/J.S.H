@@ -6,6 +6,7 @@ library;
 import 'dart:io';
 import 'dart:ui' as ui show ImageFilter;
 
+import '../../core/services/menu_order.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
@@ -39,6 +40,9 @@ import '../accounting/cash_ops_page.dart';
 import '../accounting/reports_page.dart';
 import '../accounting/purchase_page.dart';
 import '../accounting/warehouse_reports_page.dart';
+import '../accounting/parts_page.dart';
+import '../reports/report_builder_page.dart';
+import '../reports/logfile_page.dart';
 import '../accounting/pending_pages.dart';
 import '../settings/theme_settings.dart';
 import '../support/support.dart';
@@ -83,9 +87,159 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    // v2.3 (مورد ۱) — ترتیب شخصی منوها و زیرمنوها
+    MenuOrder.load().then((_) {
+      if (!mounted) return;
+      _rebuildItemsFromDefault();
+      MenuOrder.applyTo(_items, (it) => it.label, (it) => it.sections);
+      setState(() {});
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showExpiryNoticeIfAny();
     });
+  }
+
+  /// v2.3 (مورد ۱) — دیالوگ جابجایی منوها و زیرمنوها
+  Future<void> _openMenuOrderDialog() async {
+    final labels = [for (final it in _items) it.label];
+    final secs = <String, List<String>>{
+      for (final it in _items) it.label: List.of(it.sections),
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, setD) => AlertDialog(
+            icon: const Icon(Icons.format_list_numbered),
+            title: const Text('ترتیب منوها و زیرمنوها'),
+            content: SizedBox(
+              width: 430,
+              height: 420,
+              child: ReorderableListView.builder(
+                itemCount: labels.length,
+                onReorder: (oldI, newI) {
+                  setD(() {
+                    if (newI > oldI) newI -= 1;
+                    final x = labels.removeAt(oldI);
+                    labels.insert(newI, x);
+                  });
+                },
+                itemBuilder: (ctx, i) {
+                  final label = labels[i];
+                  final sub = secs[label] ?? const <String>[];
+                  return Card(
+                    key: ValueKey(label),
+                    margin: const EdgeInsets.symmetric(vertical: 3),
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.drag_handle, size: 18),
+                      title: Text(label, style: const TextStyle(fontSize: 13)),
+                      subtitle: sub.isEmpty
+                          ? null
+                          : Text(
+                              'زیرمنوها: ${sub.join('، ')}',
+                              style: const TextStyle(fontSize: 10.5),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                      trailing: sub.isEmpty
+                          ? null
+                          : IconButton(
+                              icon: const Icon(Icons.low_priority, size: 18),
+                              tooltip: 'مرتب‌سازی زیرمنوها',
+                              onPressed: () async {
+                                await _reorderSubmenuDialog(
+                                    ctx, label, secs[label]!, () => setD(() {}));
+                              },
+                            ),
+                    ),
+                  );
+                },
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () async {
+                  await MenuOrder.save(const [], const {});
+                  setD(() {
+                    labels.clear();
+                    labels.addAll([for (final it in _items) it.label]);
+                    for (final it in _items) {
+                      secs[it.label] = List.of(it.sections);
+                    }
+                  });
+                },
+                child: const Text('بازگشت به پیش‌فرض'),
+              ),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('انصراف')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('ذخیره ترتیب')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok == true) {
+      await MenuOrder.save(labels, secs);
+      _rebuildItemsFromDefault();
+      MenuOrder.applyTo(_items, (it) => it.label, (it) => it.sections);
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _reorderSubmenuDialog(BuildContext outerCtx, String menuLabel,
+      List<String> subs, void Function() onDone) async {
+    final list = List.of(subs);
+    final ok = await showDialog<bool>(
+      context: outerCtx,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, setD) => AlertDialog(
+            title: Text('ترتیب زیرمنوهای «$menuLabel»',
+                style: const TextStyle(fontSize: 15)),
+            content: SizedBox(
+              width: 340,
+              height: 300,
+              child: ReorderableListView.builder(
+                itemCount: list.length,
+                onReorder: (oldI, newI) {
+                  setD(() {
+                    if (newI > oldI) newI -= 1;
+                    final x = list.removeAt(oldI);
+                    list.insert(newI, x);
+                  });
+                },
+                itemBuilder: (ctx, i) => ListTile(
+                  key: ValueKey('sub_$i${list[i]}'),
+                  dense: true,
+                  leading: const Icon(Icons.drag_handle, size: 17),
+                  title: Text(list[i], style: const TextStyle(fontSize: 12.5)),
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('انصراف')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('ذخیره')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok == true) {
+      subs
+        ..clear()
+        ..addAll(list);
+      onDone();
+    }
   }
 
   void _showExpiryNoticeIfAny() {
@@ -117,7 +271,9 @@ class _MainShellState extends State<MainShell> {
   }
 
   // v0.12.4 — منوی «اتصال موبایل» دسکتاپ و «اسکن و دوربین» اندروید (فقط یکی)
-  static final List<_NavItem> _items = <_NavItem>[
+  // v2.3 — منبع منو const است؛ نسخه پویا (تکثیرشده) برای ترتیب شناور کاربر
+  // static final — شامل شرط پلتفرم است و const نمی‌تواند باشد
+  static final List<_NavItem> _defaultItems = <_NavItem>[
     ...const <_NavItem>[
     _NavItem(Icons.dashboard_rounded, 'خانه',
         permKey: 'page.home',
@@ -186,7 +342,27 @@ class _MainShellState extends State<MainShell> {
       _NavItem(Icons.qr_code_scanner_rounded, 'اسکن و دوربین',
           permKey: 'page.mobilelink',
           sections: ['اسکن بارکد/QR', 'عکس برای سفارش', 'انتخاب سند']),
-    // ═══ نسخه ۰.۱۵ — حسابداری و انبارداری ═══
+  ];
+
+  /// نسخه پویا — ترتیب‌پذیر با ترجیح کاربر (مورد ۱)
+  static List<_NavItem> _items = _buildItems();
+
+  static List<_NavItem> _buildItems() {
+    _rebuildItemsFromDefault();
+    return _items;
+  }
+
+  @visibleForTesting
+  static void _rebuildItemsFromDefault() {
+    _items = [
+      for (final it in [..._defaultItems, ..._restItems])
+        _NavItem(it.icon, it.label,
+            permKey: it.permKey, sections: List.of(it.sections)),
+    ];
+  }
+
+  // ═══ نسخه ۰.۱۵ — حسابداری و انبارداری ═══
+  static final List<_NavItem> _restItems = <_NavItem>[
     _NavItem(Icons.shopping_cart_rounded, 'فاکتور خرید',
         permKey: 'page.orders',
         sections: ['لیست فاکتورها', 'ثبت فاکتور جدید', 'هزینه سربار']),
@@ -208,6 +384,18 @@ class _MainShellState extends State<MainShell> {
     _NavItem(Icons.category_rounded, 'تعاریف پایه',
         permKey: 'page.settings',
         sections: ['انبارها', 'صندوق‌ها', 'حساب‌های بانکی', 'واحدها', 'فروشندگان']),
+    // v2.3 — تعریف کالا از داخل برنامه (مورد ۱۵ گزارش کاربر)
+    _NavItem(Icons.inventory_rounded, 'کالاها',
+        permKey: 'page.orders',
+        sections: ['تعریف کالا', 'موجودی به تفکیک انبار', 'خروجی اکسل']),
+    // v2.3 — گزارش‌ساز (قابلیت‌های سبک Crystal Reports — مورد ۳)
+    _NavItem(Icons.query_stats_rounded, 'گزارش‌ساز',
+        permKey: 'page.invoices',
+        sections: ['۱۲ منبع داده', 'فیلد/فیلتر/گروه‌بندی', 'قالب‌ها', 'خروجی PDF/اکسل']),
+    // v2.3 — گزارش LOGFILE با گیت مجوز (مورد ۵)
+    _NavItem(Icons.fact_check_rounded, 'LOGFILE',
+        permKey: 'page.logfile',
+        sections: ['انتخاب کاربر', 'بازه شمسی', 'خروجی PDF/اکسل']),
     _NavItem(Icons.menu_book_rounded, 'دفتر حساب',
         permKey: 'page.invoices',
         sections: ['جستجوی شخص', 'ریز اقلام حساب', 'چاپ PDF', 'اکسل']),
@@ -297,6 +485,13 @@ class _MainShellState extends State<MainShell> {
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
           centerTitle: false,
           actions: [
+            // v2.3 (مورد ۱) — جابجایی منوها و زیرمنوها
+            IconButton(
+              tooltip: 'ترتیب منوها و زیرمنوها',
+              icon: Icon(Icons.format_list_numbered,
+                  size: 20, color: p.textSecondary),
+              onPressed: _openMenuOrderDialog,
+            ),
             if (item.sections.isNotEmpty)
               PopupMenuButton<String>(
                 tooltip: 'بخش‌های ${item.label}',
@@ -886,6 +1081,12 @@ class _MainShellState extends State<MainShell> {
         return const WarehouseReportsPage();
       case 'تعاریف پایه':
         return const DefinitionsPage();
+      case 'کالاها':
+        return const PartsPage();
+      case 'گزارش‌ساز':
+        return const ReportBuilderPage();
+      case 'LOGFILE':
+        return const LogfilePage();
       case 'دفتر حساب':
         return const LedgerPage();
       case 'بدهکاران و بستانکاران':

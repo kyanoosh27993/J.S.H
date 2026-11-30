@@ -26,13 +26,20 @@ class _CashRow {
   final String customer;
   final Map<String, Object?>? invoice;
   final DateTime? warrantyEnd;
-  _CashRow(this.ticket, this.customer, this.invoice, {this.warrantyEnd});
+  final int itemsSum; // v2.3 — جمع اقلام سفارش (برای ردیف‌های بدون سند)
+  _CashRow(this.ticket, this.customer, this.invoice, this.itemsSum,
+      {this.warrantyEnd});
   // v2.2 — برای ثبت دریافت وجه با مقصد دقیق
   int? get customerId => ticket.customerId;
   String get customerName => customer;
-  int get total => ((invoice?['total'] ?? 0) as int) == 0
-      ? ticket.estimateAmount
-      : (invoice?['total'] ?? 0) as int;
+  int get total {
+    final invTotal = ((invoice?['total'] ?? 0) as int);
+    if (invTotal > 0) return invTotal;
+    // v2.3 (مورد ۱۰) — سفارش بدون سند: جمع اقلام یا برآورد — هرکدام بزرگ‌تر
+    return itemsSum > ticket.estimateAmount
+        ? itemsSum
+        : ticket.estimateAmount;
+  }
   int get paid => (invoice?['paid'] ?? 0) as int;
   int get discount => (invoice?['discount'] ?? 0) as int;
   int get remaining => total - discount - paid;
@@ -78,6 +85,15 @@ class _CashboxPageState extends State<CashboxPage> {
       final end = DateTime.tryParse('${w['end_date']}');
       if (tid > 0 && end != null) warrantyEnds[tid] = end;
     }
+    // v2.3 (مورد ۱۰) — جمع اقلام هر سفارش برای ردیف‌های بدون سند مالی
+    final itemSums = <int, int>{};
+    final sumRows = await db.rawQuery(
+        'SELECT ticket_id, SUM(price * qty) s FROM ticket_items '
+        "WHERE COALESCE(item_type,'') <> 'damage' GROUP BY ticket_id");
+    for (final r in sumRows) {
+      final tid = (r['ticket_id'] ?? 0) as int;
+      itemSums[tid] = ((r['s'] ?? 0) as num).toInt();
+    }
     final out = <_CashRow>[];
     for (final t in tickets) {
       final inv = invoices[t.id];
@@ -85,6 +101,7 @@ class _CashboxPageState extends State<CashboxPage> {
         t,
         cNames[t.customerId] ?? '-',
         inv,
+        itemSums[t.id] ?? 0,
         warrantyEnd: warrantyEnds[t.id],
       ));
     }
@@ -121,9 +138,17 @@ class _CashboxPageState extends State<CashboxPage> {
       // هنوز سندی ندارد — پیش‌فاکتور بساز
       await InvoiceRepo.createFromTicket(
           ticket: row.ticket, kind: InvoiceRepo.kindPre);
+      final db = await Db.instance();
       final invoices = await InvoiceRepo.allByTicketMap();
       final inv = invoices[row.ticket.id];
-      if (inv != null) row = _CashRow(row.ticket, row.customer, inv);
+      if (inv != null) {
+        final sumRows = await db.rawQuery(
+            'SELECT COALESCE(SUM(price * qty), 0) s FROM ticket_items '
+            "WHERE ticket_id = ? AND COALESCE(item_type,'') <> 'damage'",
+            [row.ticket.id]);
+        row = _CashRow(row.ticket, row.customer, inv,
+            ((sumRows.first['s'] ?? 0) as num).toInt());
+      }
     }
     if (!mounted) return;
     final amountCtrl = TextEditingController(text: '${row.remaining}');
@@ -131,7 +156,9 @@ class _CashboxPageState extends State<CashboxPage> {
       final invoices = await InvoiceRepo.allByTicketMap();
       final inv = invoices[row.ticket.id];
       sbSet(() {
-        if (inv != null) row = _CashRow(row.ticket, row.customer, inv);
+        if (inv != null) {
+          row = _CashRow(row.ticket, row.customer, inv, row.itemsSum);
+        }
         amountCtrl.text = '${row.remaining > 0 ? row.remaining : 0}';
       });
     }
@@ -405,6 +432,7 @@ class _CashboxPageState extends State<CashboxPage> {
       description: pick.name,
       qty: pick.qty,
       price: effective,
+      userId: AppSession.I.currentUser?.id,
     ));
     try {
       await AccountingService.consumePart(

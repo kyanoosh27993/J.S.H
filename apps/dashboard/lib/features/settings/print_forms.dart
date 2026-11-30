@@ -130,7 +130,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
         items: items,
       );
       if (!mounted) return;
-      await ExportSaver.saveGenerated(context, path, 'print-form-test.pdf');
+      // v2.3 — چاپ مستقیم یا ذخیره در مسیر دلخواه (بدون Explorer)
+      await ExportSaver.printOrSave(context, path, 'print-form-test.pdf');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(

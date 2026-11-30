@@ -63,12 +63,14 @@ class SupervisorService {
 
 /// ثبت رویدادهای حساس امنیتی
 class AuditRepo {
-  static Future<void> log(String action, String detail) async {
+  static Future<void> log(String action, String detail, {int? userId}) async {
     try {
       final db = await Db.instance();
       await db.insert('audit_log', {
         'action': action,
         'detail': detail,
+        // v2.3 — کاربر ثبت‌کننده برای گزارش LOGFILE
+        'user_id': userId,
         'created_at': DateTime.now().toIso8601String(),
       });
     } catch (_) {}

@@ -3,7 +3,9 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/services/assistant_registry.dart';
 import '../../core/services/assistant_service.dart';
+import '../../core/utils.dart';
 
 class AssistantPage extends StatefulWidget {
   const AssistantPage({super.key});
@@ -24,6 +26,51 @@ class _AssistantPageState extends State<AssistantPage> {
   final inputCtrl = TextEditingController();
   bool busy = false;
   final scrollCtrl = ScrollController();
+  // v2.3 (مورد ۱۲) — فهرست سریع دستورها با جستجو
+  bool _commandsOpen = false;
+  String _cmdQuery = '';
+
+  List<AssistantRegistryAction> get _allCommands {
+    AssistantRegistry.ensureSeeded();
+    return AssistantRegistry.items;
+  }
+
+  List<AssistantRegistryAction> get _filteredCommands {
+    final q = _cmdQuery.trim().toLowerCase();
+    if (q.isEmpty) return _allCommands;
+    return _allCommands
+        .where((a) =>
+            a.titleFa.toLowerCase().contains(q) ||
+            a.module.toLowerCase().contains(q))
+        .toList();
+  }
+
+  IconData _moduleIcon(String m) {
+    switch (m) {
+      case 'خرید':
+        return Icons.shopping_cart_outlined;
+      case 'فروش':
+        return Icons.sell_outlined;
+      case 'انبار':
+        return Icons.inventory_2_outlined;
+      case 'مشتریان':
+        return Icons.people_outline;
+      case 'مالی و صندوق':
+        return Icons.account_balance_outlined;
+      case 'سفارش‌ها':
+        return Icons.reorder;
+      case 'گارانتی':
+        return Icons.verified_user_outlined;
+      case 'یادآوری‌ها':
+        return Icons.alarm;
+      case 'تقویم':
+        return Icons.calendar_month;
+      case 'سیستم':
+        return Icons.settings_outlined;
+      default:
+        return Icons.auto_awesome;
+    }
+  }
 
   @override
   void dispose() {
@@ -98,6 +145,63 @@ class _AssistantPageState extends State<AssistantPage> {
               ),
             ),
             if (busy) const LinearProgressIndicator(minHeight: 2),
+            // v2.3 (مورد ۱۲) — لیست سریع ۸۰+ دستور با جستجو؛ با کلیک، دستیار
+            // همان دستور را اجرا می‌کند تا کاربر کمتر تایپ کند
+            TextButton.icon(
+              icon: Icon(_commandsOpen
+                  ? Icons.expand_less
+                  : Icons.format_list_bulleted),
+              label: Text(_commandsOpen
+                  ? 'بستن فهرست ${toPersianDigits('${_allCommands.length}')} دستور'
+                  : 'فهرست ${toPersianDigits('${_allCommands.length}')} دستور سریع (با جستجو)'),
+              onPressed: () => setState(() => _commandsOpen = !_commandsOpen),
+            ),
+            if (_commandsOpen)
+              Container(
+                height: 210,
+                margin: const EdgeInsets.only(bottom: 8),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                      color: Theme.of(context).colorScheme.outline, width: 0.6),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(children: [
+                  Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: TextField(
+                      onChanged: (v) => setState(() => _cmdQuery = v),
+                      decoration: const InputDecoration(
+                        prefixIcon: Icon(Icons.search, size: 18),
+                        hintText: 'جستجو در دستورها...',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: _filteredCommands.length,
+                      itemBuilder: (_, i) {
+                        final a = _filteredCommands[i];
+                        return ListTile(
+                          dense: true,
+                          visualDensity: VisualDensity.compact,
+                          leading: Icon(_moduleIcon(a.module), size: 17),
+                          title: Text(a.titleFa,
+                              style: const TextStyle(fontSize: 12.5)),
+                          subtitle: Text(a.module,
+                              style: const TextStyle(fontSize: 10)),
+                          trailing: const Icon(Icons.play_arrow, size: 16),
+                          onTap: () {
+                            inputCtrl.text = a.titleFa;
+                            _send();
+                          },
+                        );
+                      },
+                    ),
+                  ),
+                ]),
+              ),
             // دکمه‌های سریع — کارهای روتین پرکاربرد
             Wrap(
               spacing: 6,

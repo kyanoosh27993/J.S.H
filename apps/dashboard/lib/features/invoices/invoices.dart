@@ -287,7 +287,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
           final path = await PrintFormService.build(
               t: tpl, data: data, items: items);
           if (!mounted) return;
-          await ExportSaver.saveGenerated(context, path, 'invoice.pdf');
+          await ExportSaver.printOrSave(context, path, 'invoice.pdf');
           return;
         }
       } catch (_) {

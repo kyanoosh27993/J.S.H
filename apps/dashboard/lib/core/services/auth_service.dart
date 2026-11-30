@@ -44,6 +44,7 @@ class PermPages {
     {'key': 'page.theme', 'label': 'تم و ظاهر'},
     {'key': 'page.support', 'label': 'پشتیبانی'},
     {'key': 'page.mobilelink', 'label': 'اتصال موبایل / اسکن'},
+    {'key': 'page.logfile', 'label': 'گزارش LOGFILE'},
   ];
 
   static String labelOf(String key) => all

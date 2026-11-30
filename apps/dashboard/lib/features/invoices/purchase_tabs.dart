@@ -120,7 +120,7 @@ class _PurchaseTabViewState extends State<PurchaseTabView> {
               ? 'PDF با قالب «${PrintFormService.forms[tplKey]}» ساخته شد — در برنامه PDF گزینه Print را بزنید'
               : 'PDF با قالب «${PrintFormService.forms[tplKey]}» ذخیره شد: $path'),
         ));
-        await ExportSaver.saveGenerated(context, path, 'purchase-invoice.pdf');
+        await ExportSaver.printOrSave(context, path, 'purchase-invoice.pdf');
         return;
       } catch (_) {
         // خطا در قالب — به PDF سربرگ‌دار پیش‌فرض برمی‌گردیم
@@ -143,7 +143,7 @@ class _PurchaseTabViewState extends State<PurchaseTabView> {
             ? 'PDF برای پرینت ساخته شد — در پنجره برنامه PDF گزینه Print را بزنید'
             : 'PDF ذخیره شد: $path'),
       ));
-      await ExportSaver.saveGenerated(context, path, 'purchase-invoice.pdf');
+      await ExportSaver.printOrSave(context, path, 'purchase-invoice.pdf');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)

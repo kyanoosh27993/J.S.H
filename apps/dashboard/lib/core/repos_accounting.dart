@@ -842,12 +842,14 @@ class AccountingService {
       DateTime from, DateTime to) async {
     final db = await Db.instance();
     final toExcl = to.add(const Duration(days: 1));
+    // v2.3 (مورد ۹) — پیش‌فاکتورها (پذیرش‌های ثبت‌شده) هم در درآمد حساب
+    // می‌شوند؛ قبلا فقط kind='final' بود و پذیرش‌های باز صفر نشان می‌داد
     final invs = await db.rawQuery('''
 SELECT i.*, t.created_by, u.username
 FROM invoices i
 LEFT JOIN tickets t ON t.id = i.ticket_id
 LEFT JOIN users u ON u.id = t.created_by
-WHERE i.kind='final' AND i.status!='cancelled'
+WHERE i.kind IN ('pre','final') AND i.status!='cancelled'
   AND i.issued_at >= ? AND i.issued_at < ?''', [
       from.toIso8601String(),
       toExcl.toIso8601String(),
@@ -871,6 +873,15 @@ WHERE i.kind='final' AND i.status!='cancelled'
       m['damage'] = m['damage']! + dmg;
     }
     final profit = revenue - discounts - damages - cogs;
+    // v2.3 — بهای تمام‌شده واقعی: جمع بها خروج قطعات از انبار در بازه
+    final moveRows = await db.rawQuery('''
+SELECT COALESCE(SUM(cost_price * qty), 0) c
+FROM inventory_moves
+WHERE kind = 'out' AND date >= ? AND date < ?''', [
+      from.toIso8601String(),
+      toExcl.toIso8601String(),
+    ]);
+    final realCogs = ((moveRows.first['c'] ?? 0) as num).toInt();
     // بهای تمام‌شده صفر = میانگین خرید ثبت‌شده قطعات به‌عنوان جایگزین
     int fallbackCogs = 0;
     if (cogs == 0) {
@@ -887,13 +898,16 @@ WHERE i.kind='final' AND i.status!='cancelled'
       ]);
       fallbackCogs = ((rows.first['c'] ?? 0) as num).toInt();
     }
+    // v2.3 — بزرگ‌ترین بهای واقعی میان سند، خروج انبار و میانگین خرید
+    final bestCogs = [cogs, realCogs, fallbackCogs]
+        .reduce((a, b) => a > b ? a : b);
     return {
       'from': from,
       'to': to,
       'revenue': revenue,
       'discounts': discounts,
       'damages': damages,
-      'cogs': cogs > 0 ? cogs : fallbackCogs,
+      'cogs': bestCogs,
       'profit': profit - (cogs == 0 ? fallbackCogs : 0),
       'byUser': byUser,
       'invoiceCount': invs.length,
