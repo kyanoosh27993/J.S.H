@@ -154,6 +154,13 @@ bool Win32Window::Create(const std::wstring& title,
   // v2.1 — آیکن صریح پنجره با اندازه‌های واقعی سیستم: LoadImage با
   // SM_CXICON/SM_CXSMSICON؛ آیکن کوچک درست = آیکن درست تسک‌بار روی هر DPI.
   // (v0.15.1 فقط WM_SETICON با LoadIcon اندازه پیش‌فرض می‌فرستاد.)
+  // SM_CXSMSICON/SM_CYSMSICON در برخی تنظیمات NTDDI تعریف نمی‌شوند — فالبک:
+#ifndef SM_CXSMSICON
+#define SM_CXSMSICON 49
+#endif
+#ifndef SM_CYSMSICON
+#define SM_CYSMSICON 50
+#endif
   const HINSTANCE hinst = GetModuleHandle(nullptr);
   const HICON icon_big = static_cast<HICON>(LoadImage(
       hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
