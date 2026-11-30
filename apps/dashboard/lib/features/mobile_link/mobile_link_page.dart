@@ -2,9 +2,11 @@
 /// و فهرست گوشی‌های متصل. فقط روی دسکتاپ معنا دارد.
 library;
 
-import 'dart:io';
-
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+
+import '../../core/services/sync_service.dart';
+import '../../core/utils.dart';
 
 import '../../shared/widgets/qr_box.dart';
 
@@ -19,6 +21,10 @@ class MobileLinkPage extends StatefulWidget {
 }
 
 class _MobileLinkPageState extends State<MobileLinkPage> {
+  // نسخه ۳ — بند ۶: IP انتخابی برای QR — پیش‌فرض نخستین IP با احتمال درست
+  String? selectedIp;
+  String syncMsg = '';
+
   @override
   void initState() {
     super.initState();
@@ -34,6 +40,13 @@ class _MobileLinkPageState extends State<MobileLinkPage> {
 
   void _refresh() {
     if (mounted) setState(() {});
+  }
+
+  // نسخه ۳ — بند ۲۶: سینک دستی از صفحه اتصال موبایل
+  Future<void> _syncNow() async {
+    setState(() => syncMsg = 'در حال سینک…');
+    final msg = await SyncService.syncNow(manual: true);
+    if (mounted) setState(() => syncMsg = msg);
   }
 
   Future<void> _toggle() async {
@@ -85,9 +98,53 @@ class _MobileLinkPageState extends State<MobileLinkPage> {
                 children: [
                   const Text('آدرس شبکه لوکال:',
                       style: TextStyle(fontWeight: FontWeight.bold)),
-                  SelectableText(st.url,
-                      style: const TextStyle(
-                          fontSize: 16, fontWeight: FontWeight.bold)),
+                  // نسخه ۳ — بند ۶: همه IPهای شبکه + کپی + انتخاب برای QR
+                  for (final ip in st.ips)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 3),
+                      child: Row(children: [
+                        Expanded(
+                          child: SelectableText('http://$ip:${st.port}',
+                              style: TextStyle(
+                                  fontSize: 15,
+                                  fontWeight: selectedIp == ip || st.ips.length == 1
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                  color: selectedIp == ip || st.ips.length == 1
+                                      ? null
+                                      : Theme.of(context).hintColor)),
+                        ),
+                        IconButton(
+                          tooltip: 'کپی آدرس',
+                          icon: const Icon(Icons.copy, size: 17),
+                          onPressed: () async {
+                            await Clipboard.setData(
+                                ClipboardData(text: 'http://$ip:${st.port}'));
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(content: Text('کپی شد: http://$ip:${st.port}')));
+                            }
+                          },
+                        ),
+                        if (st.ips.length > 1)
+                          Radio<String>(
+                            value: ip,
+                            groupValue: selectedIp ?? st.ips.firstOrNull,
+                            onChanged: (v) => setState(() => selectedIp = v),
+                          ),
+                      ]),
+                    ),
+                  if (st.ips.isEmpty)
+                    const SelectableText('http://<IP-سیستم>:3000 — شبکه‌ای پیدا نشد'),
+                  if (st.ips.length > 1)
+                    const Text('اگر گوشی به آدرس اول وصل نشد، IP دوم را انتخاب کنید '
+                        '(مثلاً وقتی کارت شبکه مجازی/وات‌مارک فعال است).',
+                        style: TextStyle(fontSize: 11.5, color: Colors.grey)),
+                  const SizedBox(height: 6),
+                  const Text('اگر آدرس در گوشی باز نشد: قانون فایروال هنگام شروع سرور '
+                      'ثبت می‌شود؛ در نصب «همه کاربران» یک‌بار برنامه را با '
+                      'اجازه مدیر اجرا کنید.',
+                      style: TextStyle(fontSize: 11.5, color: Colors.grey)),
                   const SizedBox(height: 12),
                   const Text('کد جفت‌سازی (هر بار شروع سرور نو می‌شود):',
                       style: TextStyle(fontWeight: FontWeight.bold)),
@@ -106,8 +163,31 @@ class _MobileLinkPageState extends State<MobileLinkPage> {
                         style: TextStyle(fontWeight: FontWeight.bold)),
                     const SizedBox(height: 6),
                     QrBox(
-                      data: 'JSH-PAIR:${st.url}|${st.pairingCode}',
-                      size: 120,
+                      // نسخه ۳ — بند ۶: QR با IP انتخاب‌شده (پیش‌فرض بهترین IP)
+                      data: 'JSH-PAIR:http://${selectedIp ?? st.lanIp}:${st.port}'
+                          '|${st.pairingCode}',
+                      size: 130,
+                    ),
+                    const SizedBox(height: 8),
+                    // نسخه ۳ — بند ۲۶: سینک دستی از همین صفحه
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                      OutlinedButton.icon(
+                        onPressed: _syncNow,
+                        icon: const Icon(Icons.sync, size: 17),
+                        label: const Text('سینک با گوشی‌ها',
+                            style: TextStyle(fontSize: 12.5)),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(child: Text(syncMsg,
+                          style: const TextStyle(fontSize: 12))),
+                    ]),
+                    ValueListenableBuilder<SyncStatus>(
+                      valueListenable: SyncService.status,
+                      builder: (c, s, _) => Text(
+                        'آخرین سینک: ${s.lastSync == null ? '—' : shamsiDateTime(s.lastSync!)}'
+                        ' • در انتظار ارسال: ${toPersianDigits('${s.pendingCount}')}',
+                        style: const TextStyle(fontSize: 11.5, color: Colors.grey),
+                      ),
                     ),
                   ],
                 ],

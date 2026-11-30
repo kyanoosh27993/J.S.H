@@ -7,6 +7,7 @@ import 'dart:io';
 import 'dart:ui' as ui show ImageFilter;
 
 import '../../core/services/menu_order.dart';
+import '../../core/services/sync_service.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
@@ -88,6 +89,12 @@ class _MainShellState extends State<MainShell> {
   void initState() {
     super.initState();
     // v2.3 (مورد ۱) — ترتیب شخصی منوها و زیرمنوها
+    // نسخه ۳ — فاز ۴ (بند ۲۶): سینک خودکار اندروید با ویندوز —
+    // هنگام ورود کل داده ویندوز روی گوشی می‌آید و هر ۳ دقیقه تجمیع می‌شود
+    if (!kIsWeb && Platform.isAndroid) {
+      SyncService.startLoop();
+      SyncService.syncNow();
+    }
     MenuOrder.load().then((_) {
       if (!mounted) return;
       _rebuildItemsFromDefault();

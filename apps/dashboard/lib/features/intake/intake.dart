@@ -13,6 +13,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -22,6 +24,7 @@ import '../../core/constants.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/a5_receipt_service.dart';
+import '../../core/services/sync_service.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/attach_service.dart';
 import '../../core/services/reminder_service.dart';
@@ -265,6 +268,11 @@ class _IntakePageState extends State<IntakePage> {
     // ۷) بند ۱۹ — پیشنهاد غیرمسدودکننده اتچ عکس سلامت کالا
     await _offerAttachments(tid);
     _reset();
+    // نسخه ۳ — فاز ۴ (بند ۲۶): پذیرش ثبت‌شده در گوشی فوراً به PC سینک می‌شود
+    // (بی‌صدا؛ اگر PC در دسترس نباشد در چرخه سه‌دقیقه‌ای بعدی ارسال می‌شود)
+    if (!kIsWeb && Platform.isAndroid) {
+      SyncService.syncNow();
+    }
   }
 
   // ── بند ۱۹ — اتچ عکس در فرم پذیرش ──

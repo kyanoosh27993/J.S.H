@@ -11,6 +11,7 @@ import 'dart:io';
 
 import '../constants.dart';
 import '../repos.dart';
+import 'license_service.dart';
 
 /// نتیجه اتصال به PC
 class PairResult {
@@ -74,9 +75,16 @@ class PairService {
   /// جفت‌سازی اولیه — آدرس + کد ۶ رقمی نمایش‌داده‌شده روی PC
   static Future<PairResult> pair(String host, String pcCode) async {
     try {
+      // نسخه ۳ — فاز ۴ (بند ۲۵): اثر انگشت گوشی به PC فرستاده می‌شود تا
+      // شمارش نصب «ویندوز + گوشی» یکجا و یکسان روی هر دو دستگاه باشد
+      String fingerprint = '';
+      try {
+        fingerprint = await LicenseService.fingerprint();
+      } catch (_) {}
       final r = await _post('http://${normalizeHost(host)}/api/pair', {
         'pcCode': pcCode.trim(),
         'deviceName': 'اندروید ${Platform.operatingSystemVersion.split(' ').first}',
+        'fingerprint': fingerprint,
       });
       if (r['status'] != 200) {
         return PairResult(
@@ -120,6 +128,16 @@ class PairService {
             error: 'برنامه ویندوز فعال نیست یا اعتبارش تمام شده — '
                 'اول ویندوز را فعال کنید');
       }
+      // نسخه ۳ — فاز ۴ (بند ۲۵): شمارش نصب از مرجع ویندوز — هر دو دستگاه
+      // عدد یکسان می‌بینند؛ مبنای مقایسه محلی حذف نمی‌شود (آفلاین‌محور)
+      try {
+        final ic = (r['body']['installCount'] ?? 0) as int;
+        final mx = (r['body']['maxInstalls'] ?? AppInfo.maxInstalls) as int;
+        if (ic > 0) {
+          await SettingsRepo.set('install_count_mirror', '$ic');
+          await SettingsRepo.set('license_max_reinstalls', '$mx');
+        }
+      } catch (_) {}
       return PairResult(
           ok: true,
           version: (r['body']['version'] ?? '').toString(),
@@ -130,6 +148,47 @@ class PairService {
           ok: false,
           error: 'اتصال به PC برقرار نشد.\n'
               'برنامه ویندوز را روشن کنید و گوشی را به همان Wi-Fi وصل کنید.\n($e)');
+    }
+  }
+
+  /// نسخه ۳ — فاز ۴ (بند ۱۱ و ۹): رمزگشایی QR سند —
+  /// قالب JSH-DOC|RCP:کد|PRE:شماره|INV:شماره → لیست شماره‌ها برای جستجو
+  static List<String> parseDocQr(String raw) {
+    if (!raw.startsWith('JSH-DOC|')) return const [];
+    return raw
+        .split('|')
+        .skip(1)
+        .map((p) => p.split(':').last.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
+
+  /// نسخه ۳ — فاز ۴ (بند ۹): درخواست اسکن باز رایانه (یا null)
+  static Future<Map<String, Object?>?> pendingScanRequest() async {
+    final h = await host();
+    final t = await token();
+    if (h == null || t == null) return null;
+    try {
+      final r = await _get('http://$h/api/scan_pending?token=$t');
+      final req = r['body']['request'];
+      if (req == null) return null;
+      return Map<String, Object?>.from(req as Map);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// نسخه ۳ — فاز ۴ (بند ۹): ارسال نتیجه اسکن گوشی به رایانه
+  static Future<bool> sendScanResult(String value) async {
+    final h = await host();
+    final t = await token();
+    if (h == null || t == null) return false;
+    try {
+      final r = await _post('http://$h/api/scan_result?token=$t',
+          {'value': value});
+      return r['status'] == 200;
+    } catch (_) {
+      return false;
     }
   }
 

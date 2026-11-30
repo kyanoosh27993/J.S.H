@@ -13,6 +13,7 @@ import '../../core/services/export_saver.dart';
 
 import '../../core/constants.dart';
 import '../../core/services/mobile_link_service.dart';
+import '../../core/services/pair_service.dart';
 import '../../core/db/db.dart';
 import '../../core/services/xlsx_export_service.dart';
 import '../../core/models.dart';
@@ -526,7 +527,14 @@ class _OrdersPageState extends State<OrdersPage> {
       ),
     );
     if (q == null || q.trim().isEmpty) return;
-    final invoice = await InvoiceRepo.findByNumberOrCode(q);
+    // نسخه ۳ — بند ۱۱: QR سند (JSH-DOC|RCP:…|PRE:…) — همه توکن‌ها امتحان می‌شوند
+    var tokens = PairService.parseDocQr(q);
+    if (tokens.isEmpty) tokens = [q];
+    Map<String, Object?>? invoice;
+    for (final tk in tokens) {
+      invoice = await InvoiceRepo.findByNumberOrCode(tk);
+      if (invoice != null) break;
+    }
     if (!mounted) return;
     if (invoice == null) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(

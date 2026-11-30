@@ -4,7 +4,10 @@ library;
 
 import 'package:flutter/material.dart';
 
+import 'dart:async';
+
 import '../../core/services/device_service.dart';
+import '../../core/services/mobile_link_service.dart';
 import '../../core/repos.dart';
 import '../attachments/desktop_camera_page.dart';
 
@@ -75,8 +78,24 @@ class _DevicesPageState extends State<DevicesPage> {
     return parts.isEmpty ? path : parts.last;
   }
 
+  /// نسخه ۳ — فاز ۴ (بند ۹): اسکن هوشمند — اول گوشی جفت‌شده باز می‌شود؛
+  /// نتیجه اسکن به همین صفحه برمی‌گردد. اگر گوشی‌ای جفت نشده، WIA ویندوز.
   Future<void> _testScanner() async {
-    _snack('دیالوگ اسکنر ویندوز باز می‌شود…');
+    final st = MobileLinkService.state.value;
+    final serverReady = st.running && st.devices.isNotEmpty;
+    if (serverReady) {
+      _snack('درخواست اسکن به گوشی ارسال شد — اسکنر گوشی را باز کنید…');
+      final got = await _requestPhoneScan('scan');
+      if (got != null) {
+        _snack('اسکن گوشی رسید: $got');
+        return;
+      }
+      // گوشی جواب نداد — ادامه با WIA
+      _snack('پاسخی از گوشی نرسید — اسکنر ویندوز (WIA) باز می‌شود…');
+    } else {
+      _snack('دیالوگ اسکنر ویندوز باز می‌شود… '
+          '(برای اسکن هوشمند با گوشی، سرور اتصال موبایل را روشن و گوشی را جفت کنید)');
+    }
     final (err, path) = await DeviceService.scanDocument();
     if (!mounted) return;
     if (err != null) {
@@ -85,6 +104,26 @@ class _DevicesPageState extends State<DevicesPage> {
     }
     if (path.isEmpty) return;
     _snack('اسکن موفق: ${p0(path)}');
+  }
+
+  /// ارسال درخواست اسکن به گوشی و انتظار نتیجه — حداکثر ۹۰ ثانیه
+  Future<String?> _requestPhoneScan(String mode) async {
+    final st = MobileLinkService.state.value;
+    try {
+      await MobileLinkService.postJson(
+          '${st.lanIp}:${st.port}', '/api/scan_request', {'mode': mode});
+    } catch (_) {
+      return null;
+    }
+    final completer = Completer<String?>();
+    late StreamSubscription sub;
+    sub = MobileLinkService.scanEvents.stream.listen((v) {
+      if (!completer.isCompleted) completer.complete(v);
+    });
+    final result = await completer.future.timeout(
+        const Duration(seconds: 90), onTimeout: () => null);
+    await sub.cancel();
+    return result;
   }
 
   Future<void> _testHello() async {

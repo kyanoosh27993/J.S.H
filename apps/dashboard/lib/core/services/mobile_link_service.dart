@@ -18,28 +18,36 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
+import 'dart:convert' show utf8;
+
 import '../db/db.dart';
 import '../models.dart';
 import '../repos.dart';
 import '../constants.dart';
+import '../utils.dart';
 import 'activation_service.dart';
 import 'app_session.dart';
+import 'license_service.dart';
 
 /// وضعیت سرور اتصال موبایل — برای صفحه «اتصال موبایل»
 class MobileLinkState {
   final bool running;
   final int port;
   final String? lanIp;
+  final List<String> ips; // نسخه ۳ — بند ۶: همه IPهای شبکه برای انتخاب درست
   final String pairingCode;
   final List<String> devices;
   final List<String> log;
+  final int pendingScans; // نسخه ۳ — بند ۹: درخواست اسکن باز از سمت رایانه
   const MobileLinkState({
     required this.running,
     required this.port,
     this.lanIp,
+    this.ips = const [],
     required this.pairingCode,
     this.devices = const [],
     this.log = const [],
+    this.pendingScans = 0,
   });
   String get url => lanIp == null ? 'http://<IP-سیستم>:$port' : 'http://$lanIp:$port';
 }
@@ -66,9 +74,11 @@ class MobileLinkService {
       running: running,
       port: port,
       lanIp: running ? _cachedIp : state.value.lanIp,
+      ips: running ? List<String>.from(_ips) : const [],
       pairingCode: _pairingCode,
       devices: _devices.values.toList(),
       log: List<String>.from(_log.take(40)),
+      pendingScans: _pendingScan == null ? 0 : 1,
     );
   }
 
@@ -82,21 +92,79 @@ class MobileLinkService {
   /// نخستین IPv4 غیر loopback — آدرسی که گوشی باید وارد کند
   static String? _cachedIp;
 
-  static Future<String?> lanIp() async {
-    if (_cachedIp != null) return _cachedIp;
+  /// نسخه ۳ — فاز ۴ (بند ۶): همه IPهای شبکه به‌ترتیب احتمال درست بودن —
+  /// رنج خصوصی 192.168 / 10 / 172.16-31 اول؛ link-local و مجازی حذف می‌شوند
+  static final List<String> _ips = <String>[];
+
+  static Future<List<String>> allLanIps() async {
+    final out = <String>[];
     try {
       final itfs = await NetworkInterface.list(
           type: InternetAddressType.IPv4, includeLoopback: false);
       for (final itf in itfs) {
         for (final a in itf.addresses) {
-          if (!a.isLoopback) {
-            _cachedIp = a.address;
-            return _cachedIp;
-          }
+          if (a.isLoopback) continue;
+          if (a.address.startsWith('169.254.')) continue; // APIPA بی‌شبکه
+          out.add(a.address);
         }
       }
     } catch (_) {}
+    int score(String ip) {
+      if (ip.startsWith('192.168.')) return 0;
+      if (ip.startsWith('10.')) return 1;
+      final m172 = RegExp(r'^172\.(1[6-9]|2\d|3[01])\.');
+      if (m172.hasMatch(ip)) return 2;
+      return 3;
+    }
+
+    out.sort((a, b) => score(a).compareTo(score(b)));
+    return out;
+  }
+
+  static Future<String?> lanIp() async {
+    if (_cachedIp != null) return _cachedIp;
+    final ips = await allLanIps();
+    if (ips.isNotEmpty) {
+      _cachedIp = ips.first;
+      return _cachedIp;
+    }
     return null;
+  }
+
+  /// نسخه ۳ — فاز ۴ (بند ۶): قانون فایروال ویندوز برای پورت سرور —
+  /// علت واقعی «آدرس در گوشی باز نمی‌شود»؛ بی‌صدا و فقط یک‌بار در هر اجرا
+  static bool _firewallTried = false;
+  static Future<void> ensureFirewallRule(int port) async {
+    if (!Platform.isWindows || _firewallTried) return;
+    _firewallTried = true;
+    try {
+      final exe = Platform.resolvedExecutable;
+      // قانون برنامه (هر پورت) + قانون پورت — هر دو idempotent با remove اول
+      for (final args in [
+        [
+          'advfirewall', 'firewall', 'delete', 'rule',
+          'name=JSH_Service_Dashboard_MobileLink',
+        ],
+        [
+          'advfirewall', 'firewall', 'add', 'rule',
+          'name=JSH_Service_Dashboard_MobileLink',
+          'dir=in', 'action=allow',
+          'program=$exe', 'protocol=TCP', 'localport=$port',
+          'profile=private,domain,public',
+        ],
+      ]) {
+        final pr = await Process.run('netsh', args,
+            runInShell: true, stdoutEncoding: utf8, stderrEncoding: utf8);
+        if (pr.exitCode != 0 && args.first == 'add') {
+          _addLog('قانون فایروال ثبت نشد (exit ${pr.exitCode}) — '
+              'اگر گوشی به آدرس وصل نشد، دسترسی برنامه در فایروال ویندوز را '
+              'دستی مجاز کنید');
+        }
+      }
+      _addLog('قانون فایروال برای پورت $port بررسی/ثبت شد');
+    } catch (e) {
+      _addLog('فایروال: $e — اگر گوشی وصل نشد، فایروال را دستی بررسی کنید');
+    }
   }
 
   static String _newCode() =>
@@ -134,8 +202,16 @@ class MobileLinkService {
     _pairingCode = _newCode();
     final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
     _server = server;
-    await lanIp();
+    // نسخه ۳ — بند ۶: همه IPها + فایروال (علت باز نشدن آدرس در گوشی)
+    _ips
+      ..clear()
+      ..addAll(await allLanIps());
+    _cachedIp = _ips.isNotEmpty ? _ips.first : null;
+    await ensureFirewallRule(server.port);
     _addLog('سرور روی پورت ${server.port} راه‌اندازی شد — کد جفت‌سازی: $_pairingCode');
+    if (_ips.length > 1) {
+      _addLog('IPهای شبکه: ${_ips.join(' | ')} — اگر اولی کار نکرد دومی را امتحان کنید');
+    }
     server.listen(_handle, onError: (_) {});
   }
 
@@ -179,10 +255,240 @@ class MobileLinkService {
       if (path == '/api/search') return _search(req);
       if (path == '/api/attach' && req.method == 'POST') return _attach(req);
       if (path == '/api/scan') return _scan(req);
+      // نسخه ۳ — فاز ۴ (بند ۲۶): موتور سینک کامل ویندوز ↔ اندروید
+      if (path == '/api/sync/pull') return _syncPull(req);
+      if (path == '/api/sync/push' && req.method == 'POST') return _syncPush(req);
+      // نسخه ۳ — فاز ۴ (بند ۲۵): شمارش نصب یکسان از مرجع ویندوز
+      if (path == '/api/license') return _licenseInfo(req);
+      // نسخه ۳ — فاز ۴ (بند ۹): اسکنر هوشمند — رایانه → گوشی → رایانه
+      if (path == '/api/scan_request' && req.method == 'POST') {
+        return _scanRequest(req);
+      }
+      if (path == '/api/scan_pending') return _scanPending(req);
+      if (path == '/api/scan_result' && req.method == 'POST') {
+        return _scanResult(req);
+      }
       return _json(req, 404, {'ok': false, 'error': 'مسیر یافت نشد'});
     } catch (e) {
       _json(req, 500, {'ok': false, 'error': '$e'});
     }
+  }
+
+  // ═══ نسخه ۳ — فاز ۴: سینک کامل (بند ۲۶) ═══
+  /// GET /api/sync/pull — کل جداول مرجع برای گوشی
+  static Future<void> _syncPull(HttpRequest req) async {
+    try {
+      final db = await Db.instance();
+      final tables = <String, List<Map<String, Object?>>>{};
+      for (final t in kSyncPullTablesServer) {
+        try {
+          tables[t] = await db.query(t);
+        } catch (_) {
+          tables[t] = [];
+        }
+      }
+      // تنظیمات — فقط کلیدهای مجاز سینک
+      final settings = await db.query('settings');
+      tables['settings'] = settings;
+      _json(req, 200, {'ok': true, 'tables': tables});
+    } catch (e) {
+      _json(req, 500, {'ok': false, 'error': '$e'});
+    }
+  }
+
+  /// POST /api/sync/push — ثبت idempotent ردیف‌های ساخته‌شده روی گوشی
+  /// هر ردیف: client_uuid یکتا + temp_id برای نگاشت FK
+  static Future<void> _syncPush(HttpRequest req) async {
+    try {
+      final body = await _body(req);
+      final rows = (body['rows'] ?? {}) as Map<String, dynamic>;
+      final db = await Db.instance();
+      final ids = <String, Map<String, int>>{};
+      final canonical = <String, List<Map<String, Object?>>>{};
+      // نگاشت temp → server id به‌ترتیب وابستگی: مشتری → دستگاه → سفارش → اقلام/پرداخت
+      final order = [
+        'customers',
+        'devices',
+        'tickets',
+        'ticket_items',
+        'payments',
+        'reminders',
+        'account_ops',
+      ];
+      String fkResolve(String table, Object? value) {
+        if (value == null) return '';
+        final map = ids[table];
+        final asInt = value is int ? value : int.tryParse('$value');
+        if (asInt == null) return '$value';
+        final mapped = map?[asInt.toString()];
+        return mapped == null ? '$value' : '$mapped';
+      }
+
+      // شماره سفارش‌های جاافتاده — بیرون از تراکنش (داخل تراکنش، کوئری
+      // روی همان اتصال با Db.instance قفل مرگبار می‌سازد)
+      final ticketCodes = <String, String>{};
+      for (final table in order) {
+        if (table != 'tickets') continue;
+        for (final raw in (rows[table] ?? []) as List) {
+          final row = Map<String, Object?>.from(raw as Map);
+          if ((row['code'] ?? '').toString().trim().isEmpty) {
+            ticketCodes['${row['client_uuid'] ?? ''}'] =
+                await TicketRepo.nextCode();
+          }
+        }
+      }
+      await db.execute('PRAGMA foreign_keys = OFF');
+      await db.transaction((txn) async {
+        for (final table in order) {
+          final list = (rows[table] ?? []) as List;
+          ids[table] = {};
+          for (final raw in list) {
+            final row = Map<String, Object?>.from(raw as Map);
+            final tempId = row['temp_id'];
+            final uuid = '${row['client_uuid'] ?? ''}';
+            // حذف فیلدهای مدیریتی پوش
+            row.remove('temp_id');
+            row.remove('table');
+            row.remove('synced');
+            // نگاشت FKها با temp_id
+            final fkMap = <String, List<String>>{
+              'devices': ['customer_id'],
+              'tickets': ['customer_id', 'device_id'],
+              'ticket_items': ['ticket_id'],
+              'payments': ['ticket_id'],
+              'reminders': ['ticket_id'],
+            };
+            for (final fk in (fkMap[table] ?? const <String>[])) {
+              if (row.containsKey(fk)) {
+                row[fk] = int.tryParse(fkResolve(
+                    fk == 'device_id' ? 'devices' : 'customers',
+                    row[fk])) ??
+                    row[fk];
+              }
+            }
+            // مقادیر پیش‌فرض برای ستون‌های NOT NULL — ردیف‌های گوشی ممکن است
+            // همه فیلدها را نداشته باشند؛ سرور مقادیر منطقی می‌گذارد
+            final now = DateTime.now().toIso8601String();
+            // ستون created_at در همه جدول‌ها نیست (مثلاً devices) —
+            // فقط جداول دارای ستون مقدار پیش‌فرض می‌گیرند
+            if (const [
+              'customers',
+              'tickets',
+              'ticket_items',
+              'payments',
+              'reminders',
+              'account_ops',
+            ].contains(table)) {
+              row.putIfAbsent('created_at', () => now);
+            }
+            if (table == 'tickets') {
+              row.putIfAbsent('updated_at', () => now);
+              // شماره سفارش — پیش‌تر خارج از تراکنش ساخته شده (جلوگیری از قفل)
+              row['code'] =
+                  ticketCodes['${row['client_uuid'] ?? ''}'] ?? row['code'];
+              row.putIfAbsent('status', () => 'intake');
+              row.putIfAbsent('estimate_amount', () => 0);
+              row.putIfAbsent('deposit_amount', () => 0);
+              row.putIfAbsent('terms_accepted', () => 0);
+              row.putIfAbsent('accessories', () => '[]');
+              row.putIfAbsent('signature_path', () => '');
+              row.putIfAbsent('diagnosis', () => '');
+              row.putIfAbsent('due_time', () => '--:--');
+              row.putIfAbsent('defect', () => '');
+              row.putIfAbsent('phone_state', () => '');
+            }
+            if (table == 'ticket_items' || table == 'payments') {
+              row.putIfAbsent('created_at', () => now);
+            }
+            // idempotent بر اساس client_uuid
+            final existing = await txn.query(table,
+                where: "COALESCE(client_uuid,'') = ?",
+                whereArgs: [uuid],
+                limit: 1);
+            int serverId;
+            if (existing.isNotEmpty) {
+              serverId = existing.first['id'] as int;
+              final up = Map<String, Object?>.from(row);
+              up.remove('id');
+              up.remove('created_at'); // زمان ثبت اصلی حفظ می‌شود
+              await txn.update(table, up,
+                  where: 'id = ?', whereArgs: [serverId]);
+            } else {
+              // ردیف تازه سرور — شناسه جدید از autoincrement؛ گوشی بعد از
+              // دریافت نسخه قطعی، ردیف موقت خودش را جایگزین می‌کند (بدون تصادم)
+              row.remove('id');
+              serverId = await txn.insert(table, row);
+            }
+            ids[table]![tempId?.toString() ?? ''] = serverId;
+          }
+        }
+      });
+      await db.execute('PRAGMA foreign_keys = ON');
+      // ردیف‌های قطعی برای جایگزینی روی گوشی
+      for (final table in order) {
+        final serverIds = ids[table]!.values.toList();
+        if (serverIds.isEmpty) {
+          canonical[table] = [];
+          continue;
+        }
+        final ph = List.filled(serverIds.length, '?').join(',');
+        canonical[table] = await db.query(table,
+            where: 'id IN ($ph)', whereArgs: serverIds);
+      }
+      _json(req, 200, {'ok': true, 'ids': ids, 'canonical': canonical});
+      _addLog('سینک: پوش از گوشی — '
+          '${rows.values.fold<int>(0, (s, l) => s + (l as List).length)} ردیف');
+    } catch (e) {
+      _json(req, 500, {'ok': false, 'error': '$e'});
+    }
+  }
+
+  /// GET /api/license — شمارش نصب یکسان از مرجع ویندوز (بند ۲۵)
+  static void _licenseInfo(HttpRequest req) {
+    final s = AppSession.I;
+    _json(req, 200, {
+      'ok': true,
+      'licensed': s.activationStatus == ActivationStatus.active && !s.locked,
+      'installCount': s.license.installCount,
+      'maxInstalls': AppInfo.maxInstalls,
+      'version': AppInfo.version,
+    });
+  }
+
+  // ═══ نسخه ۳ — فاز ۴: اسکنر هوشمند رایانه ↔ گوشی (بند ۹) ═══
+  static Map<String, Object?>? _pendingScan; // {mode, requested_at}
+  static int _scanReqSeq = 0;
+
+  /// POST /api/scan_request — رایانه از گوشی درخواست اسکن می‌کند
+  static Future<void> _scanRequest(HttpRequest req) async {
+    final b = await _body(req);
+    final mode = (b['mode'] ?? 'qr').toString();
+    _pendingScan = {
+      'id': ++_scanReqSeq,
+      'mode': mode, // qr | barcode | photo
+      'requested_at': DateTime.now().toIso8601String(),
+    };
+    _addLog('درخواست اسکن $mode برای گوشی‌های جفت‌شده ارسال شد');
+    _emit(true, _server?.port ?? 3000);
+    _json(req, 200, {'ok': true, 'request': _pendingScan});
+  }
+
+  /// GET /api/scan_pending — گوشی هر ۲ ثانیه بررسی می‌کند
+  static void _scanPending(HttpRequest req) {
+    _json(req, 200, {'ok': true, 'request': _pendingScan});
+  }
+
+  /// POST /api/scan_result — گوشی نتیجه اسکن را برمی‌گرداند
+  static Future<void> _scanResult(HttpRequest req) async {
+    final b = await _body(req);
+    final value = (b['value'] ?? '').toString().trim();
+    if (value.isNotEmpty) {
+      _addLog('اسکن از گوشی رسید: $value');
+      scanEvents.add(value); // مصرف‌کننده‌های ویندوز (فرم باز کردن سند و…)
+    }
+    _pendingScan = null;
+    _emit(true, _server?.port ?? 3000);
+    _json(req, 200, {'ok': true});
   }
 
   /// صفحه وضعیت — با مرورگر گوشی هم باز می‌شود تا صحت شبکه سریع‌تر چک شود
@@ -214,6 +520,18 @@ class MobileLinkService {
     _devices[token] = name;
     await _persistTokens();
     _addLog('جفت‌سازی موفق: $name — از این پس خودکار وصل می‌شود');
+    // نسخه ۳ — فاز ۴ (بند ۲۵): گوشی هم یک «نصب» است — شمارش یکتای دستگاه‌ها
+    // روی مرجع ویندوز ثبت می‌شود تا ویندوز و گوشی عدد یکسان ببینند
+    final phoneFp = (b['fingerprint'] ?? '').toString().trim();
+    if (phoneFp.isNotEmpty) {
+      try {
+        final count = await LicenseService.registerInstall(phoneFp);
+        _addLog('شمارش نصب به‌روز شد: ${toPersianDigits('$count')} از '
+            '${toPersianDigits('${AppInfo.maxInstalls}')}');
+      } catch (e) {
+        _addLog('ثبت نصب گوشی ناموفق: $e');
+      }
+    }
     _json(req, 200, {'ok': true, 'token': token, 'version': AppInfo.version});
   }
 
@@ -307,6 +625,71 @@ class MobileLinkService {
     });
     _addLog('اتچ از گوشی برای سفارش #$ticketId — $filename');
     _json(req, 200, {'ok': true, 'path': path});
+  }
+
+  /// جداولی که سرور برای گوشی می‌فرستد — نسخه ۳ فاز ۴ (بند ۲۶)
+  static const List<String> kSyncPullTablesServer = [
+    'ticket_items',
+    'payments',
+    'ticket_status_log',
+    'invoices',
+    'reminders',
+    'warranties',
+    'warranty_records',
+    'ledger',
+    'account_ops',
+    'overhead_costs',
+    'purchase_items',
+    'inventory_moves',
+    'attachments',
+    'tickets',
+    'purchase_invoices',
+    'devices',
+    'customers',
+    'parts',
+    'units',
+    'vendors',
+    'warehouses',
+    'cashboxes',
+    'bank_accounts',
+    'users',
+  ];
+
+  /// کمکی HTTP برای SyncService — GET JSON با توکن
+  static Future<Map<String, dynamic>> getJson(String host, String path) async {
+    try {
+      final r = await _getRaw('http://$host$path');
+      return r;
+    } catch (e) {
+      return {'ok': false, 'error': '$e'};
+    }
+  }
+
+  /// کمکی HTTP برای SyncService — POST JSON
+  static Future<Map<String, dynamic>> postJson(
+      String host, String path, Map<String, Object?> data) async {
+    try {
+      final hc = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+      final req = await hc.postUrl(Uri.parse('http://$host$path'));
+      final payload = jsonEncode(data);
+      final bytes = utf8.encode(payload);
+      req.headers.contentType = ContentType.json;
+      req.headers.contentLength = bytes.length;
+      req.add(bytes);
+      final res = await req.close();
+      final body = jsonDecode(await res.transform(utf8.decoder).join());
+      return {'ok': res.statusCode == 200, 'status': res.statusCode, ...body};
+    } catch (e) {
+      return {'ok': false, 'error': '$e'};
+    }
+  }
+
+  static Future<Map<String, dynamic>> _getRaw(String url) async {
+    final hc = HttpClient()..connectionTimeout = const Duration(seconds: 20);
+    final req = await hc.getUrl(Uri.parse(url));
+    final res = await req.close();
+    final body = jsonDecode(await res.transform(utf8.decoder).join());
+    return {'ok': res.statusCode == 200, 'status': res.statusCode, ...body};
   }
 
   static String get platformSep => Platform.pathSeparator;

@@ -3,6 +3,7 @@
 /// فقط روی اندروید در منو ظاهر می‌شود.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -33,8 +34,37 @@ class _ScannerPageState extends State<ScannerPage> {
   bool _busy = false;
   String? _message;
 
+  // نسخه ۳ — فاز ۴ (بند ۹): درخواست اسکن باز از رایانه + نظرسنجی هر ۲ ثانیه
+  Timer? _poll;
+  Map<String, Object?>? _pcRequest;
+  bool _pcRequestSent = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _poll = Timer.periodic(const Duration(seconds: 2), (_) => _checkPcRequest());
+  }
+
+  Future<void> _checkPcRequest() async {
+    final req = await PairService.pendingScanRequest();
+    if (!mounted) return;
+    setState(() => _pcRequest = req);
+  }
+
+  /// ارسال نتیجه اسکن به رایانه اگر رایانه در انتظار است (بند ۹)
+  Future<void> _maybeSendToPc(String value) async {
+    if (_pcRequest == null || _pcRequestSent) return;
+    _pcRequestSent = true;
+    await PairService.sendScanResult(value);
+    if (!mounted) return;
+    setState(() {
+      _message = 'نتیجه اسکن به رایانه ارسال شد ✓';
+    });
+  }
+
   @override
   void dispose() {
+    _poll?.cancel();
     _camera.dispose();
     super.dispose();
   }
@@ -45,6 +75,9 @@ class _ScannerPageState extends State<ScannerPage> {
     // فاز ۳ (K-11) — QR جفت‌سازی دسکتاپ: JSH-PAIR:http://ip:port|CODE
     if (await _tryPairingQr(code)) return;
     await _lookup(code);
+    // نسخه ۳ — بند ۹: اگر رایانه منتظر اسکن است، نتیجه خودکار ارسال می‌شود
+    await _maybeSendToPc(code);
+    _pcRequestSent = false; // اجازه ارسال برای اسکن بعدی
   }
 
   /// خواندن QR جفت‌سازی از PC — ذخیره هاست + نمایش کد
@@ -73,6 +106,25 @@ class _ScannerPageState extends State<ScannerPage> {
       _purchaseHit = null;
       _saleHit = null;
     });
+    // نسخه ۳ — بند ۱۱: QR سند شامل شماره سفارش + پیش‌فاکتور/فاکتور است؛
+    // همه توکن‌ها به‌ترتیب امتحان می‌شوند و اولین مورد یافت‌شده باز می‌شود
+    final docTokens = PairService.parseDocQr(q);
+    if (docTokens.isNotEmpty) {
+      for (final tk in docTokens) {
+        final res = await PairService.scan(tk);
+        if (res.isNotEmpty) {
+          await _maybeSendToPc(q);
+          if (!mounted) return;
+          setState(() {
+            _busy = false;
+            _results = res;
+            _selected = res.first;
+            _message = 'سند «$tk» از QR باز شد';
+          });
+          return;
+        }
+      }
+    }
     final db = await Db.instance();
     final pur = await db.query('purchase_invoices',
         where: 'number=?', whereArgs: [q], limit: 1);
@@ -108,6 +160,7 @@ WHERE i.number = ? LIMIT 1''', [q]);
       _selected = res.isNotEmpty ? res.first : null;
       _message = res.isEmpty ? 'سفارشی برای «$q» یافت نشد' : null;
     });
+    if (res.isNotEmpty) await _maybeSendToPc(q);
   }
 
   /// اسکن QR/بارکد از عکس داخل گوشی (گالری)
@@ -208,6 +261,27 @@ WHERE i.number = ? LIMIT 1''', [q]);
                     ),
                   ),
                 ),
+                // نسخه ۳ — بند ۹: بنر درخواست زنده رایانه
+                if (_pcRequest != null)
+                  Positioned(
+                    top: 8,
+                    left: 8,
+                    right: 8,
+                    child: Card(
+                      color: Colors.amber.shade700,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Text(
+                          'رایانه منتظر اسکن است — '
+                          '${_pcRequest!['mode'] == 'barcode' ? 'بارکد' : 'QR یا بارکد'} '
+                          'را داخل کادر بگیرید تا خودکار به رایانه ارسال شود',
+                          style: const TextStyle(
+                              color: Colors.white, fontSize: 12.5,
+                              fontWeight: FontWeight.bold),
+                        ),
+                      ),
+                    ),
+                  ),
               ]),
             ),
             // v0.15 — بنر هدایت مستقیم به فاکتور پس از اسکن

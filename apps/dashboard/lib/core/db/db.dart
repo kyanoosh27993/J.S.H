@@ -464,12 +464,39 @@ class Db {
         'item_type',
       ],
     };
+    // نسخه ۳ — فاز ۴ (بند ۲۶): شناسه یکتای client_uuid برای سینک بدون تداخل
+    final uuidCols = <String, List<String>>{
+      'customers': ['client_uuid'],
+      'devices': ['client_uuid'],
+      'tickets': ['client_uuid'],
+      'ticket_items': ['client_uuid'],
+      'payments': ['client_uuid'],
+      'reminders': ['client_uuid'],
+      'account_ops': ['client_uuid'],
+    };
+    for (final e in uuidCols.entries) {
+      for (final col in e.value) {
+        try {
+          await db.execute(
+              'ALTER TABLE ${e.key} ADD COLUMN $col TEXT DEFAULT \'\';');
+        } catch (_) {}
+      }
+    }
+
     // ستون‌های عددی/NULL
     final intCols = <String, List<String>>{
       // v2.3 — کاربر ثبت‌کننده برای LOGFILE و جزئیات دفتر حساب
       'audit_log': [
         'user_id',
       ],
+      // نسخه ۳ — فاز ۴ (بند ۲۶): فلگ sync برای ردیف‌های گوشی
+      'customers': ['synced'],
+      'devices': ['synced'],
+      'tickets': ['synced'],
+      'ticket_items': ['synced'],
+      'payments': ['synced'],
+      'reminders': ['synced'],
+      'account_ops': ['synced'],
       'ticket_items': [
         'user_id',
       ],
