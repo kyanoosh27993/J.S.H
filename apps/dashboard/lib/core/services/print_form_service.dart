@@ -19,7 +19,6 @@ import 'dart:io';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-import '../db/db.dart';
 import '../models.dart';
 import '../repos.dart';
 import '../utils.dart';
@@ -161,6 +160,14 @@ class PrintFormService {
       '{estimate}': 'قیمت احتمالی',
       '{pattern}': 'پترن قفل (رشته اعداد)',
       '{accessories}': 'لوازم همراه (انتخاب‌شده)',
+      // نسخه ۳ — فاز ۲: شماره‌های سند و سربرگ فروشگاه
+      '{pre_invoice_number}': 'شماره پیش‌فاکتور',
+      '{invoice_number}': 'شماره فاکتور',
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_ein}': 'شناسه ملی / کد اقتصادی',
     },
     'intake_commitment': {
       '{code}': 'کد سفارش',
@@ -268,6 +275,9 @@ class PrintFormService {
     'sign_customer': 'کادر امضای مشتری',
     'qr': 'کد QR سفارش',
     'totals': 'جمع/تخفیف/خالص',
+    // نسخه ۳ — فاز ۲ (بند ۴): سربرگ سه‌خانه‌ای فرم‌های کاغذی
+    'lh_top': 'سربرگ بالا (لوگو | نام | تاریخ و شماره فاکتور)',
+    'lh_bottom': 'سربرگ پایین (مهر | آدرس و تلفن | QR سند)',
   };
 
   static Future<Map<String, Object?>> _readAll() async {
@@ -312,6 +322,28 @@ class PrintFormService {
   /// با «حذف قالب» به همین پیش‌فرض‌ها برگردد.
   static PrintFormTemplate? defaultTemplate(String formKey) {
     List<PrintBlock> blocks;
+    var page = 'a4';
+    switch (formKey) {
+      case 'intake':
+      case 'intake_commitment':
+      case 'delivery':
+      case 'invoice_pre':
+      case 'invoice_final':
+        // نسخه ۳ — فاز ۲ (بند ۴): سه فرم پذیرش و پیش‌فاکتور/فاکتور قطعی
+        // دقیقاً مطابق «فرم های پذیرش.pdf» روی کاغذ A5
+        page = 'a5';
+        break;
+      case 'test_ok':
+        blocks = _defaultTestOk();
+        return PrintFormTemplate(formKey: formKey, page: page, blocks: blocks);
+      // فاز ۱۱ — قالب پیش‌فرض پیش‌فاکتور/فاکتور خرید
+      case 'purchase_pre':
+        blocks = _defaultPurchase('پیش‌فاکتور خرید');
+        return PrintFormTemplate(formKey: formKey, page: 'a4', blocks: blocks);
+      case 'purchase_invoice':
+        blocks = _defaultPurchase('فاکتور خرید');
+        return PrintFormTemplate(formKey: formKey, page: 'a4', blocks: blocks);
+    }
     switch (formKey) {
       case 'intake':
         blocks = _defaultIntake();
@@ -322,20 +354,16 @@ class PrintFormService {
       case 'delivery':
         blocks = _defaultDelivery();
         break;
-      case 'test_ok':
-        blocks = _defaultTestOk();
+      case 'invoice_pre':
+        blocks = _defaultSaleInvoice('پیش‌فاکتور');
         break;
-      // فاز ۱۱ — قالب پیش‌فرض پیش‌فاکتور/فاکتور خرید
-      case 'purchase_pre':
-        blocks = _defaultPurchase('پیش‌فاکتور خرید');
-        break;
-      case 'purchase_invoice':
-        blocks = _defaultPurchase('فاکتور خرید');
+      case 'invoice_final':
+        blocks = _defaultSaleInvoice('فاکتور فروش (قطعی)', finalInvoice: true);
         break;
       default:
-        return null; // فاکتور فروش قالب پیش‌فرض ورد ندارند — مسیر قدیمی
+        return null;
     }
-    return PrintFormTemplate(formKey: formKey, page: 'a4', blocks: blocks);
+    return PrintFormTemplate(formKey: formKey, page: page, blocks: blocks);
   }
 
   /// فاز ۱۱ — قالب پیش‌فرض خرید: سربرگ فروشگاه + مشخصات سند + جدول اقلام
@@ -385,52 +413,81 @@ class PrintFormService {
   static Future<PrintFormTemplate?> resolve(String formKey) async =>
       await load(formKey) ?? defaultTemplate(formKey);
 
-  /// فرم ۱ ورد — رسید سپردن دستگاه (فرم کارگاه) با جدول عیوب و قطعات
+  /// نسخه ۳ — فاز ۲ (بند ۴): بازسازی عیناً فرم ۱ «رسید سپردن دستگاه (فرم کارگاه)»
+  /// مطابق صفحه ۱ «فرم های پذیرش.pdf» روی A5 — سربرگ سه‌خانه‌ای + شماره سفارش/
+  /// پیش‌فاکتور در خانه تاریخ/شماره + QR سند در پانویس (بند ۱۱)
+  /// بند ۱۰: خانه راست امضا = امضای مشتری (هرگز تصویر امضای فروشنده اینجا نمی‌نشیند)
   static List<PrintBlock> _defaultIntake() => [
+        lb('lh_top', x: 4, y: 1.5, w: 92, h: 12, fontSize: 9),
+        lb('text',
+            value: 'رسید سپردن دستگاه (فرم کارگاه)',
+            x: 26, y: 14, w: 48, h: 4.5, bold: true, fontSize: 12.5),
+        lb('text',
+            value: 'شماره سفارش: {code}    |    شماره پیش‌فاکتور: {pre_invoice_number}',
+            x: 4, y: 18.8, w: 92, h: 3.6, fontSize: 9.5),
         lb('lfield', label: 'تاریخ ورود', value: '{intake_date}',
-            x: 51, y: 4, w: 45, h: 3.5),
+            x: 51, y: 23, w: 45, h: 3.5),
         lb('lfield', label: 'تاریخ و ساعت خروج از کارگاه', value: '{due_datetime}',
-            x: 4, y: 4, w: 45, h: 3.5, fontSize: 9.5),
+            x: 4, y: 23, w: 45, h: 3.5, fontSize: 9),
         lb('lfield', label: 'نام مشتری', value: '{customer_name}',
-            x: 51, y: 8.5, w: 45, h: 3.5),
+            x: 51, y: 27.5, w: 45, h: 3.5),
         lb('lfield', label: 'تلفن', value: '{phone}',
-            x: 4, y: 8.5, w: 45, h: 3.5),
+            x: 4, y: 27.5, w: 45, h: 3.5),
         lb('lfield', label: 'مدل', value: '{device_model}',
-            x: 51, y: 13, w: 45, h: 3.5),
+            x: 51, y: 32, w: 45, h: 3.5),
         lb('lfield', label: 'شماره سریال', value: '{serial}',
-            x: 4, y: 13, w: 45, h: 3.5),
+            x: 4, y: 32, w: 45, h: 3.5),
         lb('text', value: 'تعمیر کار: ......................................',
-            x: 51, y: 17.5, w: 45, h: 3.5),
+            x: 51, y: 36.5, w: 45, h: 3.5),
         lb('text', value: 'کد یا رمز :  ......................................',
-            x: 4, y: 17.5, w: 45, h: 3.5),
-        // محل درج پترن — هم به صورت گراف و هم به صورت رشته‌ای از اعداد (فایل ورد)
-        lb('pattern', x: 38, y: 22, w: 24, h: 17),
+            x: 4, y: 36.5, w: 45, h: 3.5),
+        lb('text', value: 'محل درج پترن دستگاه پذیرش شده',
+            x: 30, y: 40.8, w: 40, h: 3.4, fontSize: 9),
+        lb('pattern', x: 38, y: 44.2, w: 24, h: 14, fontSize: 9),
         lb('lfield', label: 'عیب دستگاه', value: '{defect}',
-            x: 4, y: 40.5, w: 92, h: 5),
+            x: 4, y: 59.5, w: 92, h: 4.4),
         lb('lfield', label: 'وضعیت ظاهری دستگاه', value: '{device_state}',
-            x: 4, y: 46.5, w: 92, h: 4.5),
-        lb('workshop_table', x: 4, y: 52, w: 92, h: 30, fontSize: 10.5),
-        lb('text', value: 'امضاء', x: 76, y: 86, w: 20, h: 4),
+            x: 4, y: 64.4, w: 92, h: 4),
+        lb('workshop_table', x: 4, y: 69, w: 92, h: 15.5, fontSize: 8.5),
+        // بند ۱۰ — خانه امضای مشتری جدا از امضای تعمیرکار/انبار
+        lb('sign_customer', x: 64, y: 85.5, w: 28, h: 6.5),
+        lb('text', value: 'امضای مشتری', x: 64, y: 92, w: 28, h: 2.8,
+            fontSize: 8.5),
+        lb('text', value: 'امضای تعمیرکار: ....................',
+            x: 34, y: 87.5, w: 28, h: 3.4, fontSize: 8.5),
+        lb('text', value: 'امضای انبار: ....................',
+            x: 4, y: 87.5, w: 28, h: 3.4, fontSize: 8.5),
+        lb('lh_bottom', x: 4, y: 93.4, w: 92, h: 6.2, fontSize: 8.5),
       ];
 
-  /// فرم ۲ ورد — رسید تعهد سفارش تعمیرات گوشی (توجه‌ها + چک‌لیست + اقرار)
+  /// نسخه ۳ — فاز ۲ (بند ۴): بازسازی عیناً فرم ۲ «رسید تعهد سفارش تعمیرات گوشی»
+  /// مطابق صفحه ۲ «فرم های پذیرش.pdf» روی A5
   static List<PrintBlock> _defaultCommitment() => [
+        lb('lh_top', x: 4, y: 1.5, w: 92, h: 12, fontSize: 9),
+        lb('text',
+            value: 'رسید تعهد سفارش تعمیرات گوشی',
+            x: 26, y: 14, w: 48, h: 4.5, bold: true, fontSize: 12.5),
+        lb('text',
+            value: 'شماره سفارش: {code}    |    شماره پیش‌فاکتور: {pre_invoice_number}',
+            x: 4, y: 18.8, w: 92, h: 3.6, fontSize: 9.5),
         lb('lfield', label: 'تاریخ ثبت سفارش', value: '{intake_date}',
-            x: 51, y: 4, w: 45, h: 3.5),
+            x: 51, y: 23, w: 45, h: 3.5),
         lb('lfield', label: 'تاریخ و ساعت تقریبی تحویل', value: '{due_datetime}',
-            x: 4, y: 4, w: 45, h: 3.5, fontSize: 9.5),
+            x: 4, y: 23, w: 45, h: 3.5, fontSize: 9),
         lb('lfield', label: 'نام مشتری', value: '{customer_name}',
-            x: 51, y: 8.5, w: 45, h: 3.5),
+            x: 51, y: 27.5, w: 45, h: 3.5),
+        lb('lfield', label: 'تلفن', value: '{phone}',
+            x: 4, y: 27.5, w: 45, h: 3.5),
         lb('lfield', label: 'مدل دستگاه', value: '{device_model}',
-            x: 4, y: 8.5, w: 45, h: 3.5),
+            x: 51, y: 32, w: 45, h: 3.5),
         lb('lfield', label: 'شماره سریال', value: '{serial}',
-            x: 51, y: 13, w: 45, h: 3.5),
-        lb('lfield', label: 'هزینه احتمالی', value: '{estimate}',
-            x: 4, y: 13, w: 45, h: 3.5),
+            x: 4, y: 32, w: 45, h: 3.5),
         lb('lfield', label: 'عیب دستگاه', value: '{defect}',
-            x: 51, y: 17.5, w: 45, h: 4.5),
+            x: 51, y: 36.5, w: 45, h: 4.2),
+        lb('lfield', label: 'هزینه احتمالی', value: '{estimate}',
+            x: 4, y: 36.5, w: 45, h: 3.5),
         lb('lfield', label: 'بیعانه', value: '{deposit}',
-            x: 4, y: 17.5, w: 45, h: 3.5),
+            x: 4, y: 40.5, w: 45, h: 3.5),
         lb('text',
             value: 'توجه :\n'
                 '✓ آوردن فیش تعمیر گوشی شناخته می شود .\n'
@@ -442,32 +499,93 @@ class PrintFormService {
                 'هیچ\u200cگونه مسئولیتی ندارد.\n'
                 '✓ هزینه تعمیر گوشی تا مبلغ ۲۰۰,۰۰۰ تومان با مشتری هماهنگ نمی\u200cشود.\n'
                 '✓ منطقة تحویل داده شده به مشتری :',
-            x: 4, y: 23.5, w: 92, h: 21, fontSize: 10),
-        // چک‌لیست لوازم — انتخاب‌شده‌ها خودکار تیک می‌خورند
-        lb('checklist', x: 8, y: 46, w: 84, h: 5),
+            x: 4, y: 44.5, w: 92, h: 19.5, fontSize: 8.5),
+        lb('checklist', x: 8, y: 64.5, w: 84, h: 4.5, fontSize: 9),
         lb('text',
             value: 'اینجانب {customer_name} با کدملی/شناسه : {national_id} '
                 'تمام موارد فوق را با دقت مطالعه نموده و می\u200cپذیرم.',
-            x: 4, y: 53, w: 92, h: 8, fontSize: 11.5),
-        lb('sign_customer', x: 66, y: 78, w: 26, h: 8),
-        lb('text', value: 'امضاء مشتری :', x: 66, y: 86.5, w: 26, h: 4,
-            fontSize: 10.5),
+            x: 4, y: 70, w: 92, h: 7, fontSize: 10),
+        lb('sign_customer', x: 66, y: 78, w: 26, h: 6.5),
+        lb('text', value: 'امضاء مشتری :', x: 66, y: 85, w: 26, h: 3.2,
+            fontSize: 10),
         lb('text', value: 'نام و امضاء تحویل گیرنده:',
-            x: 8, y: 86.5, w: 40, h: 4, fontSize: 10.5),
+            x: 8, y: 85, w: 40, h: 3.4, fontSize: 10),
+        lb('lh_bottom', x: 4, y: 93.4, w: 92, h: 6.2, fontSize: 8.5),
       ];
 
-  /// فرم ۳ ورد — رسید تحویل گوشی (اقلام تحویلی خودکار + اقرار تحویل)
+  /// نسخه ۳ — فاز ۲ (بند ۴): بازسازی عیناً فرم ۳ «رسید تحویل گوشی»
+  /// مطابق صفحه ۳ «فرم های پذیرش.pdf» روی A5 — اقلام تحویلی خودکار +
+  /// اقرار تحویل + اقرار تست، هر کدام با امضای مشتری جدا (بند ۱۰)
   static List<PrintBlock> _defaultDelivery() => [
+        lb('lh_top', x: 4, y: 1.5, w: 92, h: 12, fontSize: 9),
+        lb('text',
+            value: 'رسید تحویل گوشی',
+            x: 26, y: 14, w: 48, h: 4.5, bold: true, fontSize: 12.5),
+        lb('text',
+            value: 'شماره سفارش: {code}    |    شماره پیش‌فاکتور: {pre_invoice_number}',
+            x: 4, y: 18.8, w: 92, h: 3.6, fontSize: 9.5),
         lb('text', value: 'اقلام تحویل شده به مشتری:',
-            x: 4, y: 7, w: 60, h: 4.5, bold: true, fontSize: 12),
-        lb('checklist', x: 8, y: 13, w: 84, h: 5),
+            x: 4, y: 23.5, w: 60, h: 4, bold: true, fontSize: 11),
+        lb('checklist', x: 8, y: 28.2, w: 84, h: 4.5, fontSize: 9),
         lb('text',
             value: 'اینجانب آقای / خانم {customer_name} به شماره / شناسه ملی '
                 '{national_id} در صورت بروز هرگونه مشکل و خاموش شدن گوشی خود '
                 'نسبت به این فروشگاه هیچگونه ادعایی ندارم .',
-            x: 4, y: 22, w: 92, h: 10, fontSize: 12),
-        lb('sign_customer', x: 66, y: 74, w: 26, h: 8),
-        lb('text', value: 'امضاء', x: 66, y: 83, w: 26, h: 4, fontSize: 11.5),
+            x: 4, y: 34, w: 92, h: 9, fontSize: 10.5),
+        lb('sign_customer', x: 66, y: 44, w: 26, h: 6.5),
+        lb('text', value: 'امضای مشتری', x: 66, y: 51, w: 26, h: 3,
+            fontSize: 9.5),
+        lb('text',
+            value: 'اینجانب آقای / خانم {customer_name} به شماره / شناسه ملی '
+                '{national_id} کلیه قسمت های گوشی خود را تست کرده ام و نسبت به '
+                'این فروشگاه هیچگونه ادعایی ندارم .',
+            x: 4, y: 58, w: 92, h: 9, fontSize: 10.5),
+        lb('sign_customer', x: 66, y: 68, w: 26, h: 6.5),
+        lb('text', value: 'امضای مشتری', x: 66, y: 75, w: 26, h: 3,
+            fontSize: 9.5),
+        lb('lh_bottom', x: 4, y: 93.4, w: 92, h: 6.2, fontSize: 8.5),
+      ];
+
+  /// نسخه ۳ — فاز ۲ (بند ۴): قالب پیش‌فرض پیش‌فاکتور و فاکتور قطعی فروش
+  /// روی A5 — شامل موارد استاندارد فاکتور: شماره یکتا، تاریخ، مشخصات کامل
+  /// فروشنده (سربرگ + شناسه ملی/کد اقتصادی) و خریدار (کد ملی)، جدول اقلام با
+  /// تعداد/مبلغ واحد/جمع، جمع کل، تخفیف، مالیات بر ارزش افزوده (اختیاری)،
+  /// پرداخت‌شده و مانده، توضیحات و امضاها
+  static List<PrintBlock> _defaultSaleInvoice(String title,
+      {bool finalInvoice = false}) => [
+        lb('lh_top', x: 4, y: 1.5, w: 92, h: 12, fontSize: 9),
+        lb('text', value: title,
+            x: 26, y: 14, w: 48, h: 4.5, bold: true, fontSize: 12.5),
+        lb('text',
+            value: 'شماره سند: {invoice_number}    |    تاریخ: {invoice_date}    |    شماره سفارش: {code}',
+            x: 4, y: 18.8, w: 92, h: 3.6, fontSize: 9.5),
+        lb('lfield', label: 'مشتری', value: '{customer_name}',
+            x: 51, y: 23.2, w: 45, h: 3.4),
+        lb('lfield', label: 'تلفن', value: '{phone}',
+            x: 4, y: 23.2, w: 45, h: 3.4),
+        if (finalInvoice) ...[
+          lb('lfield', label: 'کد ملی خریدار', value: '{national_id}',
+              x: 51, y: 27, w: 45, h: 3.4),
+          lb('lfield', label: 'شناسه ملی / کد اقتصادی فروشنده', value: '{shop_ein}',
+              x: 4, y: 27, w: 45, h: 3.4),
+        ],
+        lb('lfield', label: 'مدل دستگاه', value: '{device_model}',
+            x: 51, y: 30.9, w: 45, h: 3.4),
+        lb('lfield', label: 'شماره سریال', value: '{serial}',
+            x: 4, y: 30.9, w: 45, h: 3.4),
+        lb('items_table', x: 4, y: 35, w: 92, h: 27, fontSize: 8.5)
+          ..columns = 'desc,qty,price,total'
+          ..tableTitle = 'اقلام',
+        lb('totals', x: 4, y: 63.5, w: 58, h: finalInvoice ? 15 : 10.5,
+            fontSize: 9.5),
+        lb('lfield', label: 'توضیحات', value: '{note}',
+            x: 4, y: finalInvoice ? 79.5 : 75, w: 92, h: 3.8, fontSize: 9),
+        lb('sign_customer', x: 66, y: finalInvoice ? 84 : 80, w: 26, h: 6),
+        lb('text', value: 'امضای مشتری', x: 66, y: finalInvoice ? 90.2 : 86.2,
+            w: 26, h: 2.8, fontSize: 8.5),
+        lb('text', value: 'امضای فروشگاه: ....................',
+            x: 8, y: finalInvoice ? 86.5 : 82.5, w: 30, h: 3.4, fontSize: 8.5),
+        lb('lh_bottom', x: 4, y: 93.4, w: 92, h: 6.2, fontSize: 8.5),
       ];
 
   /// فرم ۴ ورد — فرم تست کامل گوشی
@@ -480,6 +598,21 @@ class PrintFormService {
         lb('sign_customer', x: 66, y: 72, w: 26, h: 8),
         lb('text', value: 'امضاء', x: 66, y: 81, w: 26, h: 4, fontSize: 11.5),
       ];
+
+  /// نسخه ۳ — فاز ۲ (بند ۱۱): داده QR سند — دقیقاً شماره سفارش + شماره
+  /// پیش‌فاکتور (+ شماره فاکتور قطعی اگر موجود) — قالب JSH-DOC|RCP:…|PRE:…|INV:…
+  static String _docQrData(Map<String, String> data) {
+    final parts = <String>[];
+    final code = data['{code}'] ?? '';
+    final inv = data['{invoice_number}'] ?? '';
+    final pre = (data['{pre_invoice_number}'] ?? '').isNotEmpty
+        ? data['{pre_invoice_number}']!
+        : inv;
+    if (code.isNotEmpty) parts.add('RCP:$code');
+    if (pre.isNotEmpty) parts.add('PRE:$pre');
+    if (inv.isNotEmpty && inv != pre) parts.add('INV:$inv');
+    return parts.isEmpty ? '' : 'JSH-DOC|${parts.join('|')}';
+  }
 
   /// ساخت کوتاه جزء پیش‌فرض
   static PrintBlock lb(String type,
@@ -625,11 +758,15 @@ class PrintFormService {
                           color: PdfColors.grey600)),
                 );
         case 'qr':
-          final code = data['{code}'] ?? '';
-          if (code.isEmpty) return pw.SizedBox();
+          // نسخه ۳ — فاز ۲ (بند ۱۱): QR سند دقیقاً شامل شماره سفارش و
+          // شماره پیش‌فاکتور/فاکتور است (قالب JSH-DOC|RCP:…|PRE:…|INV:…)
+          final qrData = _docQrData(data) != ''
+              ? _docQrData(data)
+              : (data['{code}'] ?? '');
+          if (qrData.isEmpty) return pw.SizedBox();
           return pw.BarcodeWidget(
             barcode: pw.Barcode.qrCode(),
-            data: code,
+            data: qrData,
             color: PdfColors.black,
           );
         case 'text':
@@ -807,6 +944,180 @@ class PrintFormService {
               ]),
             ],
           );
+        case 'lh_top':
+          // نسخه ۳ — فاز ۲ (بند ۴): سربرگ سه‌خانه‌ای مطابق «فرم های پذیرش.pdf»
+          // راست: محل لوگو | وسط: محل نام شرکت | چپ: محل تاریخ و شماره فاکتور
+          // + خط «بنام خدا» بالای آن — با داده واقعی فروشگاه اگر ثبت شده باشد
+          final shopName = data['{shop_name}'] ?? '';
+          pw.Widget lhBox(pw.Widget child, {pw.Alignment al =
+              pw.Alignment.center}) => pw.Container(
+              decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.grey600, width: 0.9)),
+              alignment: al,
+              padding: const pw.EdgeInsets.all(2),
+              child: child);
+          final dateBoxLines = <pw.Widget>[
+            if ((data['{intake_date}'] ?? '').isNotEmpty)
+              pw.Text('تاریخ: ${data['{intake_date}']}',
+                  style: pw.TextStyle(
+                      font: PdfService.regularFont, fontSize: size - 1)),
+            if ((data['{code}'] ?? '').isNotEmpty)
+              pw.Text('شماره سفارش: ${data['{code}']}',
+                  style: pw.TextStyle(
+                      font: PdfService.regularFont, fontSize: size - 1)),
+            if ((data['{invoice_number}'] ?? '').isNotEmpty)
+              pw.Text('شماره سند: ${data['{invoice_number}']}',
+                  style: pw.TextStyle(
+                      font: PdfService.regularFont, fontSize: size - 1))
+            else if ((data['{pre_invoice_number}'] ?? '').isNotEmpty)
+              pw.Text('شماره پیش‌فاکتور: ${data['{pre_invoice_number}']}',
+                  style: pw.TextStyle(
+                      font: PdfService.regularFont, fontSize: size - 1)),
+          ];
+          return pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
+            // خط «بنام خدا» — با Container وسط‌چین (Center در Column بی‌کران
+            // همه ارتفاع را می‌بلعد و خانه‌ها را بیرون می‌برد)
+            pw.Container(
+              alignment: pw.Alignment.center,
+              child: pw.Container(
+                decoration: pw.BoxDecoration(
+                    border:
+                        pw.Border.all(color: PdfColors.grey600, width: 0.9)),
+                padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 10, vertical: 1.5),
+                child: pw.Text('بنام خدا',
+                    style: pw.TextStyle(
+                        font: PdfService.boldFont, fontSize: size - 0.5)),
+              ),
+            ),
+            pw.SizedBox(height: 3),
+            // نسخه ۳ — فاز ۲: ارتفاع قطعی ردیف سربرگ
+            pw.SizedBox(
+                height: (b.h / 100 * pageFormat.height) - (size + 11),
+                child: pw.Row(
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
+              pw.Expanded(
+                child: lhBox(logoImg != null
+                    ? pw.Image(logoImg, fit: pw.BoxFit.contain)
+                    : pw.Text('محل درج لوگو شرکت',
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(
+                            font: PdfService.regularFont,
+                            fontSize: size - 1,
+                            color: PdfColors.grey700))),
+              ),
+              pw.SizedBox(width: 4),
+              pw.Expanded(
+                child: lhBox(shopName.isNotEmpty
+                    ? pw.Text(shopName,
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(
+                            font: PdfService.boldFont, fontSize: size + 1))
+                    : pw.Text('محل درج نام شرکت',
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(
+                            font: PdfService.regularFont,
+                            fontSize: size - 1,
+                            color: PdfColors.grey700))),
+              ),
+              pw.SizedBox(width: 4),
+              pw.Expanded(
+                child: lhBox(
+                  pw.Column(
+                      mainAxisAlignment: pw.MainAxisAlignment.center,
+                      children: dateBoxLines.isEmpty
+                          ? [
+                              pw.Text('محل تاریخ و شماره فاکتور',
+                                  textAlign: pw.TextAlign.center,
+                                  style: pw.TextStyle(
+                                      font: PdfService.regularFont,
+                                      fontSize: size - 1,
+                                      color: PdfColors.grey700))
+                            ]
+                          : dateBoxLines,
+                    ),
+                  al: pw.Alignment.center,
+                ),
+              ),
+            ])),
+          ]);
+        case 'lh_bottom':
+          // نسخه ۳ — فاز ۲ (بند ۴ و ۱۱): پانویس سه‌خانه‌ای — راست: مهر شرکت |
+          // وسط: آدرس و شماره تلفن | چپ: محل QR سند (شامل شماره سفارش/پیش‌فاکتور)
+          final shopAddr2 = data['{shop_address}'] ?? '';
+          final shopPhone2 = data['{shop_phone}'] ?? '';
+          final shopMobile2 = data['{shop_mobile}'] ?? '';
+          final qrContent = _docQrData(data);
+          pw.Widget lhBox2(pw.Widget child) => pw.Container(
+              decoration: pw.BoxDecoration(
+                  border: pw.Border.all(color: PdfColors.grey600, width: 0.9)),
+              alignment: pw.Alignment.center,
+              padding: const pw.EdgeInsets.all(2),
+              child: child);
+          return pw.SizedBox(
+              height: b.h / 100 * pageFormat.height,
+              child: pw.Row(
+                  crossAxisAlignment: pw.CrossAxisAlignment.center,
+                  children: [
+            pw.Expanded(
+              child: lhBox2(stampImg != null
+                  ? pw.Image(stampImg, fit: pw.BoxFit.contain)
+                  : pw.Text('محل درج مهر شرکت',
+                      textAlign: pw.TextAlign.center,
+                      style: pw.TextStyle(
+                          font: PdfService.regularFont,
+                          fontSize: size - 1,
+                          color: PdfColors.grey700))),
+            ),
+            pw.SizedBox(width: 4),
+            pw.Expanded(
+              child: lhBox2(pw.Column(
+                  mainAxisAlignment: pw.MainAxisAlignment.center,
+                  children: [
+                    pw.Text(shopAddr2.isNotEmpty
+                        ? 'آدرس و شماره تلفن'
+                        : 'محل درج آدرس و شماره تلفن',
+                        textAlign: pw.TextAlign.center,
+                        style: pw.TextStyle(
+                            font: shopAddr2.isNotEmpty
+                                ? PdfService.boldFont
+                                : PdfService.regularFont,
+                            fontSize: size - 1.5,
+                            color: shopAddr2.isNotEmpty
+                                ? PdfColors.black
+                                : PdfColors.grey700)),
+                    if (shopAddr2.isNotEmpty)
+                      pw.Text(shopAddr2,
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(
+                              font: PdfService.regularFont,
+                              fontSize: size - 2)),
+                    if (shopPhone2.isNotEmpty || shopMobile2.isNotEmpty)
+                      pw.Text(
+                          'تلفن: ${toPersianDigits(shopPhone2)}'
+                          '${shopMobile2.isNotEmpty ? ' — همراه: ${toPersianDigits(shopMobile2)}' : ''}',
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(
+                              font: PdfService.regularFont,
+                              fontSize: size - 2)),
+                  ])),
+            ),
+            pw.SizedBox(width: 4),
+            pw.Expanded(
+              child: lhBox2(qrContent.isNotEmpty
+                  ? pw.BarcodeWidget(
+                      barcode: pw.Barcode.qrCode(),
+                      data: qrContent,
+                      color: PdfColors.black)
+                  : pw.Text('محل درج QR code',
+                      textAlign: pw.TextAlign.center,
+                      style: pw.TextStyle(
+                          font: PdfService.regularFont,
+                          fontSize: size - 1,
+                          color: PdfColors.grey700))),
+            ),
+          ]));
         case 'totals':
           final lines = <pw.Widget>[];
           pw.Widget line(String l, String v) => pw.Row(
@@ -824,8 +1135,19 @@ class PrintFormService {
           if ((data['{discount}'] ?? '').isNotEmpty) {
             lines.add(line('تخفیف', data['{discount}']!));
           }
+          // نسخه ۳ — فاز ۲ (بند ۴): موارد استاندارد فاکتور قطعی — مالیات،
+          // پرداخت‌شده و مانده وقتی داده دارند نمایش داده می‌شوند
+          if ((data['{tax}'] ?? '').isNotEmpty) {
+            lines.add(line('مالیات بر ارزش افزوده', data['{tax}']!));
+          }
           if ((data['{net}'] ?? '').isNotEmpty) {
             lines.add(line('مبلغ نهایی', data['{net}']!));
+          }
+          if ((data['{paid}'] ?? '').isNotEmpty) {
+            lines.add(line('پرداخت‌شده', data['{paid}']!));
+          }
+          if ((data['{remaining}'] ?? '').isNotEmpty) {
+            lines.add(line('مانده', data['{remaining}']!));
           }
           return pw.Column(
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
@@ -922,7 +1244,11 @@ class PrintFormService {
       ));
     }
 
+    // نسخه ۳ — فاز ۲ (بند ۳ گزارش کاربر): ریشه حروف جدا/چپ‌به‌راست —
+    // صفحه قالب بدون textDirection بود؛ موتور pdf همه متن‌ها را LTR می‌چید.
+    // با Directionality سراسری RTL، همه Text/Row/Alignment زیرمجموعه درست می‌شوند.
     doc.addPage(pw.Page(
+      textDirection: pw.TextDirection.rtl,
       pageFormat: pageFormat,
       margin: pw.EdgeInsets.fromLTRB(m[2], m[0], m[3], m[1]),
       build: (ctx) => pw.Stack(children: stackChildren),
@@ -948,6 +1274,17 @@ class PrintFormService {
         ? 'بعد از بررسی دستگاه به مشتری اعلام می گردد'
         : '${shamsiDate(ticket.dueDate)} — ${toPersianDigits(ticket.dueTime)}';
     final accAll = await ShopSettingsService.loadAccessories();
+    // نسخه ۳ — فاز ۲ (بند ۱۱): شماره پیش‌فاکتور تولیدشده در ثبت پذیرش
+    String preNumber = '';
+    try {
+      final inv = (await InvoiceRepo.allByTicketMap())[ticket.id];
+      if (inv != null && '${inv['number'] ?? ''}'.isNotEmpty) {
+        preNumber = '${inv['number']}';
+      }
+    } catch (_) {}
+    // نسخه ۳ — فاز ۲ (بند ۴): جاهای خالی سربرگ از اطلاعات فروشگاه پر می‌شود
+    final shopMap = await ShopSettingsService.applyLetterhead(shop);
+    final ein = await SettingsRepo.get('shop_ein', '');
     return {
       '{code}': ticket.code,
       '{customer_name}': customer.name,
@@ -970,6 +1307,14 @@ class PrintFormService {
       '{pattern}': ticket.lockPattern,
       '{accessories}': ticket.accessories.join('|'),
       '{accessories_all}': accAll.join('|'),
+      // نسخه ۳ — فاز ۲ (بند ۱۱ و ۴): شماره‌ها و سربرگ فروشگاه
+      '{pre_invoice_number}': preNumber,
+      '{invoice_number}': '',
+      '{shop_name}': shopMap['name'] ?? '',
+      '{shop_address}': shopMap['address'] ?? '',
+      '{shop_phone}': shopMap['phone'] ?? '',
+      '{shop_mobile}': shopMap['mobile'] ?? '',
+      '{shop_ein}': ein,
     };
   }
 
@@ -1111,22 +1456,45 @@ class PrintFormService {
     required Ticket ticket,
     required Customer customer,
     required Device device,
+    Map<String, String> shop = const {},
   }) async {
     final total = (inv['total'] ?? 0) as int;
     final disc = (inv['discount'] ?? 0) as int;
+    final paid = ((inv['paid'] ?? 0) as num).toInt();
+    final taxPercent = int.tryParse(await SettingsRepo.get('invoice_tax_percent', '0')) ?? 0;
+    // نسخه ۳ — فاز ۲: مالیات بر ارزش افزوده اختیاری (درصد از تنظیمات) —
+    // پایه محاسبه: پس از تخفیف (مطابق قانون فاکتور رسمی)
+    final taxable = total - disc;
+    final tax = (taxable * taxPercent) ~/ 100;
+    final remaining = (taxable + tax - paid).clamp(0, 1 << 62);
     final issued = DateTime.tryParse((inv['issued_at'] ?? '') as String);
+    final shopMap = await ShopSettingsService.applyLetterhead(shop);
+    final ein = await SettingsRepo.get('shop_ein', '');
     return {
       '{invoice_number}': (inv['number'] ?? '') as String,
       '{invoice_date}':
           issued == null ? '' : shamsiDate(issued),
       '{customer_name}': customer.name,
       '{phone}': customer.phone,
+      '{national_id}': customer.nationalId,
       '{code}': ticket.code,
       '{device_model}': device.model,
       '{serial}': device.serial,
       '{total}': moneyToman(total),
       '{discount}': disc > 0 ? moneyToman(disc) : '—',
-      '{net}': moneyToman(total),
+      '{tax}': taxPercent > 0 ? moneyToman(tax) : '',
+      '{paid}': paid > 0 ? moneyToman(paid) : '',
+      '{remaining}': moneyToman(remaining),
+      // بند ۴ — فیکس واقعی: مبلغ نهایی = پس از تخفیف (+مالیات) — قبلاً total خام بود
+      '{net}': moneyToman(remaining),
+      '{note}': '${inv['note'] ?? ''}',
+      // سربرگ فروشگاه — نسخه ۳ فاز ۲
+      '{pre_invoice_number}': '',
+      '{shop_name}': shopMap['name'] ?? '',
+      '{shop_address}': shopMap['address'] ?? '',
+      '{shop_phone}': shopMap['phone'] ?? '',
+      '{shop_mobile}': shopMap['mobile'] ?? '',
+      '{shop_ein}': ein,
     };
   }
 }

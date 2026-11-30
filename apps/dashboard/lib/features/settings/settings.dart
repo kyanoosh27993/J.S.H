@@ -23,6 +23,8 @@ class _SettingsPageState extends State<SettingsPage> {
   final shopAddress = TextEditingController();
   final shopPhone = TextEditingController();
   final shopEmail = TextEditingController();
+  // نسخه ۳ — فاز ۲ (بند ۴): شناسه ملی/کد اقتصادی فروشگاه برای فاکتور قطعی
+  final shopEin = TextEditingController();
   final leadDaysCtrl = TextEditingController();
   final preInvoiceStartCtrl = TextEditingController();
   final invoiceStartCtrl = TextEditingController();
@@ -52,6 +54,7 @@ class _SettingsPageState extends State<SettingsPage> {
       shopAddress,
       shopPhone,
       shopEmail,
+      shopEin,
       leadDaysCtrl,
       preInvoiceStartCtrl,
       invoiceStartCtrl,
@@ -75,6 +78,7 @@ class _SettingsPageState extends State<SettingsPage> {
       shopAddress.text = s['address'] ?? '';
       shopPhone.text = s['phone'] ?? '';
       shopEmail.text = s['email'] ?? '';
+      shopEin.text = s['shop_ein'] ?? '';
       leadDaysCtrl.text =
           s['reminder_lead_days'] ?? '${ReminderPrefs.defaultLeadDays}';
       preInvoiceStartCtrl.text = s['pre_invoice_start'] ?? '1';
@@ -96,6 +100,8 @@ class _SettingsPageState extends State<SettingsPage> {
         'address': shopAddress.text.trim(),
         'phone': shopPhone.text.trim(),
         'email': shopEmail.text.trim(),
+        // نسخه ۳ — فاز ۲ (بند ۴): شناسه ملی / کد اقتصادی برای فاکتور قطعی
+        'shop_ein': shopEin.text.trim(),
       },
       leadDays: ReminderPrefs.clampLeadDays(
           int.tryParse(toEnglishDigits(leadDaysCtrl.text)) ??
@@ -153,6 +159,8 @@ class _SettingsPageState extends State<SettingsPage> {
             _f(shopAddress, 'آدرس'),
             _f(shopPhone, 'تلفن'),
             _f(shopEmail, 'ایمیل فروشگاه (در سربرگ رسیدها نمایش داده می‌شود)'),
+            // نسخه ۳ — فاز ۲ (بند ۴): در فاکتور قطعی چاپ می‌شود
+            _f(shopEin, 'شناسه ملی / کد اقتصادی (فاکتور قطعی)'),
             const SizedBox(height: 16),
             const Text('تنظیمات یادآوری',
                 style: TextStyle(fontWeight: FontWeight.bold)),

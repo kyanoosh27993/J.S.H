@@ -91,8 +91,10 @@ void main() {
           PrintFormService.defaultTemplate('intake_commitment'), isNotNull);
       expect(PrintFormService.defaultTemplate('delivery'), isNotNull);
       expect(PrintFormService.defaultTemplate('test_ok'), isNotNull);
-      // فاکتورها قالب پیش‌فرض ورد ندارند — مسیر کلاسیک حفظ می‌شود
-      expect(PrintFormService.defaultTemplate('invoice_final'), isNull);
+      // نسخه ۳ — فاز ۲ (بند ۴ گزارش کاربر): پیش‌فاکتور و فاکتور قطعی فروش
+      // قالب پیش‌فرض A5 گرفتند (موارد استاندارد فاکتور + سربرگ سه‌خانه‌ای)
+      expect(PrintFormService.defaultTemplate('invoice_final'), isNotNull);
+      expect(PrintFormService.defaultTemplate('invoice_pre'), isNotNull);
     });
 
     test('فرم کارگاه: پترن + جدول عیوب و قطعات + امضاء', () {

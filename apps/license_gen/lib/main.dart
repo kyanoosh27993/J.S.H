@@ -72,6 +72,36 @@ class CodeDb {
     await db.insert('activation_codes', row);
   }
 
+  /// نسخه ۳ — فاز ۱ (بند ۱ گزارش کاربر): کد فعال‌سازی تابعی از دستگاه+تاریخ است
+  /// و تولید دوباره با همان ورودی همان کد را میسازد؛ در این حالت خطای UNIQUE
+  /// نباید به کاربر نمایش داده شود — کد موجود معتبر است و فقط گزارش میشود.
+  /// خروجی: شناسه رکورد — اگر کد قبلاً موجود باشد همان رکورد قدیمی برگردانده
+  /// میشود و یادداشت/خریدار خالی‌تر (جدیدتر) بهروزرسانی میشوند.
+  static Future<(int, bool)> insertCodeIdempotent(Map<String, Object?> row) async {
+    final db = await instance();
+    final code = row['code'] as String;
+    final existing = await db.query('activation_codes',
+        where: 'code = ?', whereArgs: [code], limit: 1);
+    if (existing.isNotEmpty) {
+      final id = existing.first['id'] as int;
+      // تکمیل اطلاعات خالی با ورودی جدید — هیچ داده‌ای از بین نمیرود
+      final cur = existing.first;
+      final merged = <String, Object?>{
+        'buyer': (cur['buyer'] as String).isEmpty
+            ? (row['buyer'] ?? '')
+            : cur['buyer'],
+        'note': (cur['note'] as String).isEmpty
+            ? (row['note'] ?? '')
+            : cur['note'],
+      };
+      await db.update('activation_codes', merged,
+          where: 'id = ?', whereArgs: [id]);
+      return (id, true);
+    }
+    final id = await db.insert('activation_codes', row);
+    return (id, false);
+  }
+
   static Future<List<Map<String, Object?>>> all() async {
     final db = await instance();
     return db.query('activation_codes', orderBy: 'id DESC');
@@ -162,6 +192,7 @@ class _HomePageState extends State<HomePage>
 
   String? lastCode;
   String? lastError;
+  String? _dupNote;
   List<Map<String, Object?>> rows = [];
 
   @override
@@ -216,26 +247,34 @@ class _HomePageState extends State<HomePage>
       maxReinstalls: maxRe.clamp(0, 255),
     );
     // v0.12.5 — خطای پایگاه‌داده (مثلاً روی اندروید) دیگر خاموش نیست
+    // نسخه ۳ — فاز ۱: ثبت idempotent — تولید دوباره همان کد دیگر خطای UNIQUE نمی‌دهد
     try {
-    await CodeDb.insertCode({
-      'code': code,
-      'device_short': ActivationCodec.shortDeviceId(device),
-      'buyer': buyer,
-      'expiry': shamsi(expiry),
-      'max_reinstalls': maxRe.clamp(0, 255),
-      'note': noteCtrl.text.trim(),
-      'installs_reported': 0,
-      'created_at': DateTime.now().toIso8601String(),
-    });
+      final (_, duplicate) = await CodeDb.insertCodeIdempotent({
+        'code': code,
+        'device_short': ActivationCodec.shortDeviceId(device),
+        'buyer': buyer,
+        'expiry': shamsi(expiry),
+        'max_reinstalls': maxRe.clamp(0, 255),
+        'note': noteCtrl.text.trim(),
+        'installs_reported': 0,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+      setState(() {
+        lastCode = code;
+        lastError = null;
+        _dupNote = duplicate
+            ? 'این کد قبلاً برای همین دستگاه و همین تاریخ اعتبار ساخته شده و همچنان معتبر است — همان را برای خریدار بفرستید.'
+            : null;
+      });
     } catch (e) {
-      setState(() => lastError =
-          'ذخیره کد در پایگاه‌داده ناموفق بود اما کد ساخته شد:\n$code\n\nخطا: $e');
+      setState(() {
+        lastCode = code;
+        lastError =
+            'ذخیره کد در پایگاه‌داده ناموفق بود اما کد ساخته شد و در کادر سبز قابل استفاده است:\n\nخطا: $e';
+      });
       return;
     }
-    setState(() {
-      lastCode = code;
-      _tabs.index = 0;
-    });
+    _tabs.index = 0;
     await _reload();
   }
 
@@ -365,14 +404,23 @@ class _HomePageState extends State<HomePage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('کد فعال‌سازی ساخته شد و در تاریخچه ثبت شد:',
-                    style: TextStyle(fontSize: 12.5)),
+                Text(
+                    _dupNote == null
+                        ? 'کد فعال‌سازی ساخته شد و در تاریخچه ثبت شد:'
+                        : 'کد فعال‌سازی معتبر است:',
+                    style: const TextStyle(fontSize: 12.5)),
                 const SizedBox(height: 8),
                 SelectableText(lastCode!,
                     style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         letterSpacing: 1)),
+                if (_dupNote != null) ...[
+                  const SizedBox(height: 6),
+                  Text(_dupNote!,
+                      style: TextStyle(
+                          fontSize: 11.5, color: Colors.blueGrey.shade700)),
+                ],
                 const SizedBox(height: 10),
                 FilledButton.tonalIcon(
                   onPressed: () async {

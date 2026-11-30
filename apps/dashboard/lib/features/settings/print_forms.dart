@@ -794,6 +794,7 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
         'workshop_table' => Icons.table_rows,
         'lfield' => Icons.label,
         'pattern' => Icons.pattern,
+        'lh_top' || 'lh_bottom' => Icons.dashboard_outlined,
         'checklist' => Icons.checklist,
         'totals' => Icons.calculate,
         'field' => Icons.data_object,
@@ -827,6 +828,43 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
         );
       case 'qr':
         return const Icon(Icons.qr_code_2, size: 28, color: Colors.grey);
+      case 'lh_top':
+      case 'lh_bottom':
+        // نسخه ۳ — فاز ۲ (بند ۴): پیش‌نمایش سربرگ سه‌خانه‌ای فرم‌های کاغذی
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (b.type == 'lh_top')
+            Center(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
+                decoration: BoxDecoration(
+                    border: Border.all(color: Colors.grey.shade500)),
+                child: Text('بنام خدا',
+                    style: TextStyle(
+                        fontSize: 8.5,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.black87)),
+              ),
+            ),
+          const SizedBox(height: 3),
+          Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            for (final t in (b.type == 'lh_top'
+                    ? ['محل درج لوگو شرکت', 'محل درج نام شرکت', 'محل تاریخ و شماره فاکتور']
+                    : ['محل درج مهر شرکت', 'آدرس و شماره تلفن', 'محل درج QR code']))
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                  decoration: BoxDecoration(
+                      border: Border.all(color: Colors.grey.shade500)),
+                  alignment: Alignment.center,
+                  padding: const EdgeInsets.all(2),
+                  child: Text(t,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                          fontSize: 8, color: Colors.grey.shade700)),
+                ),
+              ),
+          ]),
+        ]);
       case 'items_table':
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (b.tableTitle.isNotEmpty)

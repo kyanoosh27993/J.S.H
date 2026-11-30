@@ -68,18 +68,34 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; \
 ; خروجی flutter build windows --release — کل محتویات پوشه Release
 Source: "..\apps\dashboard\build\windows\x64\runner\Release\*"; \
     DestDir: "{app}"; Flags: recursesubdirs createallsubdirs ignoreversion
+; نسخه ۳ — فاز ۱ (بند ۲ گزارش کاربر): کپی فایل آیکن به‌صورت مستقل در پوشه نصب —
+; شورتکات‌ها به این فایل اشاره می‌کنند تا پس از ارتقا، آیکن جدید بلافاصله
+; بدون باگ کش آیکن ویندوز روی شورتکات دیده شود.
+Source: "..\apps\dashboard\windows\runner\resources\app_icon.ico"; \
+    DestDir: "{app}"; DestName: "jsh.ico"; Flags: ignoreversion
 
 [Icons]
-Name: "{group}\{#MyAppNameFa}"; Filename: "{app}\{#MyAppExeName}"
+; نسخه ۳ — فاز ۱: IconFilename صریح روی jsh.ico نصب‌شده (نه کش آیکن exe)
+Name: "{group}\{#MyAppNameFa}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\jsh.ico"
 Name: "{group}\{cm:UninstallProgram,{#MyAppNameFa}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppNameFa}"; Filename: "{app}\{#MyAppExeName}"; \
-    Tasks: desktopicon
+    IconFilename: "{app}\jsh.ico"; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppNameFa}}"; \
     Flags: nowait postinstall skipifsilent
 
 [Code]
+// نسخه ۳ — فاز ۱ (بند ۲ گزارش کاربر): فراخوانی پاک‌سازی کش آیکن ویندوز —
+// SHChangeNotify در اسکریپت پاسکال اینونو داخلی نیست و از shell32.dll صدا زده می‌شود.
+const
+  SHCNE_ASSOCCHANGED = $08000000;
+  SHCNF_IDLIST = $0000;
+
+procedure SHChangeNotify(wEventId: Longint; uFlags: cardinal;
+  dwItem1, dwItem2: cardinal);
+  external 'SHChangeNotify@shell32.dll stdcall setuponly';
+
 // فاز ۸ — بند ۰: پس از کپی فایل‌ها، نشانگر «حالت پرتابل» کنار exe نوشته می‌شود.
 // برنامه با دیدن این فایل، پایگاه‌داده را در همین پوشه نصب می‌سازد.
 // v0.14.2 — اگر پوشه نصب برای کاربر عادی قابل نوشتن نباشد (مثلاً Program Files
@@ -101,6 +117,14 @@ begin
              mbInformation, MB_OK);
     SaveStringToFile(ExpandConstant('{app}\portable.marker'),
       'JSH portable install — database stays in this folder', False);
+    // نسخه ۳ — فاز ۱ (بند ۲ گزارش کاربر): پاک‌سازی کش آیکن ویندوز پس از نصب —
+    // SHChangeNotify با SHCNE_ASSOCCHANGED کش آیکن شورتکات/منوی استارت/تسک‌بار
+    // را فوراً رفرش می‌کند تا پس از ارتقا آیکن قدیمی روی شورتکات نماند.
+    try
+      SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
+    except
+      // رفرش کش حیاتی نیست — خطا بسته می‌شود
+    end;
   end;
 end;
 
