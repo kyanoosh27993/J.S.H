@@ -12,7 +12,7 @@ namespace {
 
 // v2.2 — لاگ تشخیص آیکن (گزارش کاربر، مورد ۳): کنار exe نوشته می‌شود تا
 // پس از هر اجرا بتوان دید آیکن‌ها با موفقیت بارگذاری شده‌اند یا نه.
-void LogIconDiagnostics(HWND hwnd, HICON big, HICON small) {
+void LogIconDiagnostics(HWND hwnd, HICON iconBig, HICON iconSmall) {
   wchar_t exePath[MAX_PATH]{};
   if (GetModuleFileName(nullptr, exePath, MAX_PATH) == 0) return;
   std::wstring dir(exePath);
@@ -32,8 +32,8 @@ void LogIconDiagnostics(HWND hwnd, HICON big, HICON small) {
              L"%04d-%02d-%02d %02d:%02d:%02d | hwnd=%p | icon big=%s small=%s"
              L" | WM_SETICON sent\r\n",
              st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
-             static_cast<void*>(hwnd), big ? L"OK" : L"NULL",
-             small ? L"OK" : L"NULL");
+             static_cast<void*>(hwnd), iconBig ? L"OK" : L"NULL",
+             iconSmall ? L"OK" : L"NULL");
   fwrite(buf, sizeof(wchar_t), wcslen(buf), f);
   fclose(f);
 }
@@ -194,19 +194,19 @@ bool Win32Window::Create(const std::wstring& title,
 #define SM_CYSMSICON 50
 #endif
   const HINSTANCE hinst = GetModuleHandle(nullptr);
-  const HICON icon_big = static_cast<HICON>(LoadImage(
+  const HICON hIconBig = static_cast<HICON>(LoadImage(
       hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
       GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
       LR_DEFAULTCOLOR));
-  const HICON icon_small = static_cast<HICON>(LoadImage(
+  const HICON hIconSmall = static_cast<HICON>(LoadImage(
       hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
       GetSystemMetrics(SM_CXSMSICON), GetSystemMetrics(SM_CYSMSICON),
       LR_DEFAULTCOLOR));
-  if (icon_big) {
-    SendMessage(window, WM_SETICON, ICON_BIG, (LPARAM)icon_big);
+  if (hIconBig) {
+    SendMessage(window, WM_SETICON, ICON_BIG, (LPARAM)hIconBig);
   }
-  if (icon_small) {
-    SendMessage(window, WM_SETICON, ICON_SMALL, (LPARAM)icon_small);
+  if (hIconSmall) {
+    SendMessage(window, WM_SETICON, ICON_SMALL, (LPARAM)hIconSmall);
   }
 
   return OnCreate();
@@ -279,21 +279,22 @@ Win32Window::MessageHandler(HWND hwnd,
       // از آیکن درست است. وضعیت در icon_diag.txt لاگ می‌شود (مورد ۳).
       {
         const HINSTANCE hinst = GetModuleHandle(nullptr);
-        const HICON big = static_cast<HICON>(LoadImage(
+        const HICON hIconBig = static_cast<HICON>(LoadImage(
             hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
             GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
             LR_DEFAULTCOLOR));
-        const HICON small = static_cast<HICON>(LoadImage(
+        const HICON hIconSmall = static_cast<HICON>(LoadImage(
             hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
             GetSystemMetrics(SM_CXSMSICON), GetSystemMetrics(SM_CYSMSICON),
             LR_DEFAULTCOLOR));
-        if (big) {
-          SendMessage(window_handle_, WM_SETICON, ICON_BIG, (LPARAM)big);
+        if (hIconBig) {
+          SendMessage(window_handle_, WM_SETICON, ICON_BIG, (LPARAM)hIconBig);
         }
-        if (small) {
-          SendMessage(window_handle_, WM_SETICON, ICON_SMALL, (LPARAM)small);
+        if (hIconSmall) {
+          SendMessage(window_handle_, WM_SETICON, ICON_SMALL,
+                      (LPARAM)hIconSmall);
         }
-        LogIconDiagnostics(hwnd, big, small);
+        LogIconDiagnostics(hwnd, hIconBig, hIconSmall);
       }
       return 0;
 
