@@ -12,6 +12,7 @@ import '../../core/services/app_session.dart';
 import '../../core/services/warehouse_report_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/shamsi_date_field.dart';
 import '../../shared/widgets/data_table_pro.dart';
 import '../../shared/widgets/list_page_pro.dart';
 import '../../shared/widgets/searchable_pick.dart'; // نسخه ۳ — بند ۲۲
@@ -445,6 +446,194 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
   }
 
   // ═══ ثبت حواله پرسنل ═══
+  /// نسخه ۳ — فاز ۶ (بند ۱۳): دیالوگ ثبت موجودی اولیه — انبار + کالا با
+  /// جستجو (بند ۲۲) + تعداد + مبلغ بهای تمام‌شده + تاریخ شمسی (قانون تقویم)
+  Future<void> _openingStockDialog() async {
+    if (_partsCache.isEmpty) await _loadParts();
+    final nameCtrl = TextEditingController();
+    final qtyCtrl = TextEditingController(text: '1');
+    final costCtrl = TextEditingController();
+    final noteCtrl = TextEditingController();
+    int? partId;
+    int? whId = warehouseId ??
+        (warehouses.isNotEmpty ? warehouses.first['id'] as int : null);
+    DateTime date = DateTime.now();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx2, setD) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('ثبت موجودی اولیه (بند ۱۳)'),
+            content: SizedBox(
+              width: 420,
+              child: ListView(shrinkWrap: true, children: [
+                // انبار — با جستجو
+                SearchablePickField(
+                  label: 'انبار *',
+                  display: whId == null
+                      ? '—'
+                      : '${warehouses.firstWhere((w) => w['id'] == whId, orElse: () => {'name': ''})['name']}',
+                  onPick: () async {
+                    final pick = await showSearchablePickDialog(
+                      ctx2,
+                      title: 'انتخاب انبار',
+                      options: [
+                        for (final w in warehouses)
+                          PickOption(value: '${w['id']}', title: '${w['name']}'),
+                      ],
+                    );
+                    if (pick != null) setD(() => whId = int.tryParse(pick.value));
+                  },
+                ),
+                const SizedBox(height: 10),
+                // کالا — با جستجو میان قطعات یا کالای جدید
+                SearchablePickField(
+                  label: 'کالا *',
+                  display: partId == null
+                      ? (nameCtrl.text.trim().isEmpty
+                          ? '— انتخاب از کالاها یا تایپ نام جدید —'
+                          : nameCtrl.text.trim())
+                      : '${_partsCache.firstWhere((p) => p['id'] == partId, orElse: () => {'name': ''})['name']}',
+                  onPick: () async {
+                    final pick = await showSearchablePickDialog(
+                      ctx2,
+                      title: 'انتخاب کالا',
+                      searchHint: 'جستجو با نام/بارکد/برچسب…',
+                      options: [
+                        for (final p in _partsCache)
+                          PickOption(
+                              value: '${p['id']}',
+                              title: '${p['name']}',
+                              search: '${p['barcode'] ?? ''} ${p['tags'] ?? ''}'),
+                      ],
+                    );
+                    if (pick == null) return;
+                    setD(() {
+                      partId = int.tryParse(pick.value);
+                      nameCtrl.text = pick.title;
+                      final p = _partsCache.firstWhere((e) => e['id'] == partId);
+                      if (costCtrl.text.trim().isEmpty) {
+                        costCtrl.text = '${p['buy_price'] ?? 0}';
+                      }
+                    });
+                  },
+                ),
+                if (partId == null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: TextField(
+                      controller: nameCtrl,
+                      decoration: const InputDecoration(
+                          labelText: 'نام کالای جدید',
+                          border: OutlineInputBorder()),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                Row(children: [
+                  Expanded(
+                    child: TextField(
+                      controller: qtyCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                          labelText: 'تعداد موجودی اولیه *',
+                          border: OutlineInputBorder()),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: TextField(
+                      controller: costCtrl,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                          labelText: 'بهای تمام‌شده هر واحد (تومان)',
+                          border: OutlineInputBorder()),
+                    ),
+                  ),
+                ]),
+                const SizedBox(height: 10),
+                // قانون تقویم — فیلد تاریخ فقط شمسی (بند ۱۴)
+                ShamsiDateField(
+                  label: 'تاریخ موجودی اولیه (شمسی) — پیش‌فرض امروز',
+                  initial: date,
+                  onChanged: (d) {
+                    if (d != null) setD(() => date = d);
+                  },
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: noteCtrl,
+                  decoration: const InputDecoration(
+                      labelText: 'توضیح (اختیاری)', border: OutlineInputBorder()),
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx2, false),
+                  child: const Text('انصراف')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx2, true),
+                  child: const Text('ثبت موجودی اولیه')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final q = int.tryParse(toEnglishDigits(qtyCtrl.text)) ?? 0;
+    final c = int.tryParse(toEnglishDigits(costCtrl.text)) ?? 0;
+    if (whId == null ||
+        q <= 0 ||
+        (partId == null && nameCtrl.text.trim().isEmpty)) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('انبار، تعداد و کالا لازم است')));
+      return;
+    }
+    try {
+      await WarehouseReportService.recordOpeningStock(
+        partId: partId,
+        itemName: partId != null
+            ? '${_partsCache.firstWhere((p) => p['id'] == partId!)['name']}'
+            : nameCtrl.text.trim(),
+        qty: q,
+        unitCost: c,
+        warehouseId: whId!,
+        date: date,
+        note: noteCtrl.text.trim(),
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'موجودی اولیه ثبت شد — همه گزارش‌های انبار آن را لحاظ می‌کنند')));
+      _loadParts();
+      _run();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('خطا در ثبت موجودی اولیه: $e'),
+          backgroundColor: Colors.red));
+    }
+  }
+
+  /// نسخه ۳ — فاز ۹ (بند ۲۱/۲۴): ترمیم خودکار کالاهای گمشده انبار
+  Future<void> _repairStock() async {
+    try {
+      final n = await WarehouseReportService.repairOrphanStockMoves();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(n == 0
+              ? 'کالای گمشده‌ای یافت نشد — انبار همگام است'
+              : '$n حرکت بی‌سر ترمیم شد و کالاها به انبار برگشتند')));
+      if (n > 0) _run();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('خطا در ترمیم: $e'), backgroundColor: Colors.red));
+    }
+  }
+
   Future<void> _newHandover() async {
     if (!PermGuard.edit(context, AppSession.I, 'page.orders',
         sectionLabel: 'ثبت حواله پرسنل')) return;
@@ -830,6 +1019,21 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
               label: const Text('ثبت حواله پرسنل'),
               onPressed: _newHandover,
             ),
+          // نسخه ۳ — فاز ۶ (بند ۱۳): ثبت موجودی اولیه کالا در انبارها
+          FilledButton.icon(
+            icon: const Icon(Icons.inventory, size: 17),
+            label: const Text('ثبت موجودی اولیه'),
+            onPressed: _openingStockDialog,
+          ),
+          // نسخه ۳ — فاز ۹ (بند ۲۱/۲۴): ترمیم کالای گمشده انبار
+          Tooltip(
+            message: 'برگرداندن کالاهایی که با حذف/کسر قلم از سفارش گم شده‌اند',
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.build_circle_outlined, size: 17),
+              label: const Text('ترمیم موجودی'),
+              onPressed: _repairStock,
+            ),
+          ),
         ]),
         const SizedBox(height: 10),
         Expanded(

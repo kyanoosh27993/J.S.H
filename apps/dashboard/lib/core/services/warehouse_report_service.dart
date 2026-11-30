@@ -9,6 +9,7 @@
 library;
 
 import '../db/db.dart';
+import 'supervisor_service.dart' show AuditRepo;
 
 class WarehouseReportService {
   // ─────────────────────── گزارش ۱: موجودی تعدادی/ریالی ───────────────────────
@@ -191,6 +192,8 @@ class WarehouseReportService {
         return 'اصلاح موجودی';
       case 'return':
         return 'برگشتی';
+      case 'opening':
+        return 'موجودی اولیه';
       default:
         return refKind.isEmpty ? 'سند' : refKind;
     }
@@ -313,6 +316,92 @@ class WarehouseReportService {
           'UPDATE parts SET qty = COALESCE(qty,0) - ? WHERE id = ?', [qty, partId]);
     }
     return id;
+  }
+
+  /// نسخه ۳ — فاز ۶ (بند ۱۳): ثبت موجودی اولیه کالا در انبار با مبلغ و
+  /// بهای تمام‌شده — یک حرکت «in» با ref_kind='opening' ثبت می‌شود تا
+  /// همه گزارش‌های مبتنی بر inventory_moves (موجودی/کارتکس/نقطه سفارش و…)
+  /// موجودی اولیه را به‌صورت خودکار لحاظ کنند؛ بهای تمام‌شده در کارتکس به
+  /// میانگین موزون وارد می‌شود.
+  static Future<int> recordOpeningStock({
+    required int? partId,
+    required String itemName,
+    required int qty,
+    required int unitCost,
+    required int warehouseId,
+    required DateTime date,
+    int? userId,
+    String unitName = 'عدد',
+    String note = '',
+  }) async {
+    final db = await Db.instance();
+    final id = await db.insert('inventory_moves', {
+      'warehouse_id': warehouseId,
+      'kind': 'in',
+      'part_id': partId,
+      'item_name': itemName,
+      'qty': qty,
+      'unit_name': unitName,
+      'cost_price': unitCost,
+      'date': date.toIso8601String(),
+      'ref_kind': 'opening',
+      'ref_id': null,
+      'note': 'موجودی اولیه${note.isEmpty ? '' : ' — $note'}',
+      'user_id': userId,
+    });
+    // بانک قطعات هم به‌روز می‌شود؛ فی خرید اگر صفر بود با بهای اولیه پر می‌شود
+    if (partId != null) {
+      await db.execute(
+          'UPDATE parts SET qty = COALESCE(qty,0) + ? WHERE id = ?', [qty, partId]);
+      if (unitCost > 0) {
+        await db.execute(
+            'UPDATE parts SET buy_price = ? WHERE id = ? AND '
+            'COALESCE(buy_price,0) = 0', [unitCost, partId]);
+      }
+    }
+    return id;
+  }
+
+  /// نسخه ۳ — فاز ۶ (بند ۱۳): ترمیم همگام‌سازی انبار —
+  /// یافتن حرکت‌های «out فروش» بی‌سر و برگرداندن کالا به انبار (بند ۲۱/۲۴)
+  /// وقتی قلم سفارش حذف شده ولی حرکت انبار باقی مانده، کالا «گم شده» است.
+  /// خروجی: تعداد ترمیم‌ها؛ هر ترمیم با لاگ حسابرسی ثبت می‌شود.
+  static Future<int> repairOrphanStockMoves() async {
+    final db = await Db.instance();
+    // حرکت‌های out فروش که برای آن‌ها قلم قطعه‌ای با هم‌سالیت در سفارش نیست
+    final orphans = await db.rawQuery('''
+      SELECT m.id, m.part_id, m.qty, m.ref_id AS ticket_id, m.item_name
+      FROM inventory_moves m
+      WHERE m.kind = 'out' AND m.ref_kind = 'sale'
+        AND COALESCE(m.is_deleted,0) = 0
+        AND COALESCE(m.part_id,0) > 0
+        AND m.ref_id IS NOT NULL
+        AND NOT EXISTS (
+          SELECT 1 FROM ticket_items ti
+          WHERE ti.ticket_id = m.ref_id
+            AND ti.kind = 'part'
+            AND COALESCE(ti.part_id, 0) = COALESCE(m.part_id, 0)
+        )
+    ''');
+    var repaired = 0;
+    for (final o in orphans) {
+      final mid = o['id'] as int;
+      final partId = o['part_id'] as int;
+      final qty = o['qty'] as int;
+      await db.transaction((txn) async {
+        // حذف نرم حرکت بی‌سر — کالا به انبار برمی‌گردد
+        await txn.update('inventory_moves', {'is_deleted': 1},
+            where: 'id = ?', whereArgs: [mid]);
+        await txn.rawUpdate(
+            'UPDATE parts SET qty = COALESCE(qty,0) + ? WHERE id = ?',
+            [qty, partId]);
+      });
+      await AuditRepo.log('stock_repair',
+          'حرکت #$mid (${o['item_name']}) بی‌سر بود — $qty عدد به انبار برگشت '
+          '(ترمیم خودکار بند ۲۱/۲۴)');
+      repaired++;
+    }
+    return repaired;
   }
 
   /// حذف نرم حواله (قاعده ۱۱ — حذف فیزیکی ممنوع)

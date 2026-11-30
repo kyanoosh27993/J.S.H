@@ -32,6 +32,7 @@ import '../../core/services/shop_settings_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/lock_pattern_field.dart';
 import '../../shared/widgets/persian_number_field.dart';
+import '../../shared/widgets/searchable_pick.dart'; // نسخه ۳ — بند ۱۲
 import '../../shared/widgets/shamsi_date_field.dart';
 
 class IntakePage extends StatefulWidget {
@@ -666,24 +667,24 @@ class _IntakePageState extends State<IntakePage> {
     );
   }
 
+  /// نسخه ۳ — فاز ۶ (بند ۱۲): انتخاب برچسبِ ثبت‌شده با جستجو —
+  /// همه برچسب‌های قبلی با جستجوی زنده قابل انتخاب‌اند؛ نیازی به ساختن
+  /// برچسب تازه در هر پذیرش نیست.
   Future<void> _pickTag() async {
-    final picked = await showDialog<String>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SimpleDialog(
-          title: const Text('انتخاب برچسب'),
-          children: [
-            for (final t in tagOptions)
-              SimpleDialogOption(
-                onPressed: () => Navigator.pop(ctx, t),
-                child: Text(t),
-              ),
-          ],
-        ),
-      ),
+    if (tagOptions.isEmpty) {
+      await _manageTags();
+      return;
+    }
+    final picked = await showSearchablePickDialog(
+      context,
+      title: 'انتخاب برچسب ثبت‌شده',
+      searchHint: 'جستجو میان برچسب‌ها…',
+      options: [
+        for (final t in tagOptions)
+          PickOption(value: t, title: t),
+      ],
     );
-    if (picked != null) setState(() => cTag.text = picked);
+    if (picked != null && mounted) setState(() => cTag.text = picked.value);
   }
 
   /// مدیریت لیست برچسب‌ها — افزودن/حذف و ذخیره در تنظیمات
