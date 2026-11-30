@@ -10,6 +10,8 @@ import '../repos.dart';
 class MenuOrder {
   static List<String> order = [];
   static Map<String, List<String>> sections = {};
+  /// نسخه ۳ — فاز ۵ (بند ۷): ترتیب گروه‌های سایدبار در ساختار درختی
+  static List<String> groupOrder = [];
   static const _key = 'menu_order_v1';
 
   static Future<void> load() async {
@@ -22,18 +24,22 @@ class MenuOrder {
         for (final e in ((j['sections'] ?? {}) as Map).entries)
           '${e.key}': [for (final s in (e.value as List)) '$s'],
       };
+      groupOrder = [for (final e in (j['groupOrder'] ?? []) as List) '$e'];
     } catch (_) {}
   }
 
   static Future<void> save(
-      List<String> newOrder, Map<String, List<String>> newSections) async {
+      List<String> newOrder, Map<String, List<String>> newSections,
+      {List<String> newGroupOrder = const []}) async {
     order = newOrder;
     sections = newSections;
-    await SettingsRepo.set(
-        _key, jsonEncode({'order': order, 'sections': sections}));
+    groupOrder = List.of(newGroupOrder);
+    await SettingsRepo.set(_key,
+        jsonEncode({'order': order, 'sections': sections, 'groupOrder': groupOrder}));
   }
 
-  static int _pos(List<String> saved, String s) {
+  /// نقطه ترتیب ذخیره‌شده — عمومی برای شل (بند ۷)
+  static int posOf(List<String> saved, String s) {
     final i = saved.indexOf(s);
     return i < 0 ? 999 : i;
   }
@@ -43,8 +49,8 @@ class MenuOrder {
       List<String> Function(T) sectionsOf) {
     if (order.isEmpty) return;
     items.sort((a, b) {
-      final pa = _pos(order, labelOf(a));
-      final pb = _pos(order, labelOf(b));
+      final pa = posOf(order, labelOf(a));
+      final pb = posOf(order, labelOf(b));
       return pa.compareTo(pb);
     });
     for (final it in items) {
@@ -52,7 +58,7 @@ class MenuOrder {
       if (sec == null || sec.isEmpty) continue;
       final cur = sectionsOf(it);
       if (cur.isEmpty) continue;
-      cur.sort((a, b) => _pos(sec, a).compareTo(_pos(sec, b)));
+      cur.sort((a, b) => posOf(sec, a).compareTo(posOf(sec, b)));
     }
   }
 }

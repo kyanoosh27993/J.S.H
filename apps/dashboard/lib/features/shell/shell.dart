@@ -83,6 +83,9 @@ class _MainShellState extends State<MainShell> {
   bool _intakeFormOpen = false;
   bool railPinned = false;
   bool hoverOpen = false;
+  // نسخه ۳ — بند ۷: فقط وقتی انیمیشن ریل کامل شد متن/چیورون رندر می‌شود
+  // تا در طول انیمیشن، ردیف سرریز عرض نکند (نوار زرد)
+  bool railFullyOpen = false;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
@@ -112,6 +115,8 @@ class _MainShellState extends State<MainShell> {
     final secs = <String, List<String>>{
       for (final it in _items) it.label: List.of(it.sections),
     };
+    // نسخه ۳ — فاز ۵ (بند ۷): ترتیب گروه‌های سایدبار هم قابل جابجایی است
+    final groups = List.of(_orderedGroups());
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => Directionality(
@@ -122,9 +127,54 @@ class _MainShellState extends State<MainShell> {
             title: const Text('ترتیب منوها و زیرمنوها'),
             content: SizedBox(
               width: 430,
-              height: 420,
-              child: ReorderableListView.builder(
-                itemCount: labels.length,
+              height: 460,
+              child: ListView(children: [
+                // نسخه ۳ — بند ۷: ساختار درختی — اول گروه‌ها
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text('ترتیب گروه‌های سایدبار',
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.bold)),
+                ),
+                ...groups.asMap().entries.map((e) => ReorderableListView.builder(
+                      key: ValueKey('groups_${e.key}'),
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      buildDefaultDragHandles: true,
+                      itemCount: groups.length,
+                      onReorder: (oldI, newI) {
+                        setD(() {
+                          if (newI > oldI) newI -= 1;
+                          final x = groups.removeAt(oldI);
+                          groups.insert(newI, x);
+                        });
+                      },
+                      itemBuilder: (ctx, i) => Card(
+                        key: ValueKey('g_${groups[i]}'),
+                        margin: const EdgeInsets.symmetric(vertical: 2),
+                        child: ListTile(
+                          dense: true,
+                          leading: Icon(_groupIcons[groups[i]], size: 18),
+                          title: Text(groups[i],
+                              style: const TextStyle(fontSize: 13)),
+                          subtitle: Text(
+                              '${_groupLabels[groups[i]]?.length ?? 0} صفحه',
+                              style: const TextStyle(fontSize: 10.5)),
+                        ),
+                      ),
+                    )),
+                const Divider(height: 18),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Text('ترتیب صفحات (زیرمنوهای آبشاری)',
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.bold)),
+                ),
+                ReorderableListView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  buildDefaultDragHandles: true,
+                  itemCount: labels.length,
                 onReorder: (oldI, newI) {
                   setD(() {
                     if (newI > oldI) newI -= 1;
@@ -164,6 +214,7 @@ class _MainShellState extends State<MainShell> {
                   );
                 },
               ),
+              ]),
             ),
             actions: [
               TextButton(
@@ -175,6 +226,8 @@ class _MainShellState extends State<MainShell> {
                     for (final it in _items) {
                       secs[it.label] = List.of(it.sections);
                     }
+                    groups.clear();
+                    groups.addAll(_groupLabels.keys);
                   });
                 },
                 child: const Text('بازگشت به پیش‌فرض'),
@@ -191,7 +244,7 @@ class _MainShellState extends State<MainShell> {
       ),
     );
     if (ok == true) {
-      await MenuOrder.save(labels, secs);
+      await MenuOrder.save(labels, secs, newGroupOrder: groups);
       _rebuildItemsFromDefault();
       MenuOrder.applyTo(_items, (it) => it.label, (it) => it.sections);
       if (mounted) setState(() {});
@@ -457,6 +510,30 @@ class _MainShellState extends State<MainShell> {
   /// عرض باریک (کشویی) — در build به‌روز می‌شود؛ برای بستن کشویی از گروه
   bool _narrow = false;
 
+  /// نسخه ۳ — فاز ۵ (بند ۷): گروه بازِ منوی آبشاری داخل سایدبار —
+  /// کلیک روی گروه، زیرمنو را به‌صورت آبشاری داخل همان ریل باز می‌کند
+  String? _expandedGroup;
+
+  /// ترتیب گروه‌ها با ترتیب شخصی کاربر (بند ۷ — جابجایی ساختار درختی)
+  List<String> _orderedGroups() {
+    final names = _groupLabels.keys.toList();
+    final saved = MenuOrder.groupOrder;
+    if (saved.isEmpty) return names;
+    names.sort((a, b) => MenuOrder.posOf(saved, a).compareTo(MenuOrder.posOf(saved, b)));
+    return names;
+  }
+
+  /// ایندکس‌های نمایان گروه با ترتیب درختی ذخیره‌شده (صفحات داخل گروه)
+  List<int> _groupVisibleIdx(String name) {
+    final me = widget.session.currentUser;
+    final idx = [
+      for (final i in _groupIdx(name))
+        if (me?.can(_items[i].permKey) ?? false) i
+    ];
+    // ترتیب صفحات داخل گروه با ترتیب عمومی منوها هماهنگ است (applyTo)
+    return idx;
+  }
+
   /// فهرست نمایان برای کاربر جاری — فاز ۲ (دسترسی تفکیکی، بند ۸)
   List<int> get _visibleIndexes {
     final me = widget.session.currentUser;
@@ -665,6 +742,10 @@ class _MainShellState extends State<MainShell> {
       child: AnimatedContainer(
         duration: Duration(milliseconds: cfg.animsEnabled ? 200 : 0),
         curve: Curves.easeOut,
+        onEnd: () {
+          // انیمیشن تمام شد — حالا رندر کامل متن امن است
+          if (railFullyOpen != open) setState(() => railFullyOpen = open);
+        },
         width: open ? expandedWidth : collapsedWidth,
         margin: const EdgeInsets.all(8),
         decoration: BoxDecoration(
@@ -732,9 +813,13 @@ class _MainShellState extends State<MainShell> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
                 children: [
-                  // نسخه ۰.۱۵ — منوهای اصلی بازشو با زیرمنو
-                  for (final e in _groupLabels.entries)
-                    _groupItem(e.key, open, cfg),
+                  // نسخه ۳ — بند ۷: گروه‌ها با ترتیب شخصی + زیرمنو آبشاری داخل ریل
+                  for (final name in _orderedGroups()) ...[
+                    _groupItem(name, open, cfg),
+                    if (open && _expandedGroup == name)
+                      for (final i in _groupVisibleIdx(name))
+                        _railSubItem(i, cfg),
+                  ],
                   // اتصال موبایل / اسکن — مستقل از گروه‌ها (فقط یکی از دو)
                   for (final i in _visibleIndexes)
                     if (_items[i].permKey == 'page.mobilelink')
@@ -746,14 +831,17 @@ class _MainShellState extends State<MainShell> {
             // سه تم پیش‌فرض پایین سایدبار
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // v0.15.1 — در حالت جمع‌شده فقط نقطه تم فعال (رفع سرریز ۱۲px)
-                  for (final preset in ThemePreset.values)
-                    if (open || cfg.preset == preset.key)
-                      _themeDot(preset, cfg, open),
-                ],
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // v0.15.1 — در حالت جمع‌شده فقط نقطه تم فعال (رفع سرریز ۱۲px)
+                    for (final preset in ThemePreset.values)
+                      if (open || cfg.preset == preset.key)
+                        _themeDot(preset, cfg, open),
+                  ],
+                ),
               ),
             ),
           ],
@@ -862,24 +950,89 @@ class _MainShellState extends State<MainShell> {
         borderRadius: BorderRadius.circular(10),
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: () => _openGroup(name),
-          child: Padding(
+          // نسخه ۳ — بند ۷: کلیک گروه → زیرمنو آبشاری داخل خود ریل باز می‌شود
+          onTap: () {
+            if (!open) {
+              // ریل جمع است — اول باز شود، بعد گروه باز شود
+              setState(() => _expandedGroup = name);
+              return;
+            }
+            setState(() {
+              _expandedGroup = _expandedGroup == name ? null : name;
+            });
+          },
+          onLongPress: () => _openGroup(name),
+          // نسخه ۳ — بند ۷: ClipRect هنگام انیمیشن باز شدن ریل — سرریز گذرا
+          // (آیکن ثابت در عرض کم) بی‌سر وصدا بریده می‌شود، نه نوار زرد
+          child: ClipRect(
+            child: Padding(
             padding: EdgeInsets.symmetric(horizontal: 8, vertical: open ? 10 : 8),
             child: Row(children: [
               Icon(_groupIcons[name], size: 21, color: color),
-              if (open) ...[
+              // نسخه ۳ — بند ۷: متن فقط بعد از پایان انیمیشن رندر می‌شود
+              if (open && railFullyOpen) ...[
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(name,
+                      overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                           fontSize: 13,
                           fontWeight:
                               active ? FontWeight.bold : FontWeight.w600,
                           color: color)),
                 ),
-                Icon(Icons.expand_more, size: 16, color: color),
+                AnimatedRotation(
+                  turns: _expandedGroup == name ? 0.25 : 0,
+                  duration: const Duration(milliseconds: 180),
+                  child: Icon(Icons.expand_more, size: 16, color: color),
+                ),
               ],
             ]),
+          ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// نسخه ۳ — فاز ۵ (بند ۷): زیرمنوی آبشاری داخل ریل — یک‌پله تورفتگی
+  Widget _railSubItem(int i, ThemeConfig cfg) {
+    final active = index == i;
+    final color = active
+        ? Theme.of(context).colorScheme.primary
+        : cfg.palette.textSecondary;
+    return Padding(
+      padding: const EdgeInsets.only(right: 22),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1),
+        child: Material(
+          color: active
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.12)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(8),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: () {
+              _navigate(i);
+              if (_narrow) Navigator.of(context).pop();
+            },
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+              child: Row(children: [
+                Icon(_items[i].icon, size: 16, color: color),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(_items[i].label,
+                      style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: active ? FontWeight.bold : FontWeight.w500,
+                          color: color)),
+                ),
+                if (active)
+                  const Icon(Icons.chevron_left,
+                      size: 14, color: Colors.green),
+              ]),
+            ),
           ),
         ),
       ),
@@ -892,46 +1045,50 @@ class _MainShellState extends State<MainShell> {
     final p = cfg.palette;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: HoverTile(
-        active: active,
-        radius: cfg.baseRadius * 0.8,
-        hoverColor: p.primary.withValues(alpha: 0.12),
-        activeColor: p.primary.withValues(alpha: 0.18),
-        animate: cfg.animsEnabled,
-        onTap: () => _navigate(i),
-        child: SizedBox(
-          height: 42,
-          child: Row(
-            children: [
-              const SizedBox(width: 8),
-              // نشانگر فعال
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: 3.5,
-                height: active ? 26 : 0,
-                decoration: BoxDecoration(
-                  color: p.primary,
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Icon(item.icon,
-                  size: 21,
-                  color: active ? p.primary : p.textSecondary),
-              if (open) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: AppText(
-                    item.label,
-                    style: TextStyle(
-                        fontSize: 13,
-                        color: active ? p.primary : p.textPrimary,
-                        fontWeight: active ? FontWeight.bold : FontWeight.w500),
+      // نسخه ۳ — بند ۷: ClipRect هنگام انیمیشن ریل — سرریز گذرا بی‌صدا بریده می‌شود
+      child: ClipRect(
+        child: HoverTile(
+          active: active,
+          radius: cfg.baseRadius * 0.8,
+          hoverColor: p.primary.withValues(alpha: 0.12),
+          activeColor: p.primary.withValues(alpha: 0.18),
+          animate: cfg.animsEnabled,
+          onTap: () => _navigate(i),
+          child: SizedBox(
+            height: 42,
+            child: Row(
+              children: [
+                const SizedBox(width: 8),
+                // نشانگر فعال
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 3.5,
+                  height: active ? 26 : 0,
+                  decoration: BoxDecoration(
+                    color: p.primary,
+                    borderRadius: BorderRadius.circular(3),
                   ),
                 ),
+                const SizedBox(width: 8),
+                Icon(item.icon,
+                    size: 21,
+                    color: active ? p.primary : p.textSecondary),
+                if (open && railFullyOpen) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: AppText(
+                      item.label,
+                      style: TextStyle(
+                          fontSize: 13,
+                          color: active ? p.primary : p.textPrimary,
+                          fontWeight:
+                              active ? FontWeight.bold : FontWeight.w500),
+                    ),
+                  ),
+                ],
+                const SizedBox(width: 8),
               ],
-              const SizedBox(width: 8),
-            ],
+            ),
           ),
         ),
       ),
@@ -990,19 +1147,70 @@ class _MainShellState extends State<MainShell> {
               ],
             ),
           ),
+          // نسخه ۳ — فاز ۵ (بند ۷): ساختار درختی آبشاری در کشویی اندروید —
+          // گروه با کلیک، زیرمنو را داخل همان کشویی باز می‌کند
+          for (final name in _orderedGroups())
+            ...(() {
+              final idx = _groupVisibleIdx(name);
+              if (idx.isEmpty) return <Widget>[];
+              return <Widget>[
+                Theme(
+                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                    childrenPadding: const EdgeInsets.only(right: 12),
+                    leading: Icon(_groupIcons[name],
+                        color: idx.contains(index) ? p.primary : p.textSecondary),
+                    title: Text(name,
+                        style: TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: idx.contains(index)
+                                ? FontWeight.bold
+                                : FontWeight.w600,
+                            color: idx.contains(index)
+                                ? p.primary
+                                : p.textPrimary)),
+                    initiallyExpanded: idx.contains(index),
+                    children: [
+                      for (final i in idx)
+                        ListTile(
+                          dense: true,
+                          leading: Icon(_items[i].icon,
+                              size: 18,
+                              color: index == i ? p.primary : p.textSecondary),
+                          title: Text(_items[i].label,
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: index == i ? p.primary : p.textPrimary,
+                                  fontWeight: index == i
+                                      ? FontWeight.bold
+                                      : FontWeight.w500)),
+                          onTap: () {
+                            _navigate(i);
+                            Navigator.pop(context);
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ];
+            })(),
+          // آیتم‌های مستقل از گروه — مثل LOGFILE/گزارش‌ساز/کالاها
           for (final i in _visibleIndexes)
-            ListTile(
-              leading: Icon(_items[i].icon,
-                  color: index == i ? p.primary : p.textSecondary),
-              title: AppText(_items[i].label,
-                  style: TextStyle(
-                      color: index == i ? p.primary : p.textPrimary,
-                      fontWeight: index == i ? FontWeight.bold : FontWeight.w500)),
-              onTap: () {
-                _navigate(i);
-                Navigator.pop(context);
-              },
-            ),
+            if (!_groupLabels.values
+                .any((set) => set.contains(_items[i].label)))
+              ListTile(
+                leading: Icon(_items[i].icon,
+                    color: index == i ? p.primary : p.textSecondary),
+                title: AppText(_items[i].label,
+                    style: TextStyle(
+                        color: index == i ? p.primary : p.textPrimary,
+                        fontWeight: index == i ? FontWeight.bold : FontWeight.w500)),
+                onTap: () {
+                  _navigate(i);
+                  Navigator.pop(context);
+                },
+              ),
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),

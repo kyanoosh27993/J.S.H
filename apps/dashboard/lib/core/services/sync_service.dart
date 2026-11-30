@@ -16,6 +16,7 @@
 library;
 
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -112,8 +113,11 @@ class SyncService {
   }
 
   /// زمان‌بندی خودکار — فقط اندروید: هر ۳ دقیقه + بعد از ثبت پذیرش
+  /// در محیط تست (FLUTTER_TEST) لوپ نمی‌شود تا تایمر معلق نماند؛
+  /// تست‌ها مستقیماً syncNow را صدا می‌زنند.
   static void startLoop() {
     if (_loopStarted) return;
+    if (Platform.environment['FLUTTER_TEST'] == 'true') return;
     _loopStarted = true;
     _timer = Timer.periodic(const Duration(minutes: 3), (_) => syncNow());
   }

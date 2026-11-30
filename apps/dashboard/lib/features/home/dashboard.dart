@@ -465,11 +465,13 @@ class _DashboardPageState extends State<DashboardPage> {
               children: [
                 const Icon(Icons.receipt_long, size: 18, color: Colors.green),
                 const SizedBox(width: 8),
-                AppText('خلاصه مالی (فاکتورهای قطعی غیر ابطالی در بازه)',
-                    style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
-                        color: p.textSecondary)),
+                Flexible(
+                  child: AppText('خلاصه مالی (فاکتورهای قطعی غیر ابطالی در بازه)',
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: p.textSecondary)),
+                ),
               ],
             ),
             const SizedBox(height: 12),
