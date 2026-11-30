@@ -493,9 +493,11 @@ class AccountingService {
     required DateTime date,
     required int ticketId,
     int? userId,
+    // v2.2 — انبار مقصد خروج قطعه (انتخاب کاربر در پیکر انبار)
+    int? warehouseId,
   }) async {
     final db = await Db.instance();
-    final wh = await AccountingRepo.defaultCentralWarehouse();
+    final wh = warehouseId ?? await AccountingRepo.defaultCentralWarehouse();
     await db.insert('inventory_moves', {
       'warehouse_id': wh,
       'kind': 'out',
@@ -677,6 +679,8 @@ class AccountingService {
     int? invoiceId,
     String note = '',
     int? userId,
+    // v2.2 — نوع پرداخت ثبت‌شده در جدول payments (بیعانه/نهایی)
+    String paymentKind = 'settle',
   }) async {
     final db = await Db.instance();
     final srcName = await _applySource(db, source, sourceId, amount);
@@ -698,11 +702,18 @@ class AccountingService {
       'created_at': date.toIso8601String(),
     });
     if (ticketId != null) {
+      // v2.2 — ردیف payments با مقصد دقیق واریز + شماره فیش + نوع پرداخت
+      final destName = srcName;
       await db.insert('payments', {
         'ticket_id': ticketId,
         'amount': amount,
         'method': source,
-        'kind': 'settle',
+        'kind': paymentKind,
+        'user_id': userId,
+        'dest_kind': source,
+        'dest_id': sourceId,
+        'dest_name': destName,
+        'fish_no': fishNo,
         'created_at': date.toIso8601String(),
       });
     }

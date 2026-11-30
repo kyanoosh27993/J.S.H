@@ -469,13 +469,18 @@ class _MainShellState extends State<MainShell> {
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            // فاز ۱۲ — شیشه: نیمه‌شفاف تا پس‌زمینه پشت بلور دیده شود
+            // v2.2 — شیشه واقعی: آلفای ۰٫۴۵ تا بلور پشت لبه‌ها دیده شود
             colors: cfg.isGlass
-                ? [for (final c in p.sidebarGradient) c.withValues(alpha: 0.74)]
+                ? [for (final c in p.sidebarGradient) c.withValues(alpha: 0.45)]
                 : p.sidebarGradient,
           ),
           borderRadius: BorderRadius.circular(cfg.baseRadius * 1.2),
-          border: Border.all(color: p.border, width: 0.8),
+          // v2.2 — هایلایت لبه شیشه (جمع یک‌پیکسل سفید کم‌رنگ)
+          border: Border.all(
+              color: cfg.isGlass
+                  ? Colors.white.withValues(alpha: 0.10)
+                  : p.border,
+              width: 0.8),
           boxShadow: [
             BoxShadow(
               color: Colors.black.withValues(
@@ -732,12 +737,13 @@ class _MainShellState extends State<MainShell> {
   }
 
   /// فاز ۱۲ (K-7) — بلور شیشه‌ای پشت سایدبار در تم «شیشه‌ای تاریک»
+  /// v2.2 (مورد ۱۱) — بلور واقعاً محسوس: سیگما بالاتر + هایلایت لبه سفید
   Widget _glassBlur(ThemeConfig cfg, Widget child) {
     if (!cfg.isGlass) return child;
     return ClipRRect(
       borderRadius: BorderRadius.circular(cfg.baseRadius * 1.2),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
         child: child,
       ),
     );

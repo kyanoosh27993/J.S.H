@@ -3,6 +3,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../../core/theme/theme_config.dart';
 import 'package:shamsi_date/shamsi_date.dart' as j;
 
 import '../../core/utils.dart';
@@ -57,6 +58,7 @@ class _ShamsiCalendarState extends State<ShamsiCalendar> {
 
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).colorScheme.brightness == Brightness.dark;
     final today = j.Jalali.now();
     final firstWeekDay = j.Jalali(view.year, view.month, 1).weekDay; // 1=شنبه
     final len = j.Jalali(view.year, view.month, 1).monthLength;
@@ -157,7 +159,9 @@ class _ShamsiCalendarState extends State<ShamsiCalendar> {
                       style: TextStyle(
                         fontSize: 10.5,
                         fontWeight: FontWeight.bold,
-                        color: w == 7 ? Colors.red : Colors.blueGrey,
+                        color: w == 7
+                            ? (dark ? Colors.red.shade300 : Colors.red)
+                            : Theme.of(context).colorScheme.outline,
                       ),
                     ),
                   ),
@@ -175,7 +179,8 @@ class _ShamsiCalendarState extends State<ShamsiCalendar> {
           const SizedBox(height: 4),
           Text(
             'تعطیل رسمی قرمز — پنج‌شنبه کهربایی — جمعه قرمز',
-            style: TextStyle(fontSize: 10, color: Colors.grey.shade600),
+            style: TextStyle(
+                fontSize: 10, color: Theme.of(context).colorScheme.outline),
           ),
         ],
       ),
@@ -196,11 +201,15 @@ class _ShamsiCalendarState extends State<ShamsiCalendar> {
         selected!.month == date.month &&
         selected!.day == date.day;
 
+    // v2.2 (مورد ۷) — رنگ روزها هاردکد black87 بود و در تم تاریک/شیشه‌ای
+    // با پس‌زمینه یکی می‌شد؛ اکنون از تم + رنگ قابل تنظیم تقویم می‌آید
+    final cfgCal = ThemeConfig.notifier.value.calendarColorOverride;
+    final dark = Theme.of(context).colorScheme.brightness == Brightness.dark;
     final Color fg = holiday != null || friday
-        ? Colors.red.shade700
+        ? (dark ? Colors.red.shade300 : Colors.red.shade700)
         : thursday
-            ? Colors.deepOrange
-            : Colors.black87;
+            ? (dark ? Colors.orange.shade300 : Colors.deepOrange)
+            : (cfgCal ?? Theme.of(context).colorScheme.onSurface);
 
     return InkWell(
       onTap: () {

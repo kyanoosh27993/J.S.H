@@ -177,6 +177,12 @@ class ThemeConfig {
   String textFontPath; // مسیر فایل فونت انتخابی ویندوز
   String numberFontFamily; // فونت نمایش اعداد در کل برنامه
   String numberFontPath;
+  // v2.2 (مورد ۱۱) — رنگ‌های قابل تنظیم توسط کاربر (hex بدون #؛ خالی = پیش‌فرض تم)
+  String textColorHex; // رنگ فونت نوشتار کل برنامه
+  String numberColorHex; // رنگ اعداد (AppNumText/جدول‌ها/فیلدهای عددی)
+  String dialogColorHex; // رنگ متن دیالوگ‌های برنامه
+  String chartColorHex; // رنگ اصلی نمودارها
+  String calendarColorHex; // رنگ متن تقویم شمسی
   bool shrinkToFit; // فرمان سراسری: همه متن‌ها داخل کادر بمانند
   bool animations; // انیمیشن‌های hover و ترنزیشن‌ها
   bool showChartsOnDashboard;
@@ -191,6 +197,11 @@ class ThemeConfig {
     this.textFontPath = '',
     this.numberFontFamily = '',
     this.numberFontPath = '',
+    this.textColorHex = '',
+    this.numberColorHex = '',
+    this.dialogColorHex = '',
+    this.chartColorHex = '',
+    this.calendarColorHex = '',
     this.shrinkToFit = true,
     this.animations = true,
     this.showChartsOnDashboard = true,
@@ -223,16 +234,59 @@ class ThemeConfig {
     return (hi + 0.05) / (lo + 0.05);
   }
 
+  Color? _hexOrNull(String hex) {
+    if (hex.length < 6) return null;
+    final v = int.tryParse('FF$hex', radix: 16);
+    return v == null ? null : Color(v);
+  }
+
+  Color? get textColorOverride => _hexOrNull(textColorHex);
+  Color? get numberColorOverride => _hexOrNull(numberColorHex);
+  Color? get dialogColorOverride => _hexOrNull(dialogColorHex);
+  Color? get chartColorOverride => _hexOrNull(chartColorHex);
+  Color? get calendarColorOverride => _hexOrNull(calendarColorHex);
+
   ThemePalette get palette {
-    final p = kPalettes[presetEnum]!;
+    var p = kPalettes[presetEnum]!;
     final hex = accentHex;
     if (hex.isNotEmpty && hex.length >= 6) {
       final v = int.tryParse('FF$hex', radix: 16);
       if (v != null) {
-        return _withAccent(p, Color(v));
+        p = _withAccent(p, Color(v));
       }
     }
+    // v2.2 — رنگ‌های شخصی کاربر روی توکن‌های اصلی
+    final textOv = textColorOverride;
+    final chartOv = chartColorOverride;
+    if (textOv != null || chartOv != null) {
+      p = _withOverrides(p,
+          text: textOv, chart: chartOv);
+    }
     return p;
+  }
+
+  ThemePalette _withOverrides(ThemePalette p,
+      {Color? text, Color? chart}) {
+    return ThemePalette(
+      background: p.background,
+      surface: p.surface,
+      surfaceAlt: p.surfaceAlt,
+      border: p.border,
+      textPrimary: text ?? p.textPrimary,
+      textSecondary: text != null
+          ? Color.alphaBlend(text.withValues(alpha: 0.62), p.background)
+          : p.textSecondary,
+      primary: p.primary,
+      onPrimary: p.onPrimary,
+      accent: p.accent,
+      success: p.success,
+      warning: p.warning,
+      danger: p.danger,
+      chartColors:
+          chart != null ? [chart, ...p.chartColors.take(6)] : p.chartColors,
+      sidebarGradient: p.sidebarGradient,
+      brightness: p.brightness,
+    );
   }
 
   /// اعمال رنگ تاکیدی شخصی روی پالت
@@ -273,6 +327,11 @@ class ThemeConfig {
         'textFontPath': textFontPath,
         'numberFontFamily': numberFontFamily,
         'numberFontPath': numberFontPath,
+        'textColorHex': textColorHex,
+        'numberColorHex': numberColorHex,
+        'dialogColorHex': dialogColorHex,
+        'chartColorHex': chartColorHex,
+        'calendarColorHex': calendarColorHex,
         'shrinkToFit': shrinkToFit,
         'animations': animations,
         'showChartsOnDashboard': showChartsOnDashboard,
@@ -288,6 +347,11 @@ class ThemeConfig {
         textFontPath: (j['textFontPath'] ?? '') as String,
         numberFontFamily: (j['numberFontFamily'] ?? '') as String,
         numberFontPath: (j['numberFontPath'] ?? '') as String,
+        textColorHex: (j['textColorHex'] ?? '') as String,
+        numberColorHex: (j['numberColorHex'] ?? '') as String,
+        dialogColorHex: (j['dialogColorHex'] ?? '') as String,
+        chartColorHex: (j['chartColorHex'] ?? '') as String,
+        calendarColorHex: (j['calendarColorHex'] ?? '') as String,
         shrinkToFit: (j['shrinkToFit'] ?? true) as bool,
         animations: (j['animations'] ?? true) as bool,
         showChartsOnDashboard: (j['showChartsOnDashboard'] ?? true) as bool,
@@ -303,6 +367,11 @@ class ThemeConfig {
     String? textFontPath,
     String? numberFontFamily,
     String? numberFontPath,
+    String? textColorHex,
+    String? numberColorHex,
+    String? dialogColorHex,
+    String? chartColorHex,
+    String? calendarColorHex,
     bool? shrinkToFit,
     bool? animations,
     bool? showChartsOnDashboard,
@@ -317,6 +386,11 @@ class ThemeConfig {
         textFontPath: textFontPath ?? this.textFontPath,
         numberFontFamily: numberFontFamily ?? this.numberFontFamily,
         numberFontPath: numberFontPath ?? this.numberFontPath,
+        textColorHex: textColorHex ?? this.textColorHex,
+        numberColorHex: numberColorHex ?? this.numberColorHex,
+        dialogColorHex: dialogColorHex ?? this.dialogColorHex,
+        chartColorHex: chartColorHex ?? this.chartColorHex,
+        calendarColorHex: calendarColorHex ?? this.calendarColorHex,
         shrinkToFit: shrinkToFit ?? this.shrinkToFit,
         animations: animations ?? this.animations,
         showChartsOnDashboard: showChartsOnDashboard ?? this.showChartsOnDashboard,
@@ -392,8 +466,9 @@ class AppTheme {
     ).textTheme;
 
     // فاز ۱۲ — سطوح شیشه‌ای: نیمه‌شفاف با رنگ سطحِ واقعی برای کنتراست AA
+    // v2.2 — آلفای پایین‌تر تا BackdropFilter پشت کارت‌ها واقعاً دیده شود
     final surfaceColor =
-        cfg.isGlass ? p.surface.withValues(alpha: 0.78) : p.surface;
+        cfg.isGlass ? p.surface.withValues(alpha: 0.62) : p.surface;
     final surfaceAltColor =
         cfg.isGlass ? p.surfaceAlt.withValues(alpha: 0.72) : p.surfaceAlt;
     return ThemeData(
@@ -494,10 +569,23 @@ class AppTheme {
         style: TextButton.styleFrom(foregroundColor: p.primary),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: p.surface,
+        backgroundColor: cfg.isGlass
+            ? p.surface.withValues(alpha: 0.92)
+            : p.surface,
         surfaceTintColor: p.surface,
         shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(r * 1.2)),
+        // v2.2 (مورد ۱۱) — رنگ متن دیالوگ‌ها قابل تنظیم
+        titleTextStyle: TextStyle(
+            fontFamily: cfg.effectiveTextFont,
+            fontSize: 16,
+            fontWeight: FontWeight.bold,
+            color: cfg.dialogColorOverride ?? p.textPrimary),
+        contentTextStyle: TextStyle(
+            fontFamily: cfg.effectiveTextFont,
+            fontSize: 13.5,
+            height: 1.6,
+            color: cfg.dialogColorOverride ?? p.textPrimary),
       ),
       dividerTheme: DividerThemeData(color: p.border, thickness: 0.7, space: 1),
       scrollbarTheme: ScrollbarThemeData(

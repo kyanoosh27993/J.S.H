@@ -459,6 +459,10 @@ class Db {
     };
     // ستون‌های عددی/NULL
     final intCols = <String, List<String>>{
+      // v2.2 — مقصد دقیق واریز (کدام صندوق/پوز/بانک)
+      'payments': [
+        'dest_id',
+      ],
       'tickets': [
         'created_by',
         'assigned_to',
@@ -471,6 +475,11 @@ class Db {
       ],
       'payments': [
         'user_id',
+        // v2.2 — مقصد دقیق واریز (کدام صندوق/پوز/بانک) + شماره فیش
+        'dest_kind',
+        'dest_id',
+        'dest_name',
+        'fish_no',
       ],
       // فاز ۵b — بند ۱۲: هزینه/خسارت/کاربر خسارت روی فاکتور (سود خالص)
       'invoices': [

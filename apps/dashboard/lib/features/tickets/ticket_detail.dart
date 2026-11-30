@@ -17,10 +17,16 @@ import '../../core/services/supervisor_service.dart';
 import '../../core/services/delivery_service.dart';
 import '../../core/services/reminder_service.dart';
 import '../../core/services/warranty_guard_service.dart';
+import '../../core/repos_accounting.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/attachment_viewer.dart';
 import '../../shared/widgets/qr_box.dart';
+import '../../shared/widgets/receive_money_dialog.dart';
+import '../../shared/widgets/warehouse_item_picker.dart';
 import '../orders/barcode_scanner.dart';
+import '../../core/services/export_saver.dart';
+import '../../core/services/xlsx_export_service.dart';
+import '../orders/orders_page.dart' show printTicketReceipt, printTicketA5Sheets;
 
 class TicketDetailPage extends StatefulWidget {
   final int ticketId;
@@ -343,36 +349,132 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
     _load();
   }
 
-  Future<void> _addPayment(String kind) async {
-    final ctrl = TextEditingController();
-    final amount = await showDialog<int>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(kind == 'deposit' ? 'دریافت بیعانه' : 'دریافت پرداخت'),
-        content: TextField(
-          controller: ctrl,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(labelText: 'مبلغ (تومان)'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('انصراف')),
-          FilledButton(
-            onPressed: () =>
-                Navigator.pop(ctx, int.tryParse(toEnglishDigits(ctrl.text)) ?? 0),
-            child: const Text('ثبت'),
-          ),
+  /// v2.2 (مورد ۴) — خروجی اکسل کامل سفارش از همین صفحه
+  Future<void> _exportOrderExcel() async {
+    final ticket = t;
+    if (ticket == null) return;
+    try {
+      final bytes = XlsxExportService.build(
+        'سفارش ${ticket.code}',
+        ['شرح قلم', 'نوع', 'تعداد', 'قیمت واحد', 'جمع'],
+        [
+          for (final it in items)
+            [
+              it.description,
+              it.type == 'discount'
+                  ? 'تخفیف'
+                  : it.type == 'damage'
+                      ? 'خسارت'
+                      : (it.type == 'piece' ? 'قطعه' : 'خدمت'),
+              '${it.qty}',
+              '${it.price}',
+              '${it.price * it.qty}',
+            ],
+          ['پرداخت‌شده', '', '', '', '$paid'],
+          ['باقیمانده', '', '', '', '$remaining'],
         ],
-      ),
+      );
+      final path = await ExportSaver.saveBytes(
+          context, bytes, 'order-${ticket.code}.xlsx');
+      if (path != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('اکسل سفارش ذخیره شد')));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('خطا در ساخت اکسل: $e'),
+        backgroundColor: Colors.red,
+      ));
+    }
+  }
+
+  /// v2.2 (مورد ۴/۹ گزارش کاربر) — افزودن قطعه فقط از مسیر انبار:
+  /// انبار → کالای موجود → قیمت فروش (≥ قیمت خرید) + تخفیف قلم
+  /// و خروج خودکار قطعه از همان انبار با بها تمام‌شده واقعی
+  Future<void> _addPartFromWarehouse() async {
+    final pick = await showDialog<WarehouseItemPick>(
+      context: context,
+      builder: (_) => const WarehouseItemPicker(),
     );
-    if (amount == null || amount <= 0) return;
-    // فاز ۲ — ثبت کاربر وصول‌کننده (بند ۸: گزارش عملکرد)
-    await PaymentRepo.insert(Payment(
+    if (pick == null) return;
+    // قیمت موثر هر واحد = (قیمت فروش × تعداد − تخفیف) ÷ تعداد
+    final effective = ((pick.unitPrice * pick.qty - pick.discount) / pick.qty)
+        .round();
+    await TicketItemRepo.insert(TicketItem(
       ticketId: widget.ticketId,
-      amount: amount,
-      kind: kind,
-      userId: AppSession.I.currentUser?.id,
+      kind: 'part',
+      type: 'piece',
+      partId: pick.partId,
+      description: pick.name,
+      qty: pick.qty,
+      price: effective,
+    ));
+    try {
+      await AccountingService.consumePart(
+        partId: pick.partId,
+        name: pick.name,
+        qty: pick.qty,
+        costPrice: pick.buyPrice,
+        date: DateTime.now(),
+        ticketId: widget.ticketId,
+        warehouseId: pick.warehouseId,
+        userId: AppSession.I.currentUser?.id,
+      );
+    } catch (_) {}
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(
+          '«${pick.name}» به سفارش اضافه شد — خروج از انبار ثبت شد (فروش ${moneyToman(pick.unitPrice * pick.qty - pick.discount)})'),
     ));
     _load();
+  }
+
+  /// v2.2 — دریافت وجه از مشتری (مورد ۵ گزارش کاربر):
+  /// عنوان درست + انتخاب دقیق مقصد واریز (کدام صندوق/کدام پوز/کدام بانک)
+  /// + شماره فیش — ثبت از مسیر حسابداری با همگام‌سازی خودکار موجودی منبع
+  Future<void> _addPayment(String kind) async {
+    final ticket = t;
+    if (ticket == null) return;
+    final customer = c;
+    final remaining =
+        kind == 'final' ? await DeliveryService.remainingOf(ticket) : 0;
+    final res = await showDialog<ReceiveMoneyResult>(
+      context: context,
+      builder: (_) => ReceiveMoneyDialog(
+        customerName: customer?.name ?? '-',
+        prefillAmount: remaining,
+        titleSuffix: kind == 'deposit' ? 'بیعانه' : 'پرداخت سفارش',
+      ),
+    );
+    if (res == null) return;
+    try {
+      await AccountingService.receiveFromCustomer(
+        customerId: customer?.id,
+        customerName: customer?.name ?? '-',
+        amount: res.amount,
+        source: res.source,
+        sourceId: res.sourceId,
+        fishNo: res.fishNo,
+        date: DateTime.now(),
+        ticketId: ticket.id,
+        note: 'سفارش ${ticket.code} — ${kind == 'deposit' ? 'بیعانه' : 'پرداخت'}',
+        userId: AppSession.I.currentUser?.id,
+        paymentKind: kind,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(
+            'دریافت وجه ثبت شد — واریز به «${res.sourceName}»؛ موجودی همان منبع همگام شد'),
+      ));
+      _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('خطا در ثبت دریافت وجه: $e'),
+        backgroundColor: Colors.red,
+      ));
+    }
   }
 
   Future<void> _deliver() async {
@@ -413,6 +515,54 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
       choice = DeliveryDecision.settleAndDeliver;
     }
     if (choice == null) return;
+    // v2.2 (مورد ۶ گزارش کاربر) — «تسویه کامل و تحویل» یعنی اول وجه باقی‌مانده
+    // در دیالوگ «دریافت وجه از مشتری» وصول شود؛ فقط اگر مانده صفر شد تحویل اجرا شود
+    if (choice == DeliveryDecision.settleAndDeliver && rem > 0) {
+      final ticketNow = t;
+      if (ticketNow == null) return;
+      final res = await showDialog<ReceiveMoneyResult>(
+        context: context,
+        builder: (_) => ReceiveMoneyDialog(
+          customerName: c?.name ?? '-',
+          prefillAmount: rem,
+          titleSuffix: 'تسویه کامل سفارش',
+        ),
+      );
+      if (res == null) return; // انصراف — تحویل انجام نمی‌شود
+      try {
+        await AccountingService.receiveFromCustomer(
+          customerId: c?.id,
+          customerName: c?.name ?? '-',
+          amount: res.amount,
+          source: res.source,
+          sourceId: res.sourceId,
+          fishNo: res.fishNo,
+          date: DateTime.now(),
+          ticketId: ticketNow.id,
+          note: 'تسویه کامل سفارش ${ticketNow.code}',
+          userId: AppSession.I.currentUser?.id,
+          paymentKind: 'final',
+        );
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('خطا در ثبت تسویه: $e'),
+          backgroundColor: Colors.red,
+        ));
+        return;
+      }
+      final remAfter = await DeliveryService.remainingOf(ticketNow);
+      if (remAfter > 0) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(
+              'تسویه کامل نشد (مانده: ${moneyToman(remAfter)}) — تحویل انجام نشد'),
+          backgroundColor: Colors.orange,
+        ));
+        _load();
+        return;
+      }
+    }
     final result = await DeliveryService.deliver(t!, decision: choice);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
@@ -475,13 +625,33 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                 FilledButton.icon(
                   onPressed: () => _addPayment('final'),
                   icon: const Icon(Icons.payment),
-                  label: const Text('دریافت پرداخت'),
+                  label: const Text('دریافت وجه از مشتری'),
                 ),
                 const SizedBox(width: 8),
                 OutlinedButton.icon(
                   onPressed: ticket.status == TicketStatus.delivered ? null : _deliver,
                   icon: const Icon(Icons.local_shipping),
                   label: const Text('تحویل + اقرارنامه'),
+                ),
+              ]),
+              // v2.2 (مورد ۴) — چاپ/PDF/اکسل رسید پذیرش از همین صفحه
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, runSpacing: 6, children: [
+                OutlinedButton.icon(
+                  onPressed: () =>
+                      printTicketReceipt(context, ticket, formKey: 'intake'),
+                  icon: const Icon(Icons.print, size: 18),
+                  label: const Text('چاپ رسید پذیرش', style: TextStyle(fontSize: 12)),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => printTicketA5Sheets(context, ticket),
+                  icon: const Icon(Icons.picture_as_pdf, size: 18),
+                  label: const Text('PDF رسید سه‌برگی A5', style: TextStyle(fontSize: 12)),
+                ),
+                OutlinedButton.icon(
+                  onPressed: _exportOrderExcel,
+                  icon: const Icon(Icons.table_view, size: 18),
+                  label: const Text('خروجی اکسل سفارش', style: TextStyle(fontSize: 12)),
                 ),
               ]),
               const Divider(height: 24),
@@ -513,38 +683,59 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                             setState(() => itemKind = v.first),
                       ),
                       const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: itemDesc,
-                          decoration: const InputDecoration(labelText: 'شرح قلم *'),
+                      if (itemKind == 'part')
+                        const Expanded(
+                          child: Text(
+                            'قطعه فقط از انبار: انبار ← جستجوی کالا ← قیمت فروش (≥ قیمت خرید) + تخفیف',
+                            style: TextStyle(fontSize: 11.5, height: 1.5),
+                          ),
+                        )
+                      else
+                        Expanded(
+                          child: TextField(
+                            controller: itemDesc,
+                            decoration: const InputDecoration(
+                                labelText: 'شرح قلم *'),
+                          ),
                         ),
-                      ),
                     ]),
                     const SizedBox(height: 8),
-                    Row(children: [
-                      Expanded(child: TextField(
-                        controller: itemQty,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'تعداد'),
-                      )),
-                      const SizedBox(width: 8),
-                      Expanded(child: TextField(
-                        controller: itemPrice,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'قیمت واحد (تومان) *'),
-                      )),
-                      const SizedBox(width: 8),
-                      Expanded(child: TextField(
-                        controller: warrantyMonths,
-                        keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(labelText: 'گارانتی (ماه)'),
-                      )),
-                      IconButton.filled(
-                        onPressed: _addItem,
-                        icon: const Icon(Icons.add),
-                        tooltip: 'افزودن قلم',
-                      ),
-                    ]),
+                    if (itemKind == 'part')
+                      // v2.2 (مورد ۴/۹) — ثبت قطعه فقط با پیکر انبار
+                      Row(children: [
+                        Expanded(
+                          child: FilledButton.icon(
+                            onPressed: _addPartFromWarehouse,
+                            icon: const Icon(Icons.warehouse_outlined, size: 18),
+                            label: const Text('افزودن قطعه از انبار'),
+                          ),
+                        ),
+                      ])
+                    else
+                      Row(children: [
+                        Expanded(child: TextField(
+                          controller: itemQty,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'تعداد'),
+                        )),
+                        const SizedBox(width: 8),
+                        Expanded(child: TextField(
+                          controller: itemPrice,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'قیمت واحد (تومان) *'),
+                        )),
+                        const SizedBox(width: 8),
+                        Expanded(child: TextField(
+                          controller: warrantyMonths,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'گارانتی (ماه)'),
+                        )),
+                        IconButton.filled(
+                          onPressed: _addItem,
+                          icon: const Icon(Icons.add),
+                          tooltip: 'افزودن قلم',
+                        ),
+                      ]),
                   ]),
                 ),
               ),

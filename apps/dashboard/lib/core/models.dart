@@ -279,18 +279,27 @@ class Payment {
   int? id;
   int ticketId;
   int amount;
-  String method; // cash | card | transfer
-  String kind; // deposit | final
+  String method; // cashbox | pos | bank (منبع واریز — v2.2)
+  String kind; // deposit | final | settle
   int? userId; // فاز ۲ — کاربر وصول‌کننده (بند ۸: گزارش عملکرد)
+  // v2.2 — مقصد دقیق واریز: کدام صندوق/کدام پوز/کدام بانک
+  String destKind; // cashbox | pos | bank
+  int? destId;
+  String destName;
+  String fishNo;
   String createdAt;
 
   Payment({
     this.id,
     required this.ticketId,
     required this.amount,
-    this.method = 'cash',
+    this.method = 'cashbox',
     this.kind = 'deposit',
     this.userId,
+    this.destKind = '',
+    this.destId,
+    this.destName = '',
+    this.fishNo = '',
     String? createdAt,
   }) : createdAt = createdAt ?? DateTime.now().toIso8601String();
 
@@ -298,9 +307,13 @@ class Payment {
         id: m['id'] as int?,
         ticketId: m['ticket_id'] as int,
         amount: m['amount'] as int,
-        method: (m['method'] ?? 'cash') as String,
+        method: (m['method'] ?? 'cashbox') as String,
         kind: (m['kind'] ?? 'deposit') as String,
         userId: m['user_id'] as int?,
+        destKind: (m['dest_kind'] ?? '') as String,
+        destId: m['dest_id'] as int?,
+        destName: (m['dest_name'] ?? '') as String,
+        fishNo: (m['fish_no'] ?? '') as String,
         createdAt: (m['created_at'] ?? '') as String,
       );
 
@@ -311,6 +324,10 @@ class Payment {
         'method': method,
         'kind': kind,
         if (userId != null) 'user_id': userId,
+        if (destKind.isNotEmpty) 'dest_kind': destKind,
+        if (destId != null) 'dest_id': destId,
+        if (destName.isNotEmpty) 'dest_name': destName,
+        if (fishNo.isNotEmpty) 'fish_no': fishNo,
         'created_at': createdAt,
       };
 }

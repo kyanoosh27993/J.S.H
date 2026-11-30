@@ -3,9 +3,41 @@
 #include <dwmapi.h>
 #include <flutter_windows.h>
 
+#include <cstdio>
+#include <cwchar>
+
 #include "resource.h"
 
 namespace {
+
+// v2.2 — لاگ تشخیص آیکن (گزارش کاربر، مورد ۳): کنار exe نوشته می‌شود تا
+// پس از هر اجرا بتوان دید آیکن‌ها با موفقیت بارگذاری شده‌اند یا نه.
+void LogIconDiagnostics(HWND hwnd, HICON big, HICON small) {
+  wchar_t exePath[MAX_PATH]{};
+  if (GetModuleFileName(nullptr, exePath, MAX_PATH) == 0) return;
+  std::wstring dir(exePath);
+  const size_t slash = dir.find_last_of(L"\\/");
+  if (slash != std::wstring::npos) {
+    dir.resize(slash);
+  }
+  const std::wstring logPath = dir + L"\\icon_diag.txt";
+  FILE* f = nullptr;
+  if (_wfopen_s(&f, logPath.c_str(), L"a") != 0 || f == nullptr) {
+    return;
+  }
+  SYSTEMTIME st{};
+  GetLocalTime(&st);
+  wchar_t buf[512]{};
+  swprintf_s(buf,
+             L"%04d-%02d-%02d %02d:%02d:%02d | hwnd=%p | icon big=%s small=%s"
+             L" | WM_SETICON sent\r\n",
+             st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute, st.wSecond,
+             static_cast<void*>(hwnd), big ? L"OK" : L"NULL",
+             small ? L"OK" : L"NULL");
+  fwrite(buf, sizeof(wchar_t), wcslen(buf), f);
+  fclose(f);
+}
+
 
 /// Window attribute that enables dark mode window decorations.
 ///
@@ -241,6 +273,27 @@ Win32Window::MessageHandler(HWND hwnd,
     case WM_ACTIVATE:
       if (child_content_ != nullptr) {
         SetFocus(child_content_);
+      }
+      // v2.2 — ارسال مجدد آیکن هنگام فعال شدن پنجره: برخی پوسته‌های ویندوز
+      // کش تسک‌بار را در لحظه فعال‌سازی می‌سازند؛ این نقطه امن برای اطمینان
+      // از آیکن درست است. وضعیت در icon_diag.txt لاگ می‌شود (مورد ۳).
+      {
+        const HINSTANCE hinst = GetModuleHandle(nullptr);
+        const HICON big = static_cast<HICON>(LoadImage(
+            hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
+            GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
+            LR_DEFAULTCOLOR));
+        const HICON small = static_cast<HICON>(LoadImage(
+            hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
+            GetSystemMetrics(SM_CXSMSICON), GetSystemMetrics(SM_CYSMSICON),
+            LR_DEFAULTCOLOR));
+        if (big) {
+          SendMessage(window_handle_, WM_SETICON, ICON_BIG, (LPARAM)big);
+        }
+        if (small) {
+          SendMessage(window_handle_, WM_SETICON, ICON_SMALL, (LPARAM)small);
+        }
+        LogIconDiagnostics(hwnd, big, small);
       }
       return 0;
 

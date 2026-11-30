@@ -867,6 +867,22 @@ class InvoiceRepo {
   }
 
   /// بازگردانی از ابطال — برای اشتباه ابطال
+  /// v2.2 (مورد ۱۰) — انتقال سند قطعی به پیش‌فاکتور + برگشت سفارش به
+  /// «آماده تحویل» با لاگ حسابرسی
+  static Future<void> convertToPre(int id, {int userId = 0}) async {
+    final db = await Db.instance();
+    final rows = await db.query('invoices', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) throw Exception('سند یافت نشد');
+    final inv = rows.first;
+    final ticketId = inv['ticket_id'] as int;
+    await db.update('invoices', {'kind': kindPre, 'updated_at': DateTime.now().toIso8601String()},
+        where: 'id = ?', whereArgs: [id]);
+    await TicketRepo.changeStatus(ticketId, 'ready',
+        userId: userId, reason: 'انتقال فاکتور به پیش‌فاکتور');
+    await AuditRepo.log('invoice_to_pre',
+        'فاکتور #$id سفارش #$ticketId به پیش‌فاکتور منتقل شد — کاربر #$userId');
+  }
+
   static Future<void> restore(int id, {int userId = 0}) async {
     final db = await Db.instance();
     await db.update('invoices', {

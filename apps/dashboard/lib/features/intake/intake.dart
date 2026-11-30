@@ -11,9 +11,11 @@
 library;
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../../core/constants.dart';
@@ -226,6 +228,12 @@ class _IntakePageState extends State<IntakePage> {
     if (!dueUnknown) {
       await ReminderService.ensureForTicket(ticket, lead, hour);
     }
+
+    // v2.2 (مورد ۸) — پیش‌فاکتور سفارش همان لحظه ساخته می‌شود تا در صفحه
+    // «فاکتورها ← پیش‌فاکتورها» با چاپ/PDF/اکسل و رفتن به سفارش دیده شود
+    try {
+      await InvoiceRepo.createFromTicket(ticket: ticket, kind: InvoiceRepo.kindPre);
+    } catch (_) {}
 
     // اتچ همه ضمیمه‌های انتخاب‌شده، بلافاصله پس از ساخت سفارش
     for (final f in List<XFile>.from(_pending)) {
@@ -459,12 +467,18 @@ class _IntakePageState extends State<IntakePage> {
 
   Widget _dlgCheck(StateSetter setD, bool value, String label,
       ValueChanged<bool?> on) {
+    // v2.2 — ریشه گزارش «تیک‌ها کار نمی‌کنند»: مقدار تغییر می‌کرد اما
+    // StatefulBuilder هرگز بازسازی نمی‌شد؛ حالا بعد از هر تغییر setD صدا می‌شود
     return CheckboxListTile(
       dense: true,
       visualDensity: VisualDensity.compact,
       contentPadding: EdgeInsets.zero,
+      controlAffinity: ListTileControlAffinity.leading,
       value: value,
-      onChanged: on,
+      onChanged: (v) {
+        on(v);
+        setD(() {});
+      },
       title: Text(label, style: const TextStyle(fontSize: 12.5)),
     );
   }
@@ -1084,6 +1098,14 @@ class _IntakePageState extends State<IntakePage> {
   }
 
   Future<void> _pickPending(String mode) async {
+    // v2.2 — دوربین روی ویندوز پشتیبانی موتور image_picker ندارد
+    // (CameraDelegate فقط موبایل): پیام دوستانه + پیشنهاد جایگزین، نه خطای قرمز
+    final isMobile =
+        !Platform.isWindows && !Platform.isMacOS && !Platform.isLinux;
+    if (mode == 'camera' && !isMobile) {
+      await _offerDesktopCamera();
+      return;
+    }
     try {
       XFile? f;
       if (mode == 'file') {
@@ -1097,12 +1119,55 @@ class _IntakePageState extends State<IntakePage> {
       if (f == null) return;
       final pickedFile = f;
       setState(() => _pending.add(pickedFile));
+    } on StateError {
+      // Bad state: ImagePickerCamera requires a CameraDelegate
+      if (mounted) await _cameraFallback('دسترسی دوربین در این دستگاه ممکن نشد');
+    } on PlatformException {
+      if (mounted) await _cameraFallback('دوربین در دسترس نیست');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('خطا در انتخاب فایل: $e'),
           backgroundColor: Colors.red));
     }
+  }
+
+  /// ویندوز/مک: دوربین مستقیم پشتیبانی نمی‌شود — راهنمای شفاف + انتخاب فایل
+  Future<void> _offerDesktopCamera() async {
+    final useFile = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          icon: const Icon(Icons.photo_camera_outlined),
+          title: const Text('دوربین فقط روی گوشی/تبلت'),
+          content: const Text(
+            'در ویندوز، عکس را با دوربین گوشی/وبکم جداگانه بگیرید و اینجا «انتخاب از فایل» بزنید — عکس همان‌جا به سفارش اتچ می‌شود.',
+            style: TextStyle(fontSize: 12.5, height: 1.8),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('انصراف'),
+            ),
+            FilledButton.icon(
+              icon: const Icon(Icons.attach_file, size: 17),
+              label: const Text('انتخاب از فایل'),
+              onPressed: () => Navigator.pop(ctx, true),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (useFile == true) await _pickPending('file');
+  }
+
+  Future<void> _cameraFallback(String msg) async {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$msg — از «از گالری» یا «از فایل» استفاده کنید'),
+        backgroundColor: Colors.orange));
+    await _offerDesktopCamera();
   }
 }
 

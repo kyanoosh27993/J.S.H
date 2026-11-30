@@ -224,6 +224,19 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                 (v) => _update((c) => c.copyWith(density: v)),
                 display: '${toPersianDigits('${(cfg.density * 100).round()}')}٪'),
             const SizedBox(height: 14),
+            // ── v2.2 (مورد ۱۱) — رنگ‌های قابل تنظیم ──
+            _section('رنگ‌های برنامه — هر رنگ را خودتان انتخاب کنید', p),
+            _colorRow('رنگ فونت نوشتار (کل برنامه)', cfg.textColorHex,
+                (hex) => _update((c) => c.copyWith(textColorHex: hex))),
+            _colorRow('رنگ فونت اعداد', cfg.numberColorHex,
+                (hex) => _update((c) => c.copyWith(numberColorHex: hex))),
+            _colorRow('رنگ فونت دیالوگ‌ها', cfg.dialogColorHex,
+                (hex) => _update((c) => c.copyWith(dialogColorHex: hex))),
+            _colorRow('رنگ نمودارها', cfg.chartColorHex,
+                (hex) => _update((c) => c.copyWith(chartColorHex: hex))),
+            _colorRow('رنگ فونت تقویم‌ها', cfg.calendarColorHex,
+                (hex) => _update((c) => c.copyWith(calendarColorHex: hex))),
+            const SizedBox(height: 14),
             // ── کلیدها ──
             _section('رفتار برنامه', p),
             _toggle(
@@ -525,6 +538,126 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                         color: p.primary),
                     textAlign: TextAlign.center)),
           ],
+        ),
+      ),
+    );
+  }
+
+  // ═══ v2.2 (مورد ۱۱) — پیکر رنگ ساده و کاربردی ═══
+  static const _presetSwatches = <String>[
+    'F2F2F2', 'E8EEF9', 'FFD54F', 'E8B33C', 'D4A437', 'A8761F',
+    '4F8CFF', '2563EB', '22D3EE', '35D6C9', '34D399', '3FCC8C',
+    'FBBF24', 'F87171', 'F472B6', 'A78BFA', '93A3BC', '1B2A41',
+  ];
+
+  Widget _colorRow(String label, String currentHex, ValueChanged<String> onPick) {
+    final cfg = ThemeConfig.notifier.value;
+    final p = cfg.palette;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(children: [
+          SizedBox(
+            width: 260,
+            child: AppText(label, style: const TextStyle(fontSize: 12.5)),
+          ),
+          const Spacer(),
+          Container(
+            width: 30,
+            height: 22,
+            decoration: BoxDecoration(
+              color: currentHex.isEmpty
+                  ? Colors.transparent
+                  : Color(int.parse('FF$currentHex', radix: 16)),
+              border: Border.all(
+                  color: currentHex.isEmpty ? p.border : Colors.transparent,
+                  width: 1.2),
+              borderRadius: BorderRadius.circular(5),
+            ),
+          ),
+          const SizedBox(width: 8),
+          OutlinedButton(
+            onPressed: () async {
+              final hex = await _pickColor(currentHex);
+              if (hex != null) onPick(hex);
+            },
+            child: Text(currentHex.isEmpty ? 'انتخاب رنگ' : 'تغییر',
+                style: const TextStyle(fontSize: 11.5)),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<String?> _pickColor(String current) async {
+    final ctrl = TextEditingController(text: current);
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx, setD) => AlertDialog(
+            icon: const Icon(Icons.palette_outlined),
+            title: const Text('انتخاب رنگ'),
+            content: SizedBox(
+              width: 330,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final sw in _presetSwatches)
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () {
+                          ctrl.text = sw;
+                          setD(() {});
+                        },
+                        child: Container(
+                          width: 34,
+                          height: 26,
+                          decoration: BoxDecoration(
+                            color: Color(int.parse('FF$sw', radix: 16)),
+                            border: ctrl.text.toUpperCase() == sw
+                                ? Border.all(
+                                    color: Colors.white, width: 2)
+                                : null,
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: ctrl,
+                  decoration: const InputDecoration(
+                    labelText: 'کد رنگ hex (مثل E8B33F)',
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (v) => setD(() {}),
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, ''),
+                child: const Text('حذف رنگ (پیش‌فرض تم)'),
+              ),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx),
+                  child: const Text('انصراف')),
+              FilledButton(
+                onPressed: () {
+                  final v =
+                      ctrl.text.trim().replaceAll('#', '').toUpperCase();
+                  if (v.length >= 6) Navigator.pop(ctx, v.substring(0, 6));
+                },
+                child: const Text('تایید'),
+              ),
+            ],
+          ),
         ),
       ),
     );

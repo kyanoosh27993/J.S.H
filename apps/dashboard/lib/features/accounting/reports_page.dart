@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter/services.dart' show Uint8List;
 
 import 'package:flutter/material.dart';
+import '../../core/services/export_saver.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
@@ -215,9 +216,7 @@ class _LedgerPageState extends State<LedgerPage> {
           '$dir/ledger_${DateTime.now().millisecondsSinceEpoch}.pdf';
       await File(path).writeAsBytes(await doc.save());
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('PDF دفتر حساب ذخیره شد')));
-      await AttachService.openSystem(path);
+      await ExportSaver.saveGenerated(context, path, 'ledger.pdf');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)

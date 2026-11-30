@@ -9,6 +9,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import '../../core/services/export_saver.dart';
 
 import '../../core/constants.dart';
 import '../../core/services/mobile_link_service.dart';
@@ -155,10 +156,8 @@ Future<void> printTicketReceipt(BuildContext context, Ticket t,
       customer: customer,
       device: device,
     );
-    mess.showSnackBar(SnackBar(
-        content:
-            Text('PDF «${PrintFormService.forms[formKey] ?? formKey}» ذخیره شد')));
-    await AttachService.openSystem(path);
+    await ExportSaver.saveGenerated(context, path,
+        'receipt-${t.code}-${PrintFormService.forms[formKey] ?? formKey}.pdf');
   } catch (e) {
     mess.showSnackBar(SnackBar(
       content: Text('خطا در ساخت PDF: $e'),
@@ -186,9 +185,7 @@ Future<void> printTicketA5Sheets(BuildContext context, Ticket t) async {
       items: items,
       sheets: (true, false, false),
     );
-    mess.showSnackBar(SnackBar(
-        content: Text('PDF رسید ذخیره شد: ${toPersianDigits(path)}')));
-    await AttachService.openSystem(path);
+    await ExportSaver.saveGenerated(context, path, 'receipt-${t.code}-A5.pdf');
   } catch (e) {
     mess.showSnackBar(SnackBar(
       content: Text('خطا در ساخت PDF: $e'),

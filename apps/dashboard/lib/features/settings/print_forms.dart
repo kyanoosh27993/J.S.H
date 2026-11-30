@@ -9,6 +9,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import '../../core/services/export_saver.dart';
 import 'package:flutter/services.dart';
 
 import '../../core/models.dart';
@@ -129,9 +130,7 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
         items: items,
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('PDF آزمایشی ساخته شد: ${toPersianDigits(path)}')));
-      await AttachService.openSystem(path);
+      await ExportSaver.saveGenerated(context, path, 'print-form-test.pdf');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(

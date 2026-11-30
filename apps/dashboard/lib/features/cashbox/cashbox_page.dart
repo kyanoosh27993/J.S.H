@@ -9,6 +9,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/db/db.dart';
+import '../../core/repos_accounting.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
@@ -16,6 +17,8 @@ import '../../core/services/delivery_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/data_table_pro.dart';
 import '../../shared/widgets/persian_number_field.dart';
+import '../../shared/widgets/receive_money_dialog.dart';
+import '../../shared/widgets/warehouse_item_picker.dart';
 import '../orders/orders_page.dart' show printTicketReceipt;
 
 class _CashRow {
@@ -24,6 +27,9 @@ class _CashRow {
   final Map<String, Object?>? invoice;
   final DateTime? warrantyEnd;
   _CashRow(this.ticket, this.customer, this.invoice, {this.warrantyEnd});
+  // v2.2 — برای ثبت دریافت وجه با مقصد دقیق
+  int? get customerId => ticket.customerId;
+  String get customerName => customer;
   int get total => ((invoice?['total'] ?? 0) as int) == 0
       ? ticket.estimateAmount
       : (invoice?['total'] ?? 0) as int;
@@ -242,14 +248,36 @@ class _CashboxPageState extends State<CashboxPage> {
                         icon: const Icon(Icons.payments, size: 18),
                         label: const Text('ثبت وصول'),
                         onPressed: () async {
-                          final amount = int.tryParse(toEnglishDigits(
-                                  amountCtrl.text)
-                              .replaceAll(',', '')) ??
-                              0;
-                          if (amount <= 0) return;
-                          await InvoiceRepo.settle(row.invoiceId,
-                              row.ticket.id!,
-                              amount: amount, userId: me.id);
+                          // v2.2 (مورد ۵) — دریافت وجه با انتخاب دقیق مقصد:
+                          // کدام صندوق نقدی / کدام پوز / کدام بانک
+                          final res = await showDialog<ReceiveMoneyResult>(
+                            context: ctx,
+                            builder: (_) => ReceiveMoneyDialog(
+                              customerName: row.customerName,
+                              prefillAmount: row.remaining > 0
+                                  ? row.remaining
+                                  : int.tryParse(toEnglishDigits(
+                                          amountCtrl.text)) ??
+                                      0,
+                              titleSuffix: 'تسویه فاکتور',
+                            ),
+                          );
+                          if (res == null || res.amount <= 0) return;
+                          await AccountingService.receiveFromCustomer(
+                            customerId: row.customerId,
+                            customerName: row.customerName,
+                            amount: res.amount,
+                            source: res.source,
+                            sourceId: res.sourceId,
+                            fishNo: res.fishNo,
+                            date: DateTime.now(),
+                            ticketId: row.ticket.id,
+                            invoiceId: row.invoiceId,
+                            note: 'تسویه از صندوق',
+                            userId: me.id,
+                            paymentKind: 'final',
+                          );
+                          await InvoiceRepo.refreshForTicket(row.ticket.id!);
                           if (ctx.mounted) Navigator.pop(ctx);
                         },
                       ),
@@ -359,51 +387,37 @@ class _CashboxPageState extends State<CashboxPage> {
       ));
       return;
     }
-    final desc = TextEditingController();
-    final price = TextEditingController();
-    final qty = TextEditingController(text: '1');
-    final ok = await showDialog<bool>(
+    // v2.2 (مورد ۹ گزارش کاربر) — افزودن قطعه فقط از انبار:
+    // انبار → کالای موجود → قیمت فروش (≥ قیمت خرید) + تخفیف قلم
+    // خدمات دستی همچنان از صفحه سفارش قابل ثبت است
+    final pick = await showDialog<WarehouseItemPick>(
       context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: const Text('افزودن قلم'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: desc,
-                decoration:
-                    const InputDecoration(labelText: 'شرح قلم *'),
-              ),
-              const SizedBox(height: 8),
-              PersianNumberField(label: 'تعداد', controller: qty, hint: '1'),
-              const SizedBox(height: 8),
-              PersianNumberField(
-                  label: 'قیمت واحد (تومان) *', controller: price, hint: '0'),
-            ],
-          ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('انصراف')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('افزودن')),
-          ],
-        ),
-      ),
+      builder: (_) => const WarehouseItemPicker(),
     );
-    if (ok != true) return;
-    final p = int.tryParse(toEnglishDigits(price.text)) ?? 0;
-    final q = int.tryParse(toEnglishDigits(qty.text)) ?? 1;
-    if (desc.text.trim().isEmpty || p <= 0) return;
+    if (pick == null) return;
+    final effective =
+        ((pick.unitPrice * pick.qty - pick.discount) / pick.qty).round();
     await TicketItemRepo.insert(TicketItem(
       ticketId: r.ticket.id!,
-      description: desc.text.trim(),
-      qty: q,
-      price: p,
+      kind: 'part',
+      type: 'piece',
+      partId: pick.partId,
+      description: pick.name,
+      qty: pick.qty,
+      price: effective,
     ));
+    try {
+      await AccountingService.consumePart(
+        partId: pick.partId,
+        name: pick.name,
+        qty: pick.qty,
+        costPrice: pick.buyPrice,
+        date: DateTime.now(),
+        ticketId: r.ticket.id!,
+        warehouseId: pick.warehouseId,
+        userId: AppSession.I.currentUser?.id,
+      );
+    } catch (_) {}
     await InvoiceRepo.refreshForTicket(r.ticket.id!);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

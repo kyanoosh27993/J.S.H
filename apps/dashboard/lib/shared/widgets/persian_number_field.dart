@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../core/theme/theme_config.dart';
 import '../../core/utils.dart';
 
 /// نمایش فارسی while typing؛ مقدار انگلیسی با [numeric] یا [rawEnglish]
@@ -96,10 +97,13 @@ class _PersianNumberFieldState extends State<PersianNumberField> {
 
   @override
   Widget build(BuildContext context) {
+    // v2.2 (مورد ۱۱) — رنگ اعداد قابل تنظیم از تم
+    final numColor = ThemeConfig.notifier.value.numberColorOverride;
     return TextField(
       controller: widget.controller,
       keyboardType: widget.keyboardType ?? TextInputType.number,
       textAlign: TextAlign.center,
+      style: numColor == null ? null : TextStyle(color: numColor),
       decoration: InputDecoration(
         labelText: widget.label,
         hintText: widget.hint != null ? toPersianDigits(widget.hint!) : null,

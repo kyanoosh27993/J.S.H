@@ -63,8 +63,13 @@ class AppNumText extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cfg = AppThemeScope.of(context);
-    final base = (style ?? const TextStyle())
-        .copyWith(fontFamily: cfg.effectiveNumberFont);
+    // v2.2 (مورد ۱۱) — رنگ اعداد قابل تنظیم؛ override فقط وقتی کاربر رنگ
+    // داده باشد و استایل فعلی رنگ صریح نداشته باشد
+    final userColor = cfg.numberColorOverride;
+    final base = (style ?? const TextStyle()).copyWith(
+      fontFamily: cfg.effectiveNumberFont,
+      color: (style?.color == null && userColor != null) ? userColor : null,
+    );
     final t = Text(text, style: base, textAlign: textAlign);
     if (cfg.shrinkToFit && shrinkOverride) {
       return FittedBox(

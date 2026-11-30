@@ -10,6 +10,7 @@ import '../../core/db/db.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
+import '../../core/services/export_saver.dart';
 import '../../core/services/xlsx_export_service.dart';
 import '../../core/services/attach_service.dart';
 import '../../core/services/print_form_service.dart';
@@ -111,6 +112,57 @@ class _InvoicesPageState extends State<InvoicesPage> {
     ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('سند از ابطال خارج شد')));
     _load();
+  }
+
+  /// v2.2 (مورد ۱۰) — انتقال فاکتور قطعی به پیش‌فاکتور: سند به «پیش‌فاکتور»
+/// تبدیل و سفارش به مرحله «آماده تحویل» برمی‌گردد تا تسویه/تحویل دوباره انجام شود
+  Future<void> _convertToPre(_InvoiceRow r) async {
+    final me = AppSession.I.currentUser;
+    if (me == null || !me.can('action.invoice.edit')) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('دسترسی تغییر سند برای شما مجاز نیست'),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          icon: const Icon(Icons.undo),
+          title: Text('انتقال ${toPersianDigits(r.number)} به پیش‌فاکتور'),
+          content: const Text(
+            'فاکتور قطعی به پیش‌فاکتور تبدیل و سفارش به مرحله «آماده تحویل» برمی‌گردد. '
+            'پرداخت‌های ثبت‌شده حفظ می‌شوند. ادامه؟',
+            style: TextStyle(fontSize: 12.5, height: 1.8),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('انتقال')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await InvoiceRepo.convertToPre(r.id, userId: me.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('سند به پیش‌فاکتور منتقل شد — سفارش «آماده تحویل» شد')));
+      _load();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('خطا در انتقال سند: $e'),
+        backgroundColor: Colors.red,
+      ));
+    }
   }
 
   /// حذف کامل — فقط مدیر اصلی (بند ۱۳) با هشدار دو مرحله‌ای
@@ -235,9 +287,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
           final path = await PrintFormService.build(
               t: tpl, data: data, items: items);
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-              content: Text('PDF با قالب سفارشی ساخته شد')));
-          await AttachService.openSystem(path);
+          await ExportSaver.saveGenerated(context, path, 'invoice.pdf');
           return;
         }
       } catch (_) {
@@ -566,6 +616,13 @@ class _InvoicesPageState extends State<InvoicesPage> {
               icon: const Icon(Icons.picture_as_pdf, size: 18),
               onPressed: () => _print(r),
             ),
+            // v2.2 (مورد ۱۰) — انتقال فاکتور قطعی به پیش‌فاکتور
+            if (r.kind == InvoiceRepo.kindFinal)
+              IconButton(
+                tooltip: 'انتقال به پیش‌فاکتور',
+                icon: const Icon(Icons.undo, color: Colors.indigo),
+                onPressed: () => _convertToPre(r),
+              ),
             if (!isCancelledTab) ...[
               // بند ۱۲ — اصلاح مبالغ فاکتور قطعی (لاگ برای مدیر سیستم)
               if (r.kind == InvoiceRepo.kindFinal)
