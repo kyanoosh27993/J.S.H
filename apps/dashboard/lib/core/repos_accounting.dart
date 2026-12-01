@@ -800,6 +800,12 @@ class AccountingService {
     return name;
   }
 
+  /// نسخه ۴ — تنظیم موجودی مقصد (صندوق/پوز/بانک) برای سندهای برگشتی:
+  /// مثبت = ورود وجه، منفی = خروج وجه — نام مقصد برای لاگ برمی‌گردد.
+  static Future<String> applySourceDelta(
+          String source, int? sourceId, int delta) async =>
+      _applySource(await Db.instance(), source, sourceId, delta);
+
   /// ثبت یک قلم دفتر حساب — بدهکار یا بستانکار
   static Future<int> _post({
     required Database db,

@@ -149,6 +149,18 @@ class _WarrantyPageState extends State<WarrantyPage> {
     }
     bool excludedByCancel(int ticketId) =>
         hasAnyInvoice.contains(ticketId) && !hasActiveInvoice.contains(ticketId);
+    // نسخه ۴ — فاز ۲: قلم‌های کاملاً برگشتی (برگشت از فروش فعال) از
+    // لیست «فروخته‌شده ما» خارج می‌شوند — کالا نزد فروشگاه است نه مشتری
+    final retRows = await db.rawQuery('''
+      SELECT sri.ticket_item_id AS tid, SUM(sri.qty) AS q
+      FROM sales_return_items sri
+      JOIN sales_returns sr ON sr.id = sri.return_id
+      WHERE sr.status = 'active' AND COALESCE(sri.ticket_item_id, 0) > 0
+      GROUP BY sri.ticket_item_id
+    ''');
+    final returnedQty = <int, int>{
+      for (final r in retRows) (r['tid'] as int): ((r['q'] ?? 0) as num).toInt(),
+    };
     // بند ۲۵ — فرمول شروع قلم، همان فرمول WarrantyRepo.upsertForTicket است:
     // شروع = لحظه تحویل (آخرین به‌روزرسانی وضعیت سفارش = updatedAt هنگام
     // ثبت وضعیت delivered) و پایان = ماه شروع + ماه‌های گارانتی قلم.
@@ -188,6 +200,9 @@ class _WarrantyPageState extends State<WarrantyPage> {
       // گارانتی قلم‌به‌قلم — هر قلم با warranty_months>0
       for (final it in its) {
         if (it.warrantyMonths <= 0) continue;
+        // نسخه ۴ — قلم کاملاً برگشتی گارانتی ندارد (کالا برگشته)
+        if (it.id != null &&
+            (returnedQty[it.id!] ?? 0) >= it.qty) continue;
         out.add(_LedgerRow(
           ticketId: t.id!,
           ticketCode: t.code,

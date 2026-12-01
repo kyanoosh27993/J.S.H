@@ -765,7 +765,13 @@ class InvoiceRepo {
       final upd = <String, Object?>{
         'total': total,
         'paid': paid,
-        'remaining': (total - disc) - paid,
+        // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
+        'remaining': InvoiceRepo.remainingOf(
+            total: total,
+            discount: disc,
+            paid: paid,
+            returned: ((existing.first['returned'] ?? 0) as num).toInt(),
+            refunded: ((existing.first['refunded'] ?? 0) as num).toInt()),
       };
       if (cost != null) upd['cost'] = cost;
       if (damage != null) {
@@ -811,6 +817,28 @@ class InvoiceRepo {
       ((inv['discount'] ?? 0) as int) -
       ((inv['cost'] ?? 0) as int) -
       ((inv['damage'] ?? 0) as int);
+
+  /// مانده واقعی فاکتور — نسخه ۴ (فاز ۲): با لحاظ برگشت از فروش
+  /// مانده = (جمع - تخفیف - ارزش اقلام برگشتی) - (پرداختی - وجه بازگشتی)
+  /// بدون برگشت همان فرمول قدیمی است (returned/refunded صفر) — سازگاری کامل.
+  static int remainingOf({
+    required int total,
+    required int discount,
+    required int paid,
+    int returned = 0,
+    int refunded = 0,
+  }) =>
+      (total - discount - returned) - (paid - refunded);
+
+  /// مانده از ردیف دیتابیس فاکتور (ستون‌های returned/refunded اختیاری —
+  /// بانک‌های قدیمی بدون مهاجرت هم کار می‌کنند)
+  static int remainingOfRow(Map<String, Object?> inv) => remainingOf(
+        total: ((inv['total'] ?? 0) as num).toInt(),
+        discount: ((inv['discount'] ?? 0) as num).toInt(),
+        paid: ((inv['paid'] ?? 0) as num).toInt(),
+        returned: ((inv['returned'] ?? 0) as num).toInt(),
+        refunded: ((inv['refunded'] ?? 0) as num).toInt(),
+      );
 
   /// اصلاح مبالغ فاکتور — بند ۱۲: هر تغییر با لاگ قدیمی/جدید برای مدیر سیستم
   static Future<void> updateFinancials(
@@ -953,11 +981,17 @@ class InvoiceRepo {
     final paid = await PaymentRepo.paidSum(ticketId);
     for (final r in rows) {
       if ((r['status'] ?? '') == 'cancelled') continue;
-      final discount = (r['discount'] ?? 0) as int;
       await db.update('invoices', {
         'total': total,
         'paid': paid,
-        'remaining': (total - discount) - paid,
+        // نسخه ۴ — برگشت‌های ثبت‌شده این فاکتور در مانده لحاظ می‌شود
+        // (total/paid جدید با returned/refunded همان سند)
+        'remaining': InvoiceRepo.remainingOf(
+            total: total,
+            discount: (r['discount'] ?? 0) as int,
+            paid: paid,
+            returned: ((r['returned'] ?? 0) as num).toInt(),
+            refunded: ((r['refunded'] ?? 0) as num).toInt()),
       }, where: 'id = ?', whereArgs: [r['id']]);
     }
   }
@@ -984,7 +1018,13 @@ class InvoiceRepo {
     final prevDiscount = (r['discount'] ?? 0) as int;
     await db.update('invoices', {
       'discount': newDiscount,
-      'remaining': (total - newDiscount) - paid,
+      // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
+      'remaining': InvoiceRepo.remainingOf(
+          total: total,
+          discount: newDiscount,
+          paid: paid,
+          returned: ((r['returned'] ?? 0) as num).toInt(),
+          refunded: ((r['refunded'] ?? 0) as num).toInt()),
     }, where: 'id = ?', whereArgs: [invoiceId]);
     await AuditRepo.log('invoice_discount',
         'تخفیف $newDiscount تومان روی فاکتور #$invoiceId');
@@ -1088,7 +1128,13 @@ class InvoiceRepo {
         }
         await db.update('invoices', {
           'discount': newDiscount,
-          'remaining': (total - newDiscount) - paid,
+          // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
+          'remaining': InvoiceRepo.remainingOf(
+              total: total,
+              discount: newDiscount,
+              paid: paid,
+              returned: ((inv.first['returned'] ?? 0) as num).toInt(),
+              refunded: ((inv.first['refunded'] ?? 0) as num).toInt()),
         }, where: 'id = ?', whereArgs: [invoiceId]);
         await AuditRepo.log('discount_approval_delete',
             'تاییدیه تخفیف #$approvalId حذف شد — تخفیف فاکتور به '
