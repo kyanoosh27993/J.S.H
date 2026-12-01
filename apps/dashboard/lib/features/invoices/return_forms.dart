@@ -17,6 +17,7 @@ import '../../core/repos_returns.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/doc_print_service.dart';
 import '../../core/services/return_print_service.dart';
+import '../../core/services/thermal_printer/escpos_doc_service.dart';
 import '../../core/services/xlsx_export_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/shamsi_date_field.dart';
@@ -349,7 +350,7 @@ Future<void> showReturnSuccessDialog(
                 docLabel:
                     kind == 'sales' ? 'سند برگشت از فروش' : 'سند برگشت از خرید',
                 suggestedName: 'return-$number',
-                build: (fmt) async {
+                build: (fmt, template) async {
                   if (kind == 'sales') {
                     final doc = await SalesReturnDoc.load(returnId);
                     return DocPrintResult(
@@ -360,6 +361,16 @@ Future<void> showReturnSuccessDialog(
                   return DocPrintResult(
                       bytes: await ReturnPrintService.buildPurchaseBytes(
                           doc: doc, format: fmt));
+                },
+                buildThermal: (fmt, template) async {
+                  if (kind == 'sales') {
+                    final doc = await SalesReturnDoc.load(returnId);
+                    return await EscPosDocService.fromSalesReturn(doc,
+                        format: fmt);
+                  }
+                  final doc = await PurchaseReturnDoc.load(returnId);
+                  return await EscPosDocService.fromPurchaseReturn(doc,
+                      format: fmt);
                 },
               );
             },

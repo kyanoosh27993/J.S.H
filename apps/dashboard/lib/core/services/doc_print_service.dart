@@ -1,6 +1,8 @@
-/// نسخه ۴ — فاز ۴: لوله چاپ عمومی همه اسناد — دیالوگ «قالب و مقصد چاپ»
+/// نسخه ۴ — فاز ۴ + فاز ۵: لوله چاپ عمومی همه اسناد — دیالوگ «قالب و مقصد چاپ»
 /// (فاز ۱) → ساخت PDF در فرمت انتخابی (A4/A5/فیش ۵۸/فیش ۸۰) → چاپ مستقیم
-/// یا ذخیره در مسیر دلخواه کاربر (قانون ۶: دیالوگ ذخیره، هرگز بازکردن مسیر).
+/// یا ذخیره در مسیر دلخواه کاربر (قانون ۶: دیالوگ ذخیره، هرگز بازکردن مسیر)
+/// یا — فاز ۵ — ارسال مستقیم بایت ESC/POS به پرینتر حرارتی (بلوتوث/USB/شبکه).
+/// قالب انتخابی (پیش‌فرض/سفارشی طراح) هم از دیالوگ می‌آید.
 /// این سرویس تنها نقطه اتصال دکمه‌های چاپ همه اسناد است:
 ///   رسید پذیرش | رسید تعهد مشتری | فرم تحویل کالا | پیش‌فاکتور فروش |
 ///   فاکتور فروش | فاکتور خرید | برگشت از فروش | برگشت از خرید
@@ -20,6 +22,8 @@ import 'print_targets.dart';
 import '../../shared/widgets/print_target_dialog.dart';
 import 'receipt_print_service.dart';
 import 'thermal_template_render.dart';
+import 'thermal_printer/escpos_doc_service.dart';
+import 'thermal_printer/thermal_device_dialog.dart';
 
 /// خروجی چاپ چندفرمتی — بایت PDF یا مسیر فایل ساخته‌شده
 class DocPrintResult {
@@ -29,25 +33,47 @@ class DocPrintResult {
 }
 
 class DocPrintService {
-  /// چاپ چندفرمتی هر سند — دیالوگ انتخاب فرمت/مقصد → ساخت → چاپ یا ذخیره PDF.
-  /// [build] خروجی واقعی سند را در فرمت انتخابی می‌سازد (بایت یا مسیر فایل).
+  /// چاپ چندفرمتی هر سند — دیالوگ انتخاب فرمت/مقصد → ساخت → چاپ یا ذخیره PDF
+  /// یا ارسال ESC/POS به پرینتر حرارتی.
+  /// [build] خروجی PDF سند را در فرمت انتخابی می‌سازد (بایت یا مسیر فایل).
+  /// [buildThermal] فاز ۵ — بایت ESC/POS فیش را می‌سازد (اختیاری؛ اگر نبود
+  /// مقصد حرارتی به PDF پنجره چاپ برمی‌گردد).
   /// خروجی: true اگر سند ساخته و ارسال/ذخیره شد، false اگر کاربر لغو کرد.
   static Future<bool> printDoc(
     BuildContext context, {
     required String docKey,
     required String docLabel,
-    required Future<DocPrintResult?> Function(PrintFormat format) build,
+    required Future<DocPrintResult?> Function(PrintFormat format, String template) build,
+    Future<List<int>?> Function(PrintFormat format, String template)? buildThermal,
     String suggestedName = 'document.pdf',
   }) async {
     final decision = await PrintTargetDialog.show(
       context,
       docKey: docKey,
       docLabel: docLabel,
+      // فاز ۵ — مقصد حرارتی فقط وقتی سازنده فیش وصل است؛ انتخاب قالب از رجیستری
+      thermal: buildThermal != null,
+      withTemplates: true,
     );
     if (decision == null || !context.mounted) return false;
     final mess = ScaffoldMessenger.of(context);
     try {
-      final result = await build(decision.format);
+      // فاز ۵ — مقصد پرینتر حرارتی ESC/POS
+      if (decision.destination == PrintDestination.thermalDevice) {
+        final bytes = buildThermal != null
+            ? await buildThermal(decision.format, decision.template)
+            : null;
+        if (bytes == null || bytes.isEmpty) {
+          mess.showSnackBar(const SnackBar(
+            content: Text('ساخت فیش حرارتی ناموفق بود'),
+            backgroundColor: Colors.red,
+          ));
+          return false;
+        }
+        return await sendThermalBytes(context, bytes, docLabel: docLabel);
+      }
+
+      final result = await build(decision.format, decision.template);
       if (result == null) {
         mess.showSnackBar(const SnackBar(
           content: Text('ساخت سند ناموفق بود'),
@@ -85,10 +111,19 @@ class DocPrintService {
     }
   }
 
+  // ── قالب مؤثر بر اساس انتخاب کاربر ──
+  /// 'custom' → قالب ذخیره‌شده طراح (اگر نبود پیش‌فرض)
+  /// 'default' → همیشه قالب پیش‌فرض داخلی
+  static Future<PrintFormTemplate?> _resolveTemplate(
+      String formKey, String template) async {
+    if (template == 'custom') return PrintFormService.resolve(formKey);
+    return PrintFormService.defaultTemplate(formKey);
+  }
+
   /// چاپ چندفرمتی فرم‌های توکن‌محور سفارش — رسید پذیرش/رسید تعهد مشتری/
-  /// فرم تحویل کالا/فرم تست — در ۴ فرمت.
-  /// A4/A5 همان موتور فعلی PrintFormService (قالب سفارشی یا پیش‌فرض ورد)؛
-  /// فیش‌های حرارتی با ThermalTemplateRender از همان قالب و داده واقعی.
+  /// فرم تحویل کالا/فرم تست — در ۴ فرمت + فیش ESC/POS.
+  /// A4/A5 همان موتور فعلی PrintFormService؛ فیش‌های رول PDF با
+  /// ThermalTemplateRender؛ مقصد حرارتی با EscPosDocService.
   static Future<bool> printTicketForm(
     BuildContext context,
     Ticket t, {
@@ -100,14 +135,24 @@ class DocPrintService {
       docKey: 'ticket.$formKey',
       docLabel: label,
       suggestedName: 'ticket-${t.code}-$formKey',
-      build: (fmt) async {
+      build: (fmt, template) async {
         final customer = await CustomerRepo.byId(t.customerId);
         final device = await DeviceRepo.byId(t.deviceId);
         if (customer == null || device == null) {
           throw Exception('مشتری یا دستگاه سفارش یافت نشد');
         }
         if (fmt == PrintFormat.a4 || fmt == PrintFormat.a5) {
-          // موتور فعلی — هیچ رفتاری تغییر نمی‌کند
+          // موتور فعلی — با احترام به انتخاب قالب کاربر
+          if (template == 'default') {
+            final path = await PrintFormService.buildForTicket(
+              formKey: formKey,
+              ticket: t,
+              customer: customer,
+              device: device,
+              forceDefault: true,
+            );
+            return DocPrintResult(path: path);
+          }
           final path = await PrintFormService.buildForTicket(
             formKey: formKey,
             ticket: t,
@@ -116,7 +161,7 @@ class DocPrintService {
           );
           return DocPrintResult(path: path);
         }
-        final tpl = await PrintFormService.resolve(formKey);
+        final tpl = await _resolveTemplate(formKey, template);
         if (tpl == null) throw Exception('قالب چاپ «$formKey» یافت نشد');
         final data = await PrintFormService.intakeData(
             ticket: t, customer: customer, device: device);
@@ -133,6 +178,19 @@ class DocPrintService {
             t: tpl, data: data, items: items, format: fmt, signatureBytes: sig);
         return DocPrintResult(bytes: bytes);
       },
+      buildThermal: (fmt, template) async {
+        final customer = await CustomerRepo.byId(t.customerId);
+        final device = await DeviceRepo.byId(t.deviceId);
+        if (customer == null || device == null) {
+          throw Exception('مشتری یا دستگاه سفارش یافت نشد');
+        }
+        return await EscPosDocService.fromTicketForm(
+            formKey: formKey,
+            ticket: t,
+            customer: customer,
+            device: device,
+            format: fmt);
+      },
     );
   }
 
@@ -143,7 +201,7 @@ class DocPrintService {
       docKey: 'intake_receipt',
       docLabel: 'رسید پذیرش',
       suggestedName: 'intake-receipt-${t.code}',
-      build: (fmt) async {
+      build: (fmt, template) async {
         final shop = await SettingsRepo.all();
         final customer = await CustomerRepo.byId(t.customerId);
         final device = await DeviceRepo.byId(t.deviceId);
@@ -161,11 +219,26 @@ class DocPrintService {
         );
         return DocPrintResult(bytes: bytes);
       },
+      buildThermal: (fmt, template) async {
+        final customer = await CustomerRepo.byId(t.customerId);
+        final device = await DeviceRepo.byId(t.deviceId);
+        if (customer == null || device == null) {
+          throw Exception('مشتری یا دستگاه سفارش یافت نشد');
+        }
+        final items = await TicketItemRepo.byTicket(t.id!);
+        return await EscPosDocService.fromIntakeReceipt(
+            ticket: t,
+            customer: customer,
+            device: device,
+            items: items,
+            format: fmt);
+      },
     );
   }
 
   /// چاپ چندفرمتی فاکتور فروش/پیش‌فاکتور — قالب سفارشی یا پیش‌فرض در
-  /// A4/A5 با موتور فعلی؛ فیش حرارتی با ThermalTemplateRender.
+  /// A4/A5 با موتور فعلی؛ فیش رول PDF با ThermalTemplateRender؛
+  /// مقصد حرارتی با EscPosDocService.
   static Future<bool> printSalesInvoice(
     BuildContext context, {
     required Map<String, Object?> inv,
@@ -178,14 +251,14 @@ class DocPrintService {
       docKey: formKey,
       docLabel: label,
       suggestedName: 'invoice-${inv['number'] ?? ''}',
-      build: (fmt) async {
+      build: (fmt, template) async {
         final customer = await CustomerRepo.byId(t.customerId);
         final device = await DeviceRepo.byId(t.deviceId);
         if (customer == null || device == null) {
           throw Exception('مشتری یا دستگاه سفارش یافت نشد');
         }
         if (fmt == PrintFormat.a4 || fmt == PrintFormat.a5) {
-          final tpl = await PrintFormService.load(formKey);
+          final tpl = await _resolveTemplate(formKey, template);
           if (tpl != null) {
             final data = await PrintFormService.invoiceData(
                 inv: inv, ticket: t, customer: customer, device: device);
@@ -194,7 +267,7 @@ class DocPrintService {
                 t: tpl, data: data, items: items);
             return DocPrintResult(path: path);
           }
-          // بدون قالب سفارشی — رسید سفارش در همان فرمت انتخابی (بدون دیالوگ دوم)
+          // بدون قالب — رسید سفارش در همان فرمت انتخابی (بدون دیالوگ دوم)
           final shop = await SettingsRepo.all();
           final items = await TicketItemRepo.byTicket(t.id!);
           final bytes = await ReceiptPrintService.buildBytes(
@@ -207,7 +280,7 @@ class DocPrintService {
           );
           return DocPrintResult(bytes: bytes);
         }
-        final tpl = await PrintFormService.resolve(formKey);
+        final tpl = await _resolveTemplate(formKey, template);
         if (tpl == null) throw Exception('قالب چاپ «$formKey» یافت نشد');
         final data = await PrintFormService.invoiceData(
             inv: inv, ticket: t, customer: customer, device: device);
@@ -216,11 +289,26 @@ class DocPrintService {
             t: tpl, data: data, items: items, format: fmt);
         return DocPrintResult(bytes: bytes);
       },
+      buildThermal: (fmt, template) async {
+        final customer = await CustomerRepo.byId(t.customerId);
+        final device = await DeviceRepo.byId(t.deviceId);
+        if (customer == null || device == null) {
+          throw Exception('مشتری یا دستگاه سفارش یافت نشد');
+        }
+        return await EscPosDocService.fromSalesInvoice(
+            inv: inv,
+            ticket: t,
+            customer: customer,
+            device: device,
+            formKey: formKey,
+            format: fmt);
+      },
     );
   }
 
   /// چاپ چندفرمتی فاکتور خرید — قالب خرید (purchase_invoice/purchase_pre)
-  /// در A4/A5 با موتور فعلی؛ فیش حرارتی با ThermalTemplateRender.
+  /// در A4/A5 با موتور فعلی؛ فیش رول PDF با ThermalTemplateRender؛
+  /// مقصد حرارتی با EscPosDocService.
   static Future<bool> printPurchaseInvoice(
     BuildContext context, {
     required Map<String, Object?> inv,
@@ -235,9 +323,20 @@ class DocPrintService {
       docKey: formKey,
       docLabel: label,
       suggestedName: 'purchase-invoice-${inv['number'] ?? ''}',
-      build: (fmt) async {
+      build: (fmt, template) async {
         final shop = await SettingsRepo.all();
         if (fmt == PrintFormat.a4 || fmt == PrintFormat.a5) {
+          if (template == 'custom' && await PrintFormService.exists(formKey)) {
+            final data = await PrintFormService.purchaseData(
+                inv: inv, items: items, overheads: overheads, shop: shop);
+            final tpl = (await PrintFormService.load(formKey))!;
+            final path = await PrintFormService.build(
+                t: tpl,
+                data: data,
+                items: PrintFormService.purchaseItemsRows(items),
+                tableTitle: 'اقلام خرید');
+            return DocPrintResult(path: path);
+          }
           final path = await PrintFormService.buildForPurchase(
             formKey: formKey,
             inv: inv,
@@ -247,7 +346,7 @@ class DocPrintService {
           );
           return DocPrintResult(path: path);
         }
-        final tpl = await PrintFormService.resolve(formKey);
+        final tpl = await _resolveTemplate(formKey, template);
         if (tpl == null) throw Exception('قالب چاپ «$formKey» یافت نشد');
         final data = await PrintFormService.purchaseData(
             inv: inv, items: items, overheads: overheads, shop: shop);
@@ -255,6 +354,14 @@ class DocPrintService {
         final bytes = await ThermalTemplateRender.build(
             t: tpl, data: data, items: rows, format: fmt);
         return DocPrintResult(bytes: bytes);
+      },
+      buildThermal: (fmt, template) async {
+        return await EscPosDocService.fromPurchaseInvoice(
+            inv: inv,
+            items: items,
+            overheads: overheads,
+            settled: settled,
+            format: fmt);
       },
     );
   }

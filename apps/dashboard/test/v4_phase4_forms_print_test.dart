@@ -745,7 +745,7 @@ void main() {
                   docKey: 'intake_receipt',
                   docLabel: 'رسید پذیرش',
                   suggestedName: 'test',
-                  build: (_) async =>
+                  build: (_, __) async =>
                       DocPrintResult(bytes: Uint8List.fromList([1])),
                 );
               },

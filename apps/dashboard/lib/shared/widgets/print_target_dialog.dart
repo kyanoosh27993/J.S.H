@@ -1,17 +1,41 @@
-/// نسخه ۴ — فاز ۱: دیالوگ «قالب و مقصد چاپ»
-/// برای هر سند: انتخاب فرمت (A4 / A5 / فیش ۵۸ / فیش ۸۰) + مقصد
-/// (چاپ مستقیم / ذخیره PDF) + به‌خاطرسپاری انتخاب برای دفعه بعد.
+/// نسخه ۴ — فاز ۱ + فاز ۵: دیالوگ «قالب و مقصد چاپ»
+/// برای هر سند: انتخاب فرمت (A4 / A5 / فیش ۵۸ / فیش ۸۰) + قالب چاپ
+/// (پیش‌فرض برنامه / سفارشی طراح — فاز ۵) + مقصد (چاپ مستقیم / ذخیره PDF /
+/// پرینتر حرارتی ESC/POS — فاز ۵) + به‌خاطرسپاری انتخاب برای دفعه بعد.
 /// این دیالوگ عمومی است و در همه دکمه‌های چاپ اسناد (فاز ۴) وصل می‌شود.
+/// نکته: خواندن تنظیمات (قالب‌ها/خاطرماند) فقط وقتی [PrintTargetDialog.withTemplates]
+/// روشن است انجام می‌شود — فراخوانی سادهٔ قدیمی بدون دیتابیس هم کار می‌کند.
 library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/services/doc_registry.dart';
 import '../../core/services/print_targets.dart';
 
+/// مقصد خروجی سند — فاز ۵ سه مقصد دارد
+enum PrintDestination {
+  directPrint('چاپ مستقیم — پنجره چاپ سیستم'),
+  savePdf('ذخیره PDF در مسیر دلخواه'),
+  thermalDevice('ارسال به پرینتر حرارتی (ESC/POS)');
+
+  const PrintDestination(this.label);
+  final String label;
+}
+
 class PrintTargetDecision {
-  const PrintTargetDecision({required this.format, required this.directPrint});
+  const PrintTargetDecision({
+    required this.format,
+    required this.destination,
+    this.template = 'default',
+  });
   final PrintFormat format;
-  final bool directPrint;
+  final PrintDestination destination;
+
+  /// قالب انتخابی — 'default' (پیش‌فرض برنامه) | 'custom' (سفارشی طراح)
+  final String template;
+
+  /// سازگاری فاز ۱ — true فقط مقصد چاپ مستقیم
+  bool get directPrint => destination == PrintDestination.directPrint;
 }
 
 class PrintTargetDialog extends StatefulWidget {
@@ -21,6 +45,8 @@ class PrintTargetDialog extends StatefulWidget {
     required this.docLabel,
     this.formats = PrintFormat.values,
     this.initialFormat,
+    this.thermal = false,
+    this.withTemplates = false,
   });
 
   /// کلید نوع سند برای به‌خاطرسپاری — مثل `intake_receipt`
@@ -29,12 +55,22 @@ class PrintTargetDialog extends StatefulWidget {
   final List<PrintFormat> formats;
   final PrintFormat? initialFormat;
 
+  /// فاز ۵ — گزینه مقصد پرینتر حرارتی نشان داده شود؟
+  /// (فقط وقتی سازندهٔ فیش ESC/POS برای این سند وصل است)
+  final bool thermal;
+
+  /// فاز ۵ — بخش انتخاب قالب (پیش‌فرض/سفارشی طراح) از رجیستری خوانده شود؟
+  final bool withTemplates;
+
   /// باز کردن دیالوگ؛ خروجی null یعنی کاربر لغو کرد.
   static Future<PrintTargetDecision?> show(
     BuildContext context, {
     required String docKey,
     required String docLabel,
     List<PrintFormat> formats = PrintFormat.values,
+    bool thermal = false,
+    bool withTemplates = false,
+    PrintFormat? initialFormat,
   }) {
     return showDialog<PrintTargetDecision>(
       context: context,
@@ -42,6 +78,9 @@ class PrintTargetDialog extends StatefulWidget {
         docKey: docKey,
         docLabel: docLabel,
         formats: formats,
+        thermal: thermal,
+        withTemplates: withTemplates,
+        initialFormat: initialFormat,
       ),
     );
   }
@@ -52,7 +91,9 @@ class PrintTargetDialog extends StatefulWidget {
 
 class _PrintTargetDialogState extends State<PrintTargetDialog> {
   PrintFormat? _format;
-  bool _directPrint = true;
+  PrintDestination _destination = PrintDestination.directPrint;
+  String _template = 'default';
+  List<(String, String)> _templateChoices = const [('default', 'پیش‌فرض برنامه')];
   bool _remember = true;
   bool _loaded = false;
 
@@ -64,14 +105,34 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
 
   Future<void> _load() async {
     final last = widget.initialFormat ?? await PrintTargets.last(widget.docKey);
+    var fmt = (last != null && widget.formats.contains(last))
+        ? last
+        : widget.formats.first;
+    // فاز ۵ — قالب‌های به‌خاطرسپاری‌شده از رجیستری
+    if (widget.withTemplates) {
+      try {
+        _templateChoices = await DocTemplateRegistry.templateChoices(widget.docKey);
+        final t =
+            await DocTemplateRegistry.rememberedTemplate(widget.docKey, fmt);
+        if (_templateChoices.any((c) => c.$1 == t)) _template = t;
+      } catch (_) {
+        // بدون دیتابیس (تست ساده) — فقط پیش‌فرض
+        _templateChoices = const [('default', 'پیش‌فرض برنامه')];
+        _template = 'default';
+      }
+    }
     if (!mounted) return;
     setState(() {
-      _format = (last != null && widget.formats.contains(last))
-          ? last
-          : widget.formats.first;
+      _format = fmt;
       _loaded = true;
     });
   }
+
+  /// فاز ۵ — در مقصد حرارتی فقط فرمت‌های رول معنی دارند؛ A4/A5 غیرفعال می‌شوند
+  bool _formatEnabled(PrintFormat f) =>
+      _destination != PrintDestination.thermalDevice ||
+      f == PrintFormat.t58 ||
+      f == PrintFormat.t80;
 
   @override
   Widget build(BuildContext context) {
@@ -86,7 +147,10 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
                 child: Center(child: CircularProgressIndicator()))
             : SizedBox(
                 width: 380,
-                child: Column(
+                // فاز ۵ — در ارتفاع کم (پنجره کوچک/اندروید) محتوا اسکرول می‌شود
+                // تا بخش‌های فرمت/قالب/مقصد هرگز اورفلو ندهند
+                child: SingleChildScrollView(
+                  child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -108,32 +172,53 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
                             selected: _format == f,
                             selectedColor:
                                 Theme.of(context).colorScheme.primary,
-                            onSelected: (_) => setState(() => _format = f),
+                            onSelected: _formatEnabled(f)
+                                ? (_) => setState(() => _format = f)
+                                : null,
                           ),
                       ],
                     ),
+                    // فاز ۵ — انتخاب قالب (فقط وقتی رجیستری چند گزینه دارد)
+                    if (widget.withTemplates && _templateChoices.length > 1) ...[
+                      const SizedBox(height: 10),
+                      const Text('قالب چاپ:',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12.5)),
+                      for (final (key, label) in _templateChoices)
+                        RadioListTile<String>(
+                          dense: true,
+                          visualDensity: VisualDensity.compact,
+                          title: Text(label, style: const TextStyle(fontSize: 12)),
+                          value: key,
+                          groupValue: _template,
+                          onChanged: (v) => setState(() => _template = v ?? 'default'),
+                        ),
+                    ],
                     const SizedBox(height: 10),
                     const Text('مقصد:',
                         style: TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 12.5)),
-                    RadioListTile<bool>(
-                      dense: true,
-                      visualDensity: VisualDensity.compact,
-                      title: const Text('چاپ مستقیم — پنجره چاپ سیستم',
-                          style: TextStyle(fontSize: 12)),
-                      value: true,
-                      groupValue: _directPrint,
-                      onChanged: (v) => setState(() => _directPrint = v ?? true),
-                    ),
-                    RadioListTile<bool>(
-                      dense: true,
-                      visualDensity: VisualDensity.compact,
-                      title: const Text('ذخیره PDF در مسیر دلخواه',
-                          style: TextStyle(fontSize: 12)),
-                      value: false,
-                      groupValue: _directPrint,
-                      onChanged: (v) => setState(() => _directPrint = v ?? false),
-                    ),
+                    for (final d in PrintDestination.values)
+                      if (d != PrintDestination.thermalDevice || widget.thermal)
+                        RadioListTile<PrintDestination>(
+                          dense: true,
+                          visualDensity: VisualDensity.compact,
+                          title: Text(d.label, style: const TextStyle(fontSize: 12)),
+                          value: d,
+                          groupValue: _destination,
+                          onChanged: (v) {
+                            setState(() {
+                              if (v == null) return;
+                              _destination = v;
+                              // فیش حرارتی فقط روی رول — اگر A4/A5 بود فیش ۵۸
+                              if (v == PrintDestination.thermalDevice &&
+                                  _format != PrintFormat.t58 &&
+                                  _format != PrintFormat.t80) {
+                                _format = PrintFormat.t58;
+                              }
+                            });
+                          },
+                        ),
                     CheckboxListTile(
                       dense: true,
                       visualDensity: VisualDensity.compact,
@@ -145,6 +230,7 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
                       onChanged: (v) => setState(() => _remember = v ?? true),
                     ),
                   ],
+                ),
                 ),
               ),
         actions: [
@@ -160,9 +246,14 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
                     // تایید کاربر هرگز روی I/O مسدود نمی‌شود — خروجی فوراً برمی‌گردد
                     // و ذخیره انتخاب در پس‌زمینه انجام می‌شود.
                     final decision = PrintTargetDecision(
-                        format: _format!, directPrint: _directPrint);
+                        format: _format!,
+                        destination: _destination,
+                        template: _template);
                     if (_remember) {
                       PrintTargets.remember(widget.docKey, _format!)
+                          .catchError((_) {});
+                      DocTemplateRegistry.rememberTemplate(
+                              widget.docKey, _format!, _template)
                           .catchError((_) {});
                     }
                     Navigator.pop(context, decision);

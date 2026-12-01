@@ -24,6 +24,7 @@ import '../repos.dart';
 import '../utils.dart';
 import 'pdf_service.dart';
 import 'shop_settings_service.dart';
+import 'return_print_service.dart';
 
 // ── مدل جزء قالب ──
 class PrintBlock {
@@ -136,6 +137,9 @@ class PrintFormService {
     // فاز ۱۱ — قالب‌های خرید
     'purchase_pre': 'پیش‌فاکتور خرید',
     'purchase_invoice': 'فاکتور خرید',
+    // فاز ۵ — قالب‌های برگشت (طراح قالب + فیش ESC/POS)
+    'sales_return': 'برگشت از فروش',
+    'purchase_return': 'برگشت از خرید',
   };
 
   static const _settingsKey = 'print_form_templates';
@@ -183,6 +187,12 @@ class PrintFormService {
       '{deposit}': 'بیعانه',
       '{estimate}': 'هزینه احتمالی',
       '{accessories}': 'لوازم همراه (انتخاب‌شده)',
+      // فاز ۵ — سربرگ فروشگاه
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{shop_ein}': 'شناسه ملی / کد اقتصادی',
     },
     'delivery': {
       '{code}': 'کد سفارش',
@@ -193,6 +203,12 @@ class PrintFormService {
       '{serial}': 'شماره سریال / IMEI',
       '{due_datetime}': 'تاریخ و ساعت تحویل',
       '{accessories}': 'لوازم تحویل‌شده',
+      // فاز ۵ — سربرگ فروشگاه
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{shop_ein}': 'شناسه ملی / کد اقتصادی',
     },
     'test_ok': {
       '{code}': 'کد سفارش',
@@ -202,8 +218,20 @@ class PrintFormService {
       '{device_model}': 'مدل دستگاه',
       '{serial}': 'شماره سریال / IMEI',
       '{accessories}': 'لوازم همراه (انتخاب‌شده)',
+      // فاز ۵ — سربرگ فروشگاه
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{shop_ein}': 'شناسه ملی / کد اقتصادی',
     },
     'invoice_pre': {
+      // فاز ۵ — توکن‌های سربرگ (invoiceData پر می‌کند — طراح قالب)
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{shop_ein}': 'شناسه ملی / کد اقتصادی',
       '{invoice_number}': 'شماره سند',
       '{invoice_date}': 'تاریخ صدور',
       '{customer_name}': 'نام مشتری',
@@ -216,6 +244,12 @@ class PrintFormService {
       '{net}': 'مبلغ نهایی',
     },
     'invoice_final': {
+      // فاز ۵ — توکن‌های سربرگ (invoiceData پر می‌کند — طراح قالب)
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{shop_ein}': 'شناسه ملی / کد اقتصادی',
       '{invoice_number}': 'شماره سند',
       '{invoice_date}': 'تاریخ صدور',
       '{customer_name}': 'نام مشتری',
@@ -257,6 +291,42 @@ class PrintFormService {
       '{p_paid}': 'پرداخت‌شده',
       '{p_remaining}': 'مانده',
       '{p_note}': 'یادداشت',
+    },
+    // فاز ۵ — کاتالوگ توکن سند برگشت از فروش
+    'sales_return': {
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{r_number}': 'شماره سند برگشت',
+      '{r_date}': 'تاریخ برگشت',
+      '{customer_name}': 'نام مشتری',
+      '{phone}': 'تلفن مشتری',
+      '{invoice_number}': 'شماره فاکتور مرجع',
+      '{order_code}': 'کد سفارش مرجع',
+      '{reason}': 'دلیل برگشت',
+      '{refund_kind}': 'روش بازگشت وجه',
+      '{refund_source}': 'مقصد وجه نقدی',
+      '{fish_no}': 'شماره فیش',
+      '{goods_amount}': 'جمع برگشت کالا',
+      '{refund_amount}': 'وجه بازگشتی',
+    },
+    // فاز ۵ — کاتالوگ توکن سند برگشت از خرید
+    'purchase_return': {
+      '{shop_name}': 'نام فروشگاه (سربرگ)',
+      '{shop_address}': 'آدرس فروشگاه (سربرگ)',
+      '{shop_mobile}': 'همراه فروشگاه (سربرگ)',
+      '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
+      '{r_number}': 'شماره سند برگشت',
+      '{r_date}': 'تاریخ برگشت',
+      '{vendor_name}': 'فروشنده',
+      '{invoice_number}': 'شماره فاکتور خرید مرجع',
+      '{reason}': 'دلیل برگشت',
+      '{refund_kind}': 'روش بازگشت وجه',
+      '{refund_source}': 'مقصد وجه نقدی',
+      '{fish_no}': 'شماره فیش',
+      '{goods_amount}': 'جمع برگشت کالا',
+      '{refund_amount}': 'وجه دریافتی از فروشنده',
     },
   };
 
@@ -343,6 +413,13 @@ class PrintFormService {
       case 'purchase_invoice':
         blocks = _defaultPurchase('فاکتور خرید');
         return PrintFormTemplate(formKey: formKey, page: 'a4', blocks: blocks);
+      // فاز ۵ — قالب پیش‌فرض اسناد برگشت (رجیستری ۸×۴ + طراح قالب)
+      case 'sales_return':
+        blocks = _defaultSalesReturn();
+        return PrintFormTemplate(formKey: formKey, page: 'a4', blocks: blocks);
+      case 'purchase_return':
+        blocks = _defaultPurchaseReturn();
+        return PrintFormTemplate(formKey: formKey, page: 'a4', blocks: blocks);
     }
     switch (formKey) {
       case 'intake':
@@ -403,6 +480,95 @@ class PrintFormService {
         // یادداشت + امضاها
         lb('lfield', label: 'یادداشت', value: '{p_note}',
             x: 4, y: 82, w: 92, h: 4),
+        lb('text', value: 'امضای فروشنده: ............................................',
+            x: 55, y: 90, w: 42, h: 4.5),
+        lb('text', value: 'امضای خریدار: ............................................',
+            x: 4, y: 90, w: 42, h: 4.5),
+      ];
+
+  /// فاز ۵ — قالب پیش‌فرض «برگشت از فروش» — سربرگ + مشخصات + جدول اقلام
+  /// برگشتی + دلیل/روش بازگشت وجه + جمع‌ها + امضاها
+  static List<PrintBlock> _defaultSalesReturn() => [
+        lb('logo', x: 3, y: 2, w: 11, h: 11),
+        lb('lfield', label: '', value: '{shop_name}',
+            x: 55, y: 3, w: 42, h: 5, bold: true, fontSize: 13),
+        lb('lfield', label: '', value: '{shop_address}',
+            x: 55, y: 8, w: 42, h: 3.5, fontSize: 8.5),
+        lb('lfield', label: '', value: '{shop_mobile}',
+            x: 4, y: 8, w: 42, h: 3.5, fontSize: 8.5),
+        lb('lfield', label: '', value: '{shop_phone}',
+            x: 4, y: 11.5, w: 42, h: 3.5, fontSize: 8.5),
+        lb('text', value: 'برگشت از فروش',
+            x: 35, y: 16, w: 30, h: 6, bold: true, fontSize: 15),
+        lb('lfield', label: 'شماره سند', value: '{r_number}',
+            x: 55, y: 23, w: 42, h: 4),
+        lb('lfield', label: 'تاریخ', value: '{r_date}',
+            x: 4, y: 23, w: 42, h: 4),
+        lb('lfield', label: 'مشتری', value: '{customer_name}',
+            x: 4, y: 27, w: 48, h: 4),
+        lb('lfield', label: 'تلفن', value: '{phone}',
+            x: 55, y: 27, w: 42, h: 4),
+        lb('lfield', label: 'فاکتور مرجع', value: '{invoice_number}',
+            x: 4, y: 31, w: 48, h: 4),
+        lb('lfield', label: 'کد سفارش', value: '{order_code}',
+            x: 55, y: 31, w: 42, h: 4),
+        lb('items_table', x: 4, y: 36, w: 92, h: 26, fontSize: 10)
+          ..columns = 'desc,qty,price,total'
+          ..tableTitle = 'اقلام برگشتی',
+        lb('lfield', label: 'دلیل برگشت', value: '{reason}',
+            x: 4, y: 64, w: 92, h: 4),
+        lb('lfield', label: 'روش بازگشت وجه', value: '{refund_kind}',
+            x: 4, y: 68, w: 48, h: 4),
+        lb('lfield', label: 'مقصد وجه', value: '{refund_source}',
+            x: 55, y: 68, w: 42, h: 4),
+        lb('lfield', label: 'شماره فیش', value: '{fish_no}',
+            x: 4, y: 72, w: 48, h: 4),
+        lb('lfield', label: 'جمع برگشت کالا', value: '{goods_amount}',
+            x: 55, y: 76, w: 42, h: 4),
+        lb('lfield', label: 'وجه بازگشتی', value: '{refund_amount}',
+            x: 55, y: 80, w: 42, h: 4, bold: true),
+        lb('text', value: 'امضای مشتری: ............................................',
+            x: 55, y: 90, w: 42, h: 4.5),
+        lb('text', value: 'امضای فروشگاه: ............................................',
+            x: 4, y: 90, w: 42, h: 4.5),
+      ];
+
+  /// فاز ۵ — قالب پیش‌فرض «برگشت از خرید» — آینه فروشنده
+  static List<PrintBlock> _defaultPurchaseReturn() => [
+        lb('logo', x: 3, y: 2, w: 11, h: 11),
+        lb('lfield', label: '', value: '{shop_name}',
+            x: 55, y: 3, w: 42, h: 5, bold: true, fontSize: 13),
+        lb('lfield', label: '', value: '{shop_address}',
+            x: 55, y: 8, w: 42, h: 3.5, fontSize: 8.5),
+        lb('lfield', label: '', value: '{shop_mobile}',
+            x: 4, y: 8, w: 42, h: 3.5, fontSize: 8.5),
+        lb('lfield', label: '', value: '{shop_phone}',
+            x: 4, y: 11.5, w: 42, h: 3.5, fontSize: 8.5),
+        lb('text', value: 'برگشت از خرید',
+            x: 35, y: 16, w: 30, h: 6, bold: true, fontSize: 15),
+        lb('lfield', label: 'شماره سند', value: '{r_number}',
+            x: 55, y: 23, w: 42, h: 4),
+        lb('lfield', label: 'تاریخ', value: '{r_date}',
+            x: 4, y: 23, w: 42, h: 4),
+        lb('lfield', label: 'فروشنده', value: '{vendor_name}',
+            x: 4, y: 27, w: 92, h: 4),
+        lb('lfield', label: 'فاکتور خرید مرجع', value: '{invoice_number}',
+            x: 4, y: 31, w: 92, h: 4),
+        lb('items_table', x: 4, y: 36, w: 92, h: 26, fontSize: 10)
+          ..columns = 'desc,qty,price,total'
+          ..tableTitle = 'اقلام برگشتی',
+        lb('lfield', label: 'دلیل برگشت', value: '{reason}',
+            x: 4, y: 64, w: 92, h: 4),
+        lb('lfield', label: 'روش بازگشت وجه', value: '{refund_kind}',
+            x: 4, y: 68, w: 48, h: 4),
+        lb('lfield', label: 'منبع وجه', value: '{refund_source}',
+            x: 55, y: 68, w: 42, h: 4),
+        lb('lfield', label: 'شماره فیش', value: '{fish_no}',
+            x: 4, y: 72, w: 48, h: 4),
+        lb('lfield', label: 'جمع برگشت کالا', value: '{goods_amount}',
+            x: 55, y: 76, w: 42, h: 4),
+        lb('lfield', label: 'وجه دریافتی', value: '{refund_amount}',
+            x: 55, y: 80, w: 42, h: 4, bold: true),
         lb('text', value: 'امضای فروشنده: ............................................',
             x: 55, y: 90, w: 42, h: 4.5),
         lb('text', value: 'امضای خریدار: ............................................',
@@ -1326,14 +1492,19 @@ class PrintFormService {
 
   /// v0.14.3 — چاپ یکی از فرم‌های پیش‌فرض/سفارشی برای یک سفارش
   /// (رسید سپردن / رسید تعهد / رسید تحویل / فرم تست — فایل ورد صاحب برنامه)
+  /// فاز ۵ — [forceDefault] = انتخاب «پیش‌فرض برنامه» در دیالوگ چاپ؛
+  /// حتی اگر قالب سفارشی طراح موجود باشد پیش‌فرض استفاده می‌شود.
   static Future<String> buildForTicket({
     required String formKey,
     required Ticket ticket,
     required Customer customer,
     required Device device,
     Map<String, String> shop = const {},
+    bool forceDefault = false,
   }) async {
-    final t = await resolve(formKey);
+    final t = forceDefault
+        ? defaultTemplate(formKey)
+        : await resolve(formKey);
     if (t == null) throw Exception('قالب چاپ «$formKey» یافت نشد');
     final data = await intakeData(
         ticket: ticket, customer: customer, device: device, shop: shop);
@@ -1503,4 +1674,72 @@ class PrintFormService {
       '{shop_ein}': ein,
     };
   }
+
+  /// فاز ۵ — داده سند برگشت از فروش برای موتور توکن (طراح قالب + ESC/POS)
+  static Future<Map<String, String>> salesReturnData({
+    required SalesReturnDoc doc,
+  }) async {
+    final r = doc.row;
+    final shopMap = await ShopSettingsService.applyLetterhead(
+        await SettingsRepo.all());
+    final kind = refundKindFa('${r['refund_kind'] ?? 'credit'}');
+    final fish = '${r['fish_no'] ?? ''}';
+    return {
+      '{shop_name}': shopMap['name'] ?? '',
+      '{shop_address}': shopMap['address'] ?? '',
+      '{shop_mobile}': shopMap['mobile'] ?? '',
+      '{shop_phone}': shopMap['phone'] ?? '',
+      '{r_number}': '${r['number'] ?? ''}',
+      '{r_date}': shamsiDate(DateTime.tryParse('${r['date']}') ?? DateTime.now()),
+      '{customer_name}': doc.customer?.name ?? '${r['customer_name'] ?? ''}',
+      '{phone}': doc.customer?.phone ?? '',
+      '{invoice_number}': doc.invoiceNumber,
+      '{order_code}': doc.ticket?.code ?? '',
+      '{reason}': '${r['reason'] ?? ''}',
+      '{refund_kind}': kind,
+      '{refund_source}': kind.contains('نقدی') ? refundSourceFa('${r['refund_source'] ?? ''}') : '',
+      '{fish_no}': fish,
+      '{goods_amount}': moneyToman(((r['goods_amount'] ?? 0) as num).toInt()),
+      '{refund_amount}': moneyToman(((r['refund_amount'] ?? 0) as num).toInt()),
+    };
+  }
+
+  /// فاز ۵ — داده سند برگشت از خرید برای موتور توکن
+  static Future<Map<String, String>> purchaseReturnData({
+    required PurchaseReturnDoc doc,
+  }) async {
+    final r = doc.row;
+    final shopMap = await ShopSettingsService.applyLetterhead(
+        await SettingsRepo.all());
+    final kind = refundKindFa('${r['refund_kind'] ?? 'credit'}', purchase: true);
+    final fish = '${r['fish_no'] ?? ''}';
+    return {
+      '{shop_name}': shopMap['name'] ?? '',
+      '{shop_address}': shopMap['address'] ?? '',
+      '{shop_mobile}': shopMap['mobile'] ?? '',
+      '{shop_phone}': shopMap['phone'] ?? '',
+      '{r_number}': '${r['number'] ?? ''}',
+      '{r_date}': shamsiDate(DateTime.tryParse('${r['date']}') ?? DateTime.now()),
+      '{vendor_name}': '${r['vendor_name'] ?? ''}',
+      '{invoice_number}': doc.invoiceNumber,
+      '{reason}': '${r['reason'] ?? ''}',
+      '{refund_kind}': kind,
+      '{refund_source}': kind.contains('نقدی') ? refundSourceFa('${r['refund_source'] ?? ''}') : '',
+      '{fish_no}': fish,
+      '{goods_amount}': moneyToman(((r['goods_amount'] ?? 0) as num).toInt()),
+      '{refund_amount}': moneyToman(((r['refund_amount'] ?? 0) as num).toInt()),
+    };
+  }
+
+  /// فاز ۵ — اقلام سند برگشت برای items_table
+  static List<List<String>> returnItemsRows(List<Map<String, Object?>> items) => [
+        for (final it in items)
+          [
+            '${it['name'] ?? ''}',
+            '${it['qty'] ?? 0}',
+            '${((it['price'] ?? 0) as num).toInt()}',
+            '${(((it['price'] ?? 0) as num).toInt() * ((it['qty'] ?? 0) as num).toInt())}',
+            '${it['unit_name'] ?? 'عدد'}',
+          ],
+      ];
 }

@@ -10,6 +10,7 @@ import '../../core/repos_returns.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/doc_print_service.dart';
 import '../../core/services/return_print_service.dart';
+import '../../core/services/thermal_printer/escpos_doc_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
@@ -116,10 +117,14 @@ class _SalesReturnTabState extends State<SalesReturnTab> {
       docKey: 'sales_return',
       docLabel: 'سند برگشت از فروش',
       suggestedName: 'sales-return-${r.number}',
-      build: (fmt) async {
+      build: (fmt, template) async {
         final doc = await SalesReturnDoc.load(r.id);
         return DocPrintResult(
             bytes: await ReturnPrintService.buildSalesBytes(doc: doc, format: fmt));
+      },
+      buildThermal: (fmt, template) async {
+        final doc = await SalesReturnDoc.load(r.id);
+        return await EscPosDocService.fromSalesReturn(doc, format: fmt);
       },
     );
   }
@@ -332,11 +337,15 @@ class _PurchaseReturnTabState extends State<PurchaseReturnTab> {
       docKey: 'purchase_return',
       docLabel: 'سند برگشت از خرید',
       suggestedName: 'purchase-return-${r.number}',
-      build: (fmt) async {
+      build: (fmt, template) async {
         final doc = await PurchaseReturnDoc.load(r.id);
         return DocPrintResult(
             bytes: await ReturnPrintService.buildPurchaseBytes(
                 doc: doc, format: fmt));
+      },
+      buildThermal: (fmt, template) async {
+        final doc = await PurchaseReturnDoc.load(r.id);
+        return await EscPosDocService.fromPurchaseReturn(doc, format: fmt);
       },
     );
   }
