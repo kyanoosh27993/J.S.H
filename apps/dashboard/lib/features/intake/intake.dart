@@ -12,6 +12,7 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
@@ -19,11 +20,14 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:printing/printing.dart';
 
 import '../../core/constants.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/a5_receipt_service.dart';
+import '../../core/services/print_targets.dart'; // نسخه ۴ — فاز ۱
+import '../../core/services/receipt_print_service.dart'; // نسخه ۴ — فاز ۱
 import '../../core/services/sync_service.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/attach_service.dart';
@@ -359,6 +363,10 @@ class _IntakePageState extends State<IntakePage> {
     var withLogo = true;
     var withStamp = true;
     var withSignature = true;
+    // نسخه ۴ — فاز ۱: انتخاب فرمت چاپ (A4/A5/فیش ۵۸/فیش ۸۰) + مقصد
+    // آخرین انتخاب کاربر پیش‌فرض است؛ A5 رفتار قبلی است (سه‌برگی)
+    var fmt = await PrintTargets.last('intake_receipt') ?? PrintFormat.a5;
+    var directPrint = false;
     final shop = await SettingsRepo.all();
     final items = await TicketItemRepo.byTicket(ticket.id ?? 0);
     if (!mounted) return;
@@ -385,14 +393,51 @@ class _IntakePageState extends State<IntakePage> {
                     style: const TextStyle(fontSize: 12.5, height: 1.7),
                   ),
                   const Divider(height: 18),
-                  const Text('چاپ فرم سه‌برگی A5 — برگه‌های مورد نظر:',
+                  const Text('فرمت چاپ رسید:',
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
-                  _dlgCheck(setDState, sheet1, 'برگ مشتری',
-                      (v) => sheet1 = v ?? true),
-                  _dlgCheck(setDState, sheet2, 'برگ فروشگاه (با جدول اقلام)',
-                      (v) => sheet2 = v ?? true),
-                  _dlgCheck(setDState, sheet3, 'برگ بایگانی',
-                      (v) => sheet3 = v ?? false),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 6, runSpacing: 6,
+                    children: [
+                      for (final f in PrintFormat.values)
+                        ChoiceChip(
+                          label: Text(f.label, style: const TextStyle(fontSize: 11)),
+                          selected: fmt == f,
+                          onSelected: (v) {
+                            setDState(() => fmt = f);
+                            PrintTargets.remember('intake_receipt', f);
+                          },
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Switch(
+                      value: directPrint,
+                      onChanged: (v) => setDState(() => directPrint = v),
+                    ),
+                    const Expanded(
+                      child: Text('چاپ مستقیم — پنجره چاپ سیستم (خاموش = ذخیره PDF)',
+                          style: TextStyle(fontSize: 11.5)),
+                    ),
+                  ]),
+                  const SizedBox(height: 6),
+                  if (fmt == PrintFormat.a5) ...[
+                    const Text('چاپ فرم سه‌برگی A5 — برگه‌های مورد نظر:',
+                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
+                    _dlgCheck(setDState, sheet1, 'برگ مشتری',
+                        (v) => sheet1 = v ?? true),
+                    _dlgCheck(setDState, sheet2, 'برگ فروشگاه (با جدول اقلام)',
+                        (v) => sheet2 = v ?? true),
+                    _dlgCheck(setDState, sheet3, 'برگ بایگانی',
+                        (v) => sheet3 = v ?? false),
+                  ] else
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                          'رسید در فرمت ${fmt.label} از قالب پیش‌فرض نسخه ۴ ساخته می‌شود.',
+                          style: const TextStyle(fontSize: 11.5, color: Colors.blueGrey)),
+                    ),
                   const Divider(height: 12),
                   const Text('تصاویر فروشگاه در سربرگ (بند ۶):',
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
@@ -421,27 +466,50 @@ class _IntakePageState extends State<IntakePage> {
                 child: const Text('تایید'),
               ),
               FilledButton.icon(
-                icon: const Icon(Icons.picture_as_pdf, size: 18),
-                label: const Text('ذخیره PDF فرم چاپ'),
+                icon: Icon(directPrint ? Icons.print_rounded : Icons.picture_as_pdf,
+                    size: 18),
+                label: Text(directPrint ? 'چاپ مستقیم رسید' : 'ذخیره PDF فرم چاپ'),
                 onPressed: generating
                     ? null
                     : () async {
                         setDState(() => generating = true);
                         try {
-                          final bytes = await A5ReceiptService.buildBytes(
-                            shop: shop,
-                            ticket: ticket,
-                            customer: customer,
-                            device: device,
-                            items: items,
-                            sheets: (sheet1, sheet2, sheet3),
-                            withLogo: withLogo,
-                            withStamp: withStamp,
-                            withSignature: withSignature,
-                            selectedAccessories: accessories.toList(),
-                          );
-                          final path = await A5ReceiptService.saveToUserPath(
-                              bytes, '${ticket.code}-A5.pdf');
+                          // نسخه ۴ — فاز ۱: A5 از موتور سه‌برگی، بقیه از موتور جدید
+                          final Uint8List bytes = (fmt == PrintFormat.a5)
+                              ? await A5ReceiptService.buildBytes(
+                                  shop: shop,
+                                  ticket: ticket,
+                                  customer: customer,
+                                  device: device,
+                                  items: items,
+                                  sheets: (sheet1, sheet2, sheet3),
+                                  withLogo: withLogo,
+                                  withStamp: withStamp,
+                                  withSignature: withSignature,
+                                  selectedAccessories: accessories.toList(),
+                                )
+                              : await ReceiptPrintService.buildBytes(
+                                  shop: shop,
+                                  ticket: ticket,
+                                  customer: customer,
+                                  device: device,
+                                  items: items,
+                                  format: fmt,
+                                  withLogo: withLogo,
+                                  withStamp: withStamp,
+                                  withSignature: withSignature,
+                                  selectedAccessories: accessories.toList(),
+                                );
+                          if (directPrint) {
+                            await Printing.layoutPdf(onLayout: (_) => bytes);
+                            setDState(() => generating = false);
+                            return;
+                          }
+                          final path = (fmt == PrintFormat.a5)
+                              ? await A5ReceiptService.saveToUserPath(
+                                  bytes, '${ticket.code}-A5.pdf')
+                              : await ReceiptPrintService.saveToUserPath(
+                                  bytes, '${ticket.code}-${fmt.key}.pdf');
                           if (path == null) {
                             setDState(() => generating = false);
                             if (ctx.mounted) {
