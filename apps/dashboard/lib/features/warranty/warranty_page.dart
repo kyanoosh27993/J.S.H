@@ -227,8 +227,19 @@ class _WarrantyPageState extends State<WarrantyPage> {
 
     // فاز ۹ (K-6) — لیست گارانتی‌های خریداری‌شده از فروشنده
     // (اقلام گارانتی‌دار فاکتورهای خرید؛ فاکتور حذف‌شده اصلاً ردیف ندارد)
+    // نسخه ۴ — فاز ۳: قلم‌های کاملاً برگشتی به فروشنده از این لیست خارج می‌شوند
+    final pretRows = await db.rawQuery('''
+      SELECT pri.purchase_item_id AS pid, SUM(pri.qty) AS q
+      FROM purchase_return_items pri
+      JOIN purchase_returns pr ON pr.id = pri.return_id
+      WHERE pr.status = 'active' AND COALESCE(pri.purchase_item_id, 0) > 0
+      GROUP BY pri.purchase_item_id
+    ''');
+    final purReturnedQty = <int, int>{
+      for (final r in pretRows) (r['pid'] as int): ((r['q'] ?? 0) as num).toInt(),
+    };
     final purRows = await db.rawQuery('''
-      SELECT pi.name AS item_name, pi.qty, pi.warranty_months,
+      SELECT pi.id AS item_id, pi.name AS item_name, pi.qty, pi.warranty_months,
              pi.unit_cost, pin.number, pin.vendor_name, pin.date
       FROM purchase_items pi
       JOIN purchase_invoices pin ON pin.id = pi.invoice_id
@@ -237,15 +248,18 @@ class _WarrantyPageState extends State<WarrantyPage> {
     ''');
     final pur = [
       for (final r in purRows)
-        _PurchaseWRow(
-          invoiceNumber: '${r['number']}',
-          vendorName: '${r['vendor_name']}',
-          date: DateTime.tryParse('${r['date']}') ?? DateTime.now(),
-          itemName: '${r['item_name']}',
-          qty: ((r['qty'] ?? 1) as num).toInt(),
-          months: ((r['warranty_months'] ?? 0) as num).toInt(),
-          unitCost: ((r['unit_cost'] ?? 0) as num).toInt(),
-        ),
+        // نسخه ۴ — قلم کاملاً برگشتی به فروشنده گارانتی ندارد (کالا برگشته)
+        if ((purReturnedQty[(r['item_id'] as int)] ?? 0) <
+            ((r['qty'] ?? 1) as num).toInt())
+          _PurchaseWRow(
+            invoiceNumber: '${r['number']}',
+            vendorName: '${r['vendor_name']}',
+            date: DateTime.tryParse('${r['date']}') ?? DateTime.now(),
+            itemName: '${r['item_name']}',
+            qty: ((r['qty'] ?? 1) as num).toInt(),
+            months: ((r['warranty_months'] ?? 0) as num).toInt(),
+            unitCost: ((r['unit_cost'] ?? 0) as num).toInt(),
+          ),
     ];
 
     final months = await WarrantyRepo.defaultMonths();

@@ -648,14 +648,16 @@ class AccountingService {
       fishNo: fishNo,
       userId: userId,
     );
-    // وضعیت تسویه
+    // وضعیت تسویه — نسخه ۴: مانده خالص با لحاظ برگشت از خرید
     final rows = await db.query('purchase_invoices',
         where: 'id=?', whereArgs: [invoiceId], limit: 1);
     if (rows.isNotEmpty) {
       final inv = rows.first;
       final remaining = ((inv['total'] ?? 0) as num).toInt() -
           ((inv['discount'] ?? 0) as num).toInt() -
-          ((inv['paid'] ?? 0) as num).toInt();
+          ((inv['returned'] ?? 0) as num).toInt() -
+          (((inv['paid'] ?? 0) as num).toInt() -
+              ((inv['refunded'] ?? 0) as num).toInt());
       await db.update(
           'purchase_invoices',
           {'status': remaining <= 0 ? 'settled' : 'open'},

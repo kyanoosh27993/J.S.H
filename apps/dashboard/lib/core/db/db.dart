@@ -157,6 +157,40 @@ CREATE TABLE IF NOT EXISTS sales_return_items (
   cost_price INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_sales_return_items_return ON sales_return_items(return_id);
+-- نسخه ۴ — فاز ۳: فاکتور برگشت از خرید — یکپارچگی انبار/دفتر فروشنده/صندوق
+CREATE TABLE IF NOT EXISTS purchase_returns (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  invoice_id INTEGER NOT NULL REFERENCES purchase_invoices(id),
+  vendor_id INTEGER,
+  vendor_name TEXT DEFAULT '',
+  number TEXT DEFAULT '',
+  goods_amount INTEGER DEFAULT 0,
+  refund_kind TEXT DEFAULT 'credit',
+  refund_amount INTEGER DEFAULT 0,
+  refund_source TEXT DEFAULT 'cashbox',
+  refund_source_id INTEGER,
+  fish_no TEXT DEFAULT '',
+  reason TEXT NOT NULL,
+  date TEXT NOT NULL,
+  status TEXT DEFAULT 'active',
+  cancelled_at TEXT DEFAULT '',
+  cancel_reason TEXT DEFAULT '',
+  created_by INTEGER,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS purchase_return_items (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  return_id INTEGER NOT NULL REFERENCES purchase_returns(id),
+  purchase_item_id INTEGER,
+  part_id INTEGER,
+  name TEXT NOT NULL,
+  qty INTEGER DEFAULT 1,
+  price INTEGER DEFAULT 0,
+  warehouse_id INTEGER,
+  unit_name TEXT DEFAULT 'عدد',
+  cost_price INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_purchase_return_items_return ON purchase_return_items(return_id);
 CREATE TABLE IF NOT EXISTS warranties (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   ticket_item_id INTEGER NOT NULL REFERENCES ticket_items(id),
@@ -581,6 +615,11 @@ class Db {
       ],
       // نسخه ۴ — فاز ۲: برگشت از فروش — ارزش اقلام برگشتی و وجه بازگشتی
       'invoices': [
+        'returned',
+        'refunded',
+      ],
+      // نسخه ۴ — فاز ۳: برگشت از خرید — ارزش اقلام برگشتی و وجه دریافتی از فروشنده
+      'purchase_invoices': [
         'returned',
         'refunded',
       ],
