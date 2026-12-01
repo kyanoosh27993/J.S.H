@@ -12,6 +12,8 @@ import '../../core/services/app_session.dart';
 import '../../core/services/auth_service.dart' show kRoleCreator;
 import '../../core/services/forecast_service.dart';
 import '../../core/services/home_stats_service.dart';
+import '../../core/services/manager_stats_service.dart';
+import 'manager_stats_card.dart';
 import '../../core/theme/theme_config.dart';
 import '../../core/utils.dart';
 import '../../core/constants.dart';
@@ -341,6 +343,14 @@ class _DashboardPageState extends State<DashboardPage> {
           ],
           // فاز ۴ — شاخص عملکرد کاربران (بند ۱۴/۹) — فقط برای مجوزدارها
           if (_canSeeKpi()) _employeeKpiCard(),
+          const SizedBox(height: 12),
+          // فاز ۶ — داشبورد مدیریتی خرید/فروش/برگشت با مقایسه بازه‌ای
+          // (فیلتر سازنده قانون ۴ درون سرویس اعمال می‌شود — پایین داشبورد
+          // تا چیدمان نمودارهای بالای صفحه بی‌تغییر بماند)
+          ManagerStatsCard(
+            fromA: fromDate,
+            toA: toDate,
+          ),
           const SizedBox(height: 12),
           Wrap(spacing: 10, children: [
             FilledButton.icon(
