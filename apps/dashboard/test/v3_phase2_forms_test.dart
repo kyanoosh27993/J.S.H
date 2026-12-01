@@ -39,7 +39,8 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('jsh_v3_phase2');
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     await Db.instance();
-    artifacts = Directory('/home/z/my-project/jsh/apps/dashboard/build/v3_forms');
+    // شواهد PDF در پوشه موقت خود تست — مسیر مطلق دستگاه توسعه‌دهنده هرگز (خطای CI)
+    artifacts = Directory('${tempDir.path}/v3_forms');
     if (!artifacts.existsSync()) artifacts.createSync(recursive: true);
 
     final custId = await CustomerRepo.insert(Customer(

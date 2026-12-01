@@ -88,9 +88,11 @@ void main() {
 
     await tester.tap(find.text('ذخیره'));
     await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 300));
+      await Future<void>.delayed(const Duration(milliseconds: 1500));
     });
     await tester.pumpAndSettle(const Duration(milliseconds: 200));
+    // پاک‌سازی تایمرهای درون‌زمانی باقی‌مانده (sqflite) تا invariant تایمر تخطی نشود
+    await tester.pump(const Duration(seconds: 11));
     assertNoErrorWidgets(tester);
     // فرم همچنان پایدار است
     expect(find.text('ثبت پذیرش جدید — رسید سپردن دیجیتال'), findsOneWidget);
