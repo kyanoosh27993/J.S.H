@@ -31,7 +31,8 @@ import java.util.UUID
 class MainActivity : FlutterActivity() {
     companion object {
         const val CHANNEL = "jsh.thermal_printer"
-        const val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
+        // UUID در کاتلین ثابت زمان کامپایل نیست — val معمولی
+        private val SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")
         const val BT_PERM_REQ = 4711
     }
 
