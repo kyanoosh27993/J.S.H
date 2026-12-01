@@ -9,6 +9,7 @@ import '../../core/db/db.dart';
 import '../../core/services/app_session.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/repos_accounting.dart';
+import '../../core/repos.dart' show InvoiceRepo;
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
@@ -189,12 +190,20 @@ ORDER BY i.issued_at DESC''');
       final row = await db.query('invoices',
           where: 'id=?', whereArgs: [r['id']], limit: 1);
       if (row.isNotEmpty) {
-        final paid = ((row.first['paid'] ?? 0) as num).toInt() + amt;
-        final total = ((row.first['total'] ?? 0) as num).toInt();
-        final disc = ((row.first['discount'] ?? 0) as num).toInt();
+        // نسخه ۴ — مانده با فرمول فاز ۲ (برگشت از فروش لحاظ می‌شود) —
+        // قبلاً فرمول قدیم مانده برگشتی/وجه برگشتی را پاک می‌کرد
+        final r0 = row.first;
+        final paid = ((r0['paid'] ?? 0) as num).toInt() + amt;
+        final remaining = InvoiceRepo.remainingOf(
+          total: ((r0['total'] ?? 0) as num).toInt(),
+          discount: ((r0['discount'] ?? 0) as num).toInt(),
+          paid: paid,
+          returned: ((r0['returned'] ?? 0) as num).toInt(),
+          refunded: ((r0['refunded'] ?? 0) as num).toInt(),
+        ).clamp(0, 1 << 62);
         await db.update('invoices', {
           'paid': paid,
-          'remaining': (total - disc - paid) > 0 ? total - disc - paid : 0,
+          'remaining': remaining,
         }, where: 'id=?', whereArgs: [r['id']]);
       }
       if (!mounted) return;
@@ -330,11 +339,18 @@ ORDER BY i.issued_at DESC''');
           final row = await db.query('invoices',
               where: 'id=?', whereArgs: [invId], limit: 1);
           if (row.isNotEmpty) {
-            final total = ((row.first['total'] ?? 0) as num).toInt();
-            final disc = ((row.first['discount'] ?? 0) as num).toInt();
-            final paid = ((row.first['paid'] ?? 0) as num).toInt();
+            // نسخه ۴ — مانده با فرمول فاز ۲ (برگشت از فروش لحاظ می‌شود)
+            final r0 = row.first;
+            final paid = ((r0['paid'] ?? 0) as num).toInt();
+            final remaining = InvoiceRepo.remainingOf(
+              total: ((r0['total'] ?? 0) as num).toInt(),
+              discount: ((r0['discount'] ?? 0) as num).toInt(),
+              paid: paid,
+              returned: ((r0['returned'] ?? 0) as num).toInt(),
+              refunded: ((r0['refunded'] ?? 0) as num).toInt(),
+            ).clamp(0, 1 << 62);
             await db.update('invoices', {
-              'remaining': (total - disc - paid) > 0 ? total - disc - paid : 0,
+              'remaining': remaining,
             }, where: 'id=?', whereArgs: [invId]);
           }
         }

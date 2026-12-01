@@ -866,7 +866,15 @@ class InvoiceRepo {
       'damage': damage,
       if (damageUserId != null) 'damage_user': damageUserId,
       'profit_note': profitNote,
-      'remaining': (total - discount) - paid,
+      // نسخه ۴ — مانده با فرمول فاز ۲ (برگشت از فروش لحاظ می‌شود) —
+      // قبلاً فرمول قدیم برگشتی/وجه برگشتی را از مانده پاک می‌کرد
+      'remaining': remainingOf(
+        total: total,
+        discount: discount,
+        paid: paid,
+        returned: ((r['returned'] ?? 0) as num).toInt(),
+        refunded: ((r['refunded'] ?? 0) as num).toInt(),
+      ),
       'updated_at': DateTime.now().toIso8601String(),
     }, where: 'id = ?', whereArgs: [id]);
     await AuditRepo.log('invoice_cost_edit',
