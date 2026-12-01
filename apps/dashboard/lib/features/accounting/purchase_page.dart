@@ -701,7 +701,7 @@ class _NewPurchaseInvoiceDialogState extends State<NewPurchaseInvoiceDialog> {
                 TextField(controller: cost,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                        labelText: 'بای هر واحد (تومان)')),
+                        labelText: 'بهای هر واحد (تومان)')),
                 const SizedBox(height: 6),
                 // فاز ۶-بقایا (K-1): ستون انبار ردیفی — اقلام این ردیف در همان انبار ذخیره می‌شود
                 DropdownButtonFormField<Map<String, Object?>>(

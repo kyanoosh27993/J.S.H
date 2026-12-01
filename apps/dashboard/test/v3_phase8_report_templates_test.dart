@@ -84,7 +84,7 @@ void main() {
       final c = jsonDecode('${r['config']}') as Map<String, Object?>;
       expect(c.containsKey('source'), isTrue,
           reason: 'منبع گزارش در config الزامی است');
-      expect(c['fields'], isA<List>,
+      expect(c['fields'], isA<List>(),
           reason: 'فهرست فیلدهای انتخابی الزامی است');
       expect(c.containsKey('groupIdx'), isTrue);
       expect(c.containsKey('sumIdx'), isTrue);

@@ -16,6 +16,7 @@ import '../../core/theme/theme_config.dart';
 import '../../core/services/activation_service.dart';
 import '../../core/services/license_service.dart';
 import '../../core/services/app_session.dart';
+import '../../core/services/backup_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/hover_tile.dart';
@@ -545,6 +546,70 @@ class _MainShellState extends State<MainShell> {
   }
 
   @override
+  // ═══ نسخه ۳ — فاز ۱۱ (بند ۲۷): دیالوگ خروج + بک‌آپ دستی ═══
+  /// «می‌خواهید خارج شوید؟» + گزینه بک‌آپ دستی پیش از خروج — خروجی بدون
+  /// تایید این دیالوگ انجام نمی‌شود (دکمه خروج حساب)
+  Future<void> _confirmExitDialog() async {
+    var wantBackup = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (sctx, setD) => AlertDialog(
+            icon: const Icon(Icons.logout_rounded),
+            title: const Text('می‌خواهید خارج شوید؟'),
+            content: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('برای خروج از حساب خود مطمئن هستید؟',
+                  style: TextStyle(fontSize: 12.5)),
+              const SizedBox(height: 8),
+              CheckboxListTile(
+                value: wantBackup,
+                dense: true,
+                controlAffinity: ListTileControlAffinity.leading,
+                title: const Text('بک‌آپ دستی قبل از خروج',
+                    style: TextStyle(fontSize: 12.5)),
+                subtitle: const Text(
+                    'یک نسخه پشتیبان کامل (بانک + عکس‌ها و اسناد) ساخته می‌شود',
+                    style: TextStyle(fontSize: 11)),
+                onChanged: (v) => setD(() => wantBackup = v ?? false),
+              ),
+            ]),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(sctx, false),
+                  child: const Text('انصراف')),
+              FilledButton.icon(
+                icon: const Icon(Icons.logout, size: 17),
+                onPressed: () => Navigator.pop(sctx, true),
+                label: const Text('خروج'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok != true) return;
+    if (wantBackup) {
+      try {
+        final path = await BackupService.manualBackup();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('بک‌آپ دستی ساخته شد: $path'),
+              backgroundColor: Colors.green));
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+              content: Text('بک‌آپ ناموفق بود: $e — خروج ادامه پیدا می‌کند'),
+              backgroundColor: Colors.orange));
+        }
+      }
+    }
+    await widget.session.logout();
+    if (mounted) widget.onLogout();
+  }
+
   Widget build(BuildContext context) {
     final cfg = AppThemeScope.of(context);
     final p = cfg.palette;
@@ -660,10 +725,8 @@ class _MainShellState extends State<MainShell> {
             IconButton(
               tooltip: 'خروج از حساب',
               icon: Icon(Icons.logout, size: 20, color: p.textSecondary),
-              onPressed: () async {
-                await widget.session.logout();
-                widget.onLogout();
-              },
+              // فاز ۱۱ (بند ۲۷): خروج فقط با تایید دیالوگ + گزینه بک‌آپ دستی
+              onPressed: _confirmExitDialog,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1215,10 +1278,10 @@ class _MainShellState extends State<MainShell> {
           ListTile(
             leading: const Icon(Icons.logout),
             title: const Text('خروج از حساب'),
-            onTap: () async {
+            // فاز ۱۱ (بند ۲۷): خروج کشویی اندروید هم از دیالوگ تایید می‌گذرد
+            onTap: () {
               Navigator.pop(context);
-              await widget.session.logout();
-              widget.onLogout();
+              _confirmExitDialog();
             },
           ),
         ],
