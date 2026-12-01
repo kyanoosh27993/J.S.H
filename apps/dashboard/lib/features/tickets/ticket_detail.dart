@@ -637,6 +637,9 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                 ),
               ]),
               // v2.2 (مورد ۴) — چاپ/PDF/اکسل رسید پذیرش از همین صفحه
+              // نسخه ۴ فاز ۴ — همه دکمه‌های چاپ به دیالوگ «قالب و مقصد چاپ»
+              // وصل شد (A4/A5/فیش ۵۸/۸۰ + چاپ مستقیم یا ذخیره PDF) و دو دکمه
+              // «رسید تعهد مشتری» و «فرم تحویل کالا» که دکمه نداشتند اضافه شد.
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 6, children: [
                 OutlinedButton.icon(
@@ -644,6 +647,18 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                       printTicketReceipt(context, ticket, formKey: 'intake'),
                   icon: const Icon(Icons.print, size: 18),
                   label: const Text('چاپ رسید پذیرش', style: TextStyle(fontSize: 12)),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => printTicketReceipt(context, ticket,
+                      formKey: 'intake_commitment'),
+                  icon: const Icon(Icons.fact_check, size: 18),
+                  label: const Text('رسید تعهد مشتری', style: TextStyle(fontSize: 12)),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => printTicketReceipt(context, ticket,
+                      formKey: 'delivery'),
+                  icon: const Icon(Icons.local_shipping, size: 18),
+                  label: const Text('فرم تحویل کالا', style: TextStyle(fontSize: 12)),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => printTicketA5Sheets(context, ticket),

@@ -20,8 +20,7 @@ import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/a5_receipt_service.dart';
 import '../../core/services/app_session.dart';
-import '../../core/services/attach_service.dart';
-import '../../core/services/print_form_service.dart';
+import '../../core/services/doc_print_service.dart';
 import '../../core/services/auth_service.dart' show kRoleCreator;
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
@@ -140,33 +139,14 @@ Future<_Financials?> showFinancialsDialog(
   );
 }
 
-/// چاپ/PDF رسید سفارش — بند ۱۰.۷۱ (بدون دیالوگ؛ برگ مشتری)
-/// v0.14.3 — پیش‌فرض چاپ، فرم‌های فایل ورد است (رسید سپردن/تعهد/تحویل/تست)
-/// که بدون هیچ قالب سفارشی هم کار می‌کنند؛ اگر کاربر قالب شخصی ساخته باشد
-/// همان جانمایی شخصی استفاده می‌شود. [formKey] یکی از کلیدهای PrintFormService.forms.
+/// چاپ/PDF رسید سفارش — بند ۱۰.۷۱ — نسخه ۴ فاز ۴: به دیالوگ «قالب و مقصد چاپ»
+/// وصل شد؛ فرمت A4/A5/فیش ۵۸/۸۰ + چاپ مستقیم یا ذخیره PDF در مسیر دلخواه.
+/// فرم‌های فایل ورد (رسید سپردن/تعهد/تحویل/تست) با قالب سفارشی یا پیش‌فرض؛
+/// فیش حرارتی با ThermalTemplateRender از همان قالب و داده واقعی سفارش.
+/// [formKey] یکی از کلیدهای PrintFormService.forms.
 Future<void> printTicketReceipt(BuildContext context, Ticket t,
     {String formKey = 'intake'}) async {
-  final mess = ScaffoldMessenger.of(context);
-  try {
-    final customer = await CustomerRepo.byId(t.customerId);
-    final device = await DeviceRepo.byId(t.deviceId);
-    if (customer == null || device == null) {
-      throw Exception('مشتری یا دستگاه سفارش یافت نشد');
-    }
-    final path = await PrintFormService.buildForTicket(
-      formKey: formKey,
-      ticket: t,
-      customer: customer,
-      device: device,
-    );
-    await ExportSaver.printOrSave(context, path,
-        'receipt-${t.code}-${PrintFormService.forms[formKey] ?? formKey}.pdf');
-  } catch (e) {
-    mess.showSnackBar(SnackBar(
-      content: Text('خطا در ساخت PDF: $e'),
-      backgroundColor: Colors.red,
-    ));
-  }
+  await DocPrintService.printTicketForm(context, t, formKey: formKey);
 }
 
 /// چاپ رسید سه‌برگی کلاسیک A5 — برگ مشتری (مسیر قدیمی برای انتخاب کاربر)

@@ -652,6 +652,12 @@ class PrintFormService {
     return out;
   }
 
+  /// نسخه ۴ — فاز ۴: نسخه عمومی جای‌گذاری توکن‌ها برای موتورهای دیگر
+  /// (رندر حرارتی قالب‌ها و سرویس‌های چاپ برگشت‌ها) — بدون تغییر رفتار
+  /// موتور فعلی A4/A5.
+  static String interpolate(String s, Map<String, String> data) =>
+      _interpolate(s, data);
+
   /// متن با نویسه تیک (✓) که در وزیرمتن نیست — تیک‌ها با فونت نشانه رسم می‌شوند
   static pw.Widget mixedSymbolText(String text, pw.TextStyle base) {
     if (!text.contains('✓')) return pw.Text(text, style: base);

@@ -8,19 +8,13 @@ library;
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
-import '../../core/services/export_saver.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show Uint8List;
 
 import '../../core/db/db.dart';
-import '../../core/repos.dart' show SettingsRepo;
 import '../../shared/widgets/shamsi_calendar.dart'; // قانون تقویم بند ۱۴
 import '../../core/repos_accounting.dart';
 import '../../core/services/app_session.dart';
-import '../../core/services/attach_service.dart';
-import '../../core/services/pdf_service.dart';
-import '../../core/services/print_form_service.dart';
-import '../../core/services/shop_settings_service.dart';
+import '../../core/services/doc_print_service.dart';
 import '../../core/services/xlsx_export_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
@@ -97,54 +91,25 @@ class _PurchaseTabViewState extends State<PurchaseTabView> {
   String _searchIdx(Map<String, Object?> r) =>
       '${r['number']} ${r['vendor_name']} ${shamsiDate(DateTime.tryParse('${r['date']}') ?? DateTime.now())}';
 
-  // ═══ چاپ PDF / پرینت یک فاکتور ═══
+  // ═══ چاپ PDF / پرینت یک فاکتور — نسخه ۴ فاز ۴: دیالوگ «قالب و مقصد چاپ» ═══
+  // هر دو دکمه (چاپ PDF و پرینت) به دیالوگ فرمت (A4/A5/فیش ۵۸/۸۰) وصل می‌شود؛
+  // A4/A5 با موتور قالب فعلی، فیش حرارتی با ThermalTemplateRender از همان قالب.
   Future<void> _printPdf(Map<String, Object?> r,
       {required bool forPrint}) async {
     try {
       final id = r['id'] as int;
       final items = await AccountingRepo.purchaseItems(id);
       final heads = await AccountingRepo.overheads(id);
-      final shop = await SettingsRepo.all();
-      // فاز ۱۱ — اول با موتور قالب چاپ (قالب سفارشی یا پیش‌فرض خرید)
-      try {
-        final tplKey = widget.settled ? 'purchase_invoice' : 'purchase_pre';
-        final path = await PrintFormService.buildForPurchase(
-          formKey: tplKey,
-          inv: r,
-          items: items,
-          overheads: heads,
-          shop: shop,
-        );
-        if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(forPrint
-              ? 'PDF با قالب «${PrintFormService.forms[tplKey]}» ساخته شد — در برنامه PDF گزینه Print را بزنید'
-              : 'PDF با قالب «${PrintFormService.forms[tplKey]}» ذخیره شد: $path'),
-        ));
-        await ExportSaver.printOrSave(context, path, 'purchase-invoice.pdf');
-        return;
-      } catch (_) {
-        // خطا در قالب — به PDF سربرگ‌دار پیش‌فرض برمی‌گردیم
-      }
-      Uint8List? logoBytes;
-      try {
-        final b = await ShopSettingsService.bytesOf(ShopImage.logo);
-        if (b != null && b.isNotEmpty) logoBytes = Uint8List.fromList(b);
-      } catch (_) {}
-      final path = await PdfService.buildPurchaseInvoicePdf(
-        shop: shop,
+      final ok = await DocPrintService.printPurchaseInvoice(
+        context,
         inv: r,
         items: items,
         overheads: heads,
-        logoBytes: logoBytes,
+        settled: widget.settled,
       );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(forPrint
-            ? 'PDF برای پرینت ساخته شد — در پنجره برنامه PDF گزینه Print را بزنید'
-            : 'PDF ذخیره شد: $path'),
-      ));
-      await ExportSaver.printOrSave(context, path, 'purchase-invoice.pdf');
+      if (!ok && context.mounted) {
+        // کاربر دیالوگ را لغو کرد — هیچ اتفاقی نمی‌افتد
+      }
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)

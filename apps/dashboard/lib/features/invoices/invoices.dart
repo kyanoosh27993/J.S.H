@@ -10,18 +10,17 @@ import '../../core/db/db.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
-import '../../core/services/export_saver.dart';
+import '../../core/services/doc_print_service.dart';
 import '../../core/services/xlsx_export_service.dart';
-import '../../core/services/attach_service.dart';
-import '../../core/services/print_form_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
 import '../../shared/widgets/list_page_pro.dart';
 import '../../shared/widgets/qr_box.dart';
-import '../orders/orders_page.dart' show printTicketReceipt, showFinancialsDialog;
+import '../orders/orders_page.dart' show showFinancialsDialog;
 import '../tickets/ticket_detail.dart';
 import 'purchase_tabs.dart' show PurchaseTabView;
+import 'return_tabs.dart' show SalesReturnTab, PurchaseReturnTab;
 
 class _InvoiceRow {
   final Map<String, Object?> inv;
@@ -255,8 +254,9 @@ class _InvoicesPageState extends State<InvoicesPage> {
     _load();
   }
 
-  /// چاپ/PDF — بند ۱۰.۷۱: اگر فاکتور pdf_path ثبت‌شده دارد همان معرفی می‌شود،
-  /// وگرنه رسید سه‌برگی سفارش ساخته می‌شود.
+  /// چاپ/PDF — بند ۱۰.۷۱ + نسخه ۴ فاز ۴: دیالوگ «قالب و مقصد چاپ» —
+  /// فرمت A4/A5/فیش ۵۸/۸۰ + چاپ مستقیم یا ذخیره PDF در مسیر دلخواه.
+  /// اگر فاکتور pdf_path ثبت‌شده دارد همان معرفی می‌شود.
   Future<void> _print(_InvoiceRow r) async {
     final pdfPath = ((r.inv['pdf_path'] ?? '') as String).trim();
     if (pdfPath.isNotEmpty) {
@@ -265,36 +265,14 @@ class _InvoicesPageState extends State<InvoicesPage> {
               Text('PDF ثبت‌شده سند: ${toPersianDigits(pdfPath)}')));
       return;
     }
-    // v0.14.0 — اگر کاربر قالب چاپ سفارشی ساخته باشد، خروجی دقیقاً با
-    // همان جانمایی (سربرگ/مهر/امضا/اقلام) چاپ می‌شود
-    final tpl = await PrintFormService.load(r.kind == InvoiceRepo.kindPre
-        ? 'invoice_pre'
-        : 'invoice_final');
-    if (tpl != null) {
-      try {
-        final customer =
-            await CustomerRepo.byId(r.ticket.customerId);
-        final device =
-            await DeviceRepo.byId(r.ticket.deviceId);
-        if (customer != null && device != null) {
-          final data = await PrintFormService.invoiceData(
-              inv: r.inv,
-              ticket: r.ticket,
-              customer: customer,
-              device: device);
-          final items =
-              await PrintFormService.invoiceItemsRows(r.ticket.id!);
-          final path = await PrintFormService.build(
-              t: tpl, data: data, items: items);
-          if (!mounted) return;
-          await ExportSaver.printOrSave(context, path, 'invoice.pdf');
-          return;
-        }
-      } catch (_) {
-        // خطا در چاپ قالب سفارشی — به قالب پیش‌فرض برمی‌گردیم
-      }
-    }
-    await printTicketReceipt(context, r.ticket);
+    await DocPrintService.printSalesInvoice(
+      context,
+      inv: r.inv,
+      t: r.ticket,
+      formKey: r.kind == InvoiceRepo.kindPre
+          ? 'invoice_pre'
+          : 'invoice_final',
+    );
   }
 
   /// نوار خلاصه هر سربرگ — بند ۱۲ (سود خالص) و بند ۲۳.۱۲۷ (خلاصه ابطالی‌ها)
@@ -399,7 +377,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: DefaultTabController(
-        length: 5,
+        length: 7,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(
@@ -431,6 +409,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
                   Tab(text: 'فاکتورها'),
                   Tab(text: 'خرید تسویه‌نشده'),
                   Tab(text: 'خرید تسویه‌شده'),
+                  Tab(text: 'برگشت از فروش'),
+                  Tab(text: 'برگشت از خرید'),
                   Tab(text: 'ابطال‌شده‌ها'),
                 ],
               ),
@@ -442,6 +422,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
                         _tab(fin, 'invoices_final'),
                         const PurchaseTabView(settled: false),
                         const PurchaseTabView(settled: true),
+                        const SalesReturnTab(),
+                        const PurchaseReturnTab(),
                         _tab(cancelled, 'invoices_cancelled', cancelled: true),
                       ]),
               ),
