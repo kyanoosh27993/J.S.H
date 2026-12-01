@@ -10,6 +10,7 @@ library;
 
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 
@@ -167,6 +168,61 @@ class AuthService {
   static String hash(String salt, String password) =>
       sha256.convert(utf8.encode(salt + password)).toString();
 
+  // ── v2.5.1 — هاردنینگ رمز: PBKDF2-HMAC-SHA256 با مهاجرت شفاف ──
+  /// رمزهای ذخیره‌شده قدیمی (sha256(salt+pw)) در نخستین ورود موفق به
+  /// PBKDF2 ارتقا می‌یابند؛ فرمت ذخیره: `pbkdf2$<تکرار>$<b64>`. کاربران جدید
+  /// و تغییر رمز مستقیماً PBKDF2 می‌گیرند.
+  static const int kPbkdf2Iterations = 60000;
+  static const String kPbkdf2Prefix = 'pbkdf2';
+
+  static Uint8List _pbkdf2Block(Uint8List salt, Uint8List pass, int iterations) {
+    final hmac = Hmac(sha256, pass);
+    // dkLen = 32 — یک بلوک کافی است (رنگ کلید ۲۵۶ بیتی)
+    var u = Uint8List.fromList([...salt, 0, 0, 0, 1]);
+    final acc = Uint8List(32);
+    for (var i = 0; i < iterations; i++) {
+      final dig = hmac.convert(u).bytes;
+      u = Uint8List.fromList(dig);
+      for (var j = 0; j < 32; j++) {
+        acc[j] ^= dig[j];
+      }
+    }
+    return acc;
+  }
+
+  /// هش PBKDF2 در فرمت ذخیره‌سازی جدید
+  static String strongHash(String salt, String password) {
+    final block = _pbkdf2Block(
+        Uint8List.fromList(utf8.encode(salt)),
+        Uint8List.fromList(utf8.encode(password)),
+        kPbkdf2Iterations);
+    return '$kPbkdf2Prefix\$$kPbkdf2Iterations\$${base64.encode(block)}';
+  }
+
+  /// آیا هش ذخیره‌شده فرمت قدیمی است؟
+  static bool isLegacyHash(String stored) =>
+      !stored.startsWith('$kPbkdf2Prefix\$');
+
+  /// مقایسه هش قدیمی SHA-256
+  static bool verifyHash(String stored, String salt, String password) =>
+      stored.isNotEmpty && hash(salt, password) == stored;
+
+  /// بازخوانی هش فرمت جدید — [stored] = pbkdf2$iters$b64
+  static bool verifyStrongHash(String stored, String salt, String password) {
+    try {
+      final parts = stored.split('\$');
+      if (parts.length != 3 || parts[0] != kPbkdf2Prefix) return false;
+      final iters = int.parse(parts[1]);
+      final block = _pbkdf2Block(
+          Uint8List.fromList(utf8.encode(salt)),
+          Uint8List.fromList(utf8.encode(password)),
+          iters);
+      return base64.encode(block) == parts[2];
+    } catch (_) {
+      return false;
+    }
+  }
+
   static String randomSalt() {
     final rnd = Random.secure();
     return List.generate(16, (_) => rnd.nextInt(16).toRadixString(16)).join();
@@ -205,7 +261,8 @@ class AuthService {
         'display_name': 'مدیر سیستم',
         'role': kRoleAdmin,
         'salt': salt,
-        'password_hash': hash(salt, defaultAdminPassword),
+        // v2.5.1 — هاردنینگ: اکانت اول مستقیماً PBKDF2
+        'password_hash': strongHash(salt, defaultAdminPassword),
         'is_active': 1,
         'created_at': now,
         'updated_at': now,
@@ -231,7 +288,12 @@ class AuthService {
     }
     final stored = (row['password_hash'] ?? '') as String;
     final salt = (row['salt'] ?? '') as String;
-    if (stored.isEmpty || hash(salt, password) != stored) {
+    // v2.5.1 — مقایسه امن (فرمت جدید PBKDF2 یا قدیمی SHA-256)
+    final ok = stored.isNotEmpty &&
+        (isLegacyHash(stored)
+            ? verifyHash(stored, salt, password)
+            : verifyStrongHash(stored, salt, password));
+    if (!ok) {
       _fails++;
       await AuditRepo.log('login_fail', 'رمز اشتباه برای $u — تلاش #$_fails');
       if (_fails >= 5) {
@@ -248,6 +310,25 @@ class AuthService {
     }
     _fails = 0;
     _lockedUntil = null;
+    // v2.5.1 — مهاجرت شفاف هش قدیمی به PBKDF2 پس از ورود موفق
+    if (isLegacyHash(stored)) {
+      try {
+        final db = await Db.instance();
+        await db.update(
+            'users',
+            {
+              'salt': salt,
+              'password_hash': strongHash(salt, password),
+              'updated_at': DateTime.now().toIso8601String(),
+            },
+            where: 'id = ?',
+            whereArgs: [row['id'] as int]);
+        await AuditRepo.log('security_upgrade',
+            'هش رمز کاربر ${row['username']} به PBKDF2 ارتقا یافت');
+      } catch (_) {
+        // مهاجرت هرگز مانع ورود نمی‌شود
+      }
+    }
     final user = AuthUser(
       id: row['id'] as int,
       username: (row['username'] ?? '') as String,

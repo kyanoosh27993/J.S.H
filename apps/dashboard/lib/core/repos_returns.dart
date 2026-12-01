@@ -11,6 +11,7 @@
 /// دفتر/عملیات فیزیکی حذف نمی‌شود (قانون ۵ و ۸: ابطال به‌جای حذف).
 library;
 
+import 'package:shamsi_date/shamsi_date.dart' as j;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'db/db.dart';
@@ -45,10 +46,10 @@ class SalesReturnRepo {
   /// شماره سند برگشت — RTR-بر اساس تاریخ شمسی سال/ماه
   static Future<String> nextNumber(DateTime date) async {
     final db = await Db.instance();
-    final y = date.year.toString();
+    // شماره سند با سال شمسی — برنامه کاملاً شمسی‌محور است
+    final y = j.Jalali.fromDateTime(date).year.toString();
     final rows = await db.rawQuery(
-        "SELECT COUNT(*) c FROM sales_returns WHERE strftime('%Y', date) = ?",
-        [y]);
+        'SELECT COUNT(*) c FROM sales_returns WHERE number LIKE ?', ['RTR-$y-%']);
     final n = ((rows.first['c'] ?? 0) as num).toInt() + 1;
     return 'RTR-$y-${n.toString().padLeft(4, '0')}';
   }
@@ -492,10 +493,11 @@ class PurchaseReturnRepo {
 
   static Future<String> nextNumber(DateTime date) async {
     final db = await Db.instance();
-    final y = date.year.toString();
+    // شماره سند با سال شمسی — برنامه کاملاً شمسی‌محور است
+    final y = j.Jalali.fromDateTime(date).year.toString();
     final rows = await db.rawQuery(
-        "SELECT COUNT(*) c FROM purchase_returns WHERE strftime('%Y', date) = ?",
-        [y]);
+        'SELECT COUNT(*) c FROM purchase_returns WHERE number LIKE ?',
+        ['PTR-$y-%']);
     final n = ((rows.first['c'] ?? 0) as num).toInt() + 1;
     return 'PTR-$y-${n.toString().padLeft(4, '0')}';
   }

@@ -372,7 +372,8 @@ class UserRepo {
       'display_name': displayName.trim(),
       'role': role,
       'salt': salt,
-      'password_hash': AuthService.hash(salt, password),
+      // v2.5.1 — هاردنینگ: PBKDF2 برای همه کاربران جدید
+      'password_hash': AuthService.strongHash(salt, password),
       'is_active': 1,
       'created_at': now,
       'updated_at': now,
@@ -444,7 +445,8 @@ class UserRepo {
     final salt = AuthService.randomSalt();
     await db.update('users', {
       'salt': salt,
-      'password_hash': AuthService.hash(salt, password),
+      // v2.5.1 — هاردنینگ: PBKDF2 برای تغییر رمز
+      'password_hash': AuthService.strongHash(salt, password),
       'updated_at': DateTime.now().toIso8601String(),
     }, where: 'id = ?', whereArgs: [id]);
     await AuditRepo.log('user_password', 'تغییر رمز کاربر #$id');
