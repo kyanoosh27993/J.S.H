@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 // فاز ۸ — بند ۰: مسیر پایه داده‌ها با حالت پرتابل نصب‌کننده (portable.marker)
 import '../services/install_paths.dart';
 import '../services/auth_service.dart' show AuthSeed;
+import '../services/report_template_seed.dart' show ReportTemplateSeed;
 
 /// v0.14.2 — استثنای روشن برای خطای باز کردن بانک:
 /// پیام کاربرپسند + مسیر + دلیل فنی، به‌جای استثنای خام SqliteFfiException
@@ -217,6 +218,19 @@ CREATE TABLE IF NOT EXISTS audit_log (
   detail TEXT DEFAULT '',
   created_at TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS discount_approvals (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ticket_id INTEGER,
+  invoice_id INTEGER,
+  kind TEXT NOT NULL DEFAULT 'cash',
+  amount INTEGER DEFAULT 0,
+  percent REAL DEFAULT 0,
+  prev_discount INTEGER DEFAULT 0,
+  note TEXT DEFAULT '',
+  user_id INTEGER,
+  user_name TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE,
@@ -422,6 +436,8 @@ class Db {
     _db = db;
     // فاز ۲: بذر اکانت مدیر پیش‌فرض و اکانت سازنده (قاعده ۱۲)
     await AuthSeed.ensure();
+    // نسخه ۳ — فاز ۸ (بند ۱۵): بذر قالب‌های پیش‌فرض گزارش‌ساز (فقط بار اول)
+    await ReportTemplateSeed.ensure(db);
     return db;
   }
 
