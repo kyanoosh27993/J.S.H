@@ -8,7 +8,10 @@
 /// تاریخ ذخیره ISO و نمایش شمسی در لایه UI؛ اعداد ذخیره انگلیسی.
 library;
 
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+
 import '../db/db.dart';
+import '../utils.dart' show toPersianDigits;
 import 'supervisor_service.dart' show AuditRepo;
 
 class WarehouseReportService {
@@ -157,6 +160,14 @@ class WarehouseReportService {
         'balance': balance,
         'avg': avg.round(),
         'warehouse_name': '${m['warehouse_name'] ?? ''}',
+        // نسخه ۳ — فاز ۹ (بند ۲۳): کلیدها برای ویرایش/حذف گردش و فرم مرجع
+        'move_id': m['id'],
+        'ref_kind': '${m['ref_kind']}',
+        'ref_id': m['ref_id'],
+        'part_id': m['part_id'],
+        'qty': qty,
+        'cost_price': m['cost_price'] ?? 0,
+        'warehouse_id': m['warehouse_id'],
       });
     }
     int totalIn = 0, totalOut = 0;
@@ -186,6 +197,8 @@ class WarehouseReportService {
         return 'دستی';
       case 'personnel':
         return 'حواله پرسنل';
+      case 'opening':
+        return 'موجودی اولیه';
       case 'transfer':
         return 'انتقال انبار';
       case 'adjust':
@@ -366,6 +379,130 @@ class WarehouseReportService {
   /// یافتن حرکت‌های «out فروش» بی‌سر و برگرداندن کالا به انبار (بند ۲۱/۲۴)
   /// وقتی قلم سفارش حذف شده ولی حرکت انبار باقی مانده، کالا «گم شده» است.
   /// خروجی: تعداد ترمیم‌ها؛ هر ترمیم با لاگ حسابرسی ثبت می‌شود.
+  // ═══ نسخه ۳ — فاز ۹ (بند ۲۳): کارتکس — ویرایش/حذف گردش + فرم مرجع ═══
+  // قانون همگام‌سازی انبار (قاعده ۱۵): هر تغییر گردش بلافاصله parts.qty را
+  // همگام می‌کند و در لاگ حسابرسی ثبت می‌شود. گردش‌های متصل به سند مالی
+  // (خرید/فروش) فقط از فرم مرجع خود قابل اصلاح‌اند تا دفتر و انبار همیشه
+  // با هم سازگار بمانند.
+
+  /// آیا این گردش مستقیماً قابل ویرایش/حذف است؟
+  static bool moveEditable(String refKind) {
+    const direct = {'opening', 'personnel', 'manual', 'adjust', ''};
+    return direct.contains(refKind);
+  }
+
+  /// همگام‌سازی parts.qty از کل گردش‌های غیرحذف‌شده (قانون طلایی انبار)
+  static Future<void> recalcPartQty(DatabaseExecutor db, int partId) async {
+    final r = await db.rawQuery('''
+      SELECT COALESCE(SUM(CASE WHEN kind='in' THEN qty ELSE -qty END), 0) AS s
+      FROM inventory_moves
+      WHERE part_id = ? AND COALESCE(is_deleted,0) = 0 AND COALESCE(part_id,0) > 0
+    ''', [partId]);
+    final qty = ((r.first['s'] ?? 0) as num).toInt();
+    await db.rawUpdate('UPDATE parts SET qty = ? WHERE id = ?', [qty, partId]);
+  }
+
+  /// ویرایش گردش: تعداد/بهای واحد/انبار — با همگام‌سازی خودکار موجودی
+  static Future<void> updateKardexMove(int moveId,
+      {int? qty, int? costPrice, int? warehouseId, String? note}) async {
+    final db = await Db.instance();
+    final rows = await db.query('inventory_moves',
+        where: 'id = ?', whereArgs: [moveId], limit: 1);
+    if (rows.isEmpty) return;
+    final m = rows.first;
+    if (!moveEditable('${m['ref_kind']}')) {
+      throw StateError('این گردش به سند مالی متصل است — از فرم مرجع اصلاح شود');
+    }
+    final partId = m['part_id'] as int?;
+    final oldQty = (m['qty'] ?? 0) as int;
+    final newQty = qty ?? oldQty;
+    final isIn = '${m['kind']}' == 'in';
+    await db.transaction((txn) async {
+      await txn.update('inventory_moves', {
+        if (qty != null) 'qty': newQty,
+        if (costPrice != null) 'cost_price': costPrice,
+        if (warehouseId != null) 'warehouse_id': warehouseId,
+        if (note != null) 'note': note,
+      }, where: 'id = ?', whereArgs: [moveId]);
+      if (partId != null && newQty != oldQty) {
+        // اثر قدیمی کنار گذاشته و اثر جدید نشسته می‌شود + بازمحاسبه از منبع
+        final delta = (isIn ? newQty - oldQty : oldQty - newQty);
+        await txn.rawUpdate(
+            'UPDATE parts SET qty = COALESCE(qty,0) + ? WHERE id = ?',
+            [delta, partId]);
+        await recalcPartQty(txn, partId);
+      }
+    });
+    await AuditRepo.log('stock_move_edit',
+        'گردش کارتکس #$moveId ویرایش شد — تعداد $oldQty به $newQty '
+        '(${m['item_name']}) — موجودی همگام شد');
+  }
+
+  /// حذف گردش (نرم — قاعده ۱۱) — اثر آن از موجودی برگردانده می‌شود
+  static Future<void> deleteKardexMove(int moveId) async {
+    final db = await Db.instance();
+    final rows = await db.query('inventory_moves',
+        where: 'id = ?', whereArgs: [moveId], limit: 1);
+    if (rows.isEmpty) return;
+    final m = rows.first;
+    if (!moveEditable('${m['ref_kind']}')) {
+      throw StateError('این گردش به سند مالی متصل است — از فرم مرجع اصلاح شود');
+    }
+    final partId = m['part_id'] as int?;
+    final qty = (m['qty'] ?? 0) as int;
+    final kindFa = '${m['kind']}' == 'in' ? '$qty عدد ورود' : '$qty عدد خروج';
+    await db.transaction((txn) async {
+      await txn.update('inventory_moves', {'is_deleted': 1},
+          where: 'id = ?', whereArgs: [moveId]);
+      if (partId != null) {
+        await recalcPartQty(txn, partId);
+      }
+    });
+    await AuditRepo.log('stock_move_delete',
+        'گردش کارتکس #$moveId حذف شد — $kindFa (${m['item_name']}) از موجودی برگردانده شد');
+  }
+
+  /// فرم مرجع گردش: مشخصات سند پشتیان هر ردیف کارتکس (بند ۲۳ — کلیک ردیف)
+  static Future<Map<String, Object?>> moveReference(int moveId) async {
+    final db = await Db.instance();
+    final rows = await db.rawQuery('''
+      SELECT m.*, w.name AS warehouse_name
+      FROM inventory_moves m
+      LEFT JOIN warehouses w ON w.id = m.warehouse_id
+      WHERE m.id = ?
+    ''', [moveId]);
+    if (rows.isEmpty) return {};
+    final m = rows.first;
+    final out = Map<String, Object?>.from(m);
+    final refKind = '${m['ref_kind']}';
+    final refId = m['ref_id'] as int?;
+    if (refKind == 'purchase' && refId != null) {
+      final pv = await db.query('purchase_invoices',
+          where: 'id = ?', whereArgs: [refId], limit: 1);
+      if (pv.isNotEmpty) {
+        out['ref_title'] = 'فاکتور خرید ${pv.first['number'] ?? ''}';
+        out['ref_detail'] =
+            'فروشنده: ${pv.first['vendor_name'] ?? '—'} | جمع: ${toPersianDigits('${pv.first['total'] ?? 0}')} تومان';
+      }
+    } else if (refKind == 'sale' && refId != null) {
+      final t = await db.rawQuery('''
+        SELECT t.code, c.name AS customer FROM tickets t
+        LEFT JOIN customers c ON c.id = t.customer_id WHERE t.id = ?
+      ''', [refId]);
+      if (t.isNotEmpty) {
+        out['ref_title'] = 'سفارش ${t.first['code']}';
+        out['ref_detail'] = 'مشتری: ${t.first['customer'] ?? '—'}';
+      }
+    } else if (refKind == 'opening') {
+      out['ref_title'] = 'موجودی اولیه کالا';
+      out['ref_detail'] = 'ثبت‌شده از صفحه عملیات انبار (بند ۱۳)';
+    } else if (refKind == 'personnel') {
+      out['ref_title'] = 'حواله پرسنل';
+      out['ref_detail'] = 'تحویل به پرسنل انبار — از گزارش حواله‌ها';
+    }
+    return out;
+  }
+
   static Future<int> repairOrphanStockMoves() async {
     final db = await Db.instance();
     // حرکت‌های out فروش که برای آن‌ها قلم قطعه‌ای با هم‌سالیت در سفارش نیست

@@ -3,6 +3,7 @@ library;
 
 import 'db/db.dart';
 import 'models.dart';
+import 'services/app_session.dart' show AppSession;
 import 'services/auth_service.dart' show AuthUser, AuthService, kRoleCreator;
 import 'services/supervisor_service.dart' show AuditRepo;
 import 'package:shamsi_date/shamsi_date.dart' as j;
@@ -962,7 +963,15 @@ class InvoiceRepo {
   }
 
   /// اعمال تخفیف نقدی یا درصدی (بند ۱۴)
-  static Future<void> applyDiscount(int invoiceId, {int amount = 0, double percent = 0}) async {
+  /// نسخه ۳ — فاز ۹ (بند ۱۷): ثبت هم‌زمان «تاییدیه تخفیف» با کاربر تاییدکننده؛
+  /// فراخوانی‌های قدیمی (بدون recordApproval) رفتار قبلی را حفظ می‌کنند.
+  static Future<void> applyDiscount(int invoiceId,
+      {int amount = 0,
+      double percent = 0,
+      int? ticketId,
+      String? note,
+      bool recordApproval = true,
+      String? userName}) async {
     final db = await Db.instance();
     final rows = await db.query('invoices', where: 'id = ?', whereArgs: [invoiceId], limit: 1);
     if (rows.isEmpty) return;
@@ -972,12 +981,122 @@ class InvoiceRepo {
         ? ((total * percent / 100).round())
         : amount;
     final paid = (r['paid'] ?? 0) as int;
+    final prevDiscount = (r['discount'] ?? 0) as int;
     await db.update('invoices', {
       'discount': newDiscount,
       'remaining': (total - newDiscount) - paid,
     }, where: 'id = ?', whereArgs: [invoiceId]);
     await AuditRepo.log('invoice_discount',
         'تخفیف $newDiscount تومان روی فاکتور #$invoiceId');
+    if (recordApproval) {
+      await db.insert('discount_approvals', {
+        'ticket_id': ticketId,
+        'invoice_id': invoiceId,
+        'kind': percent > 0 ? 'percent' : 'cash',
+        'amount': percent > 0 ? newDiscount : amount,
+        'percent': percent > 0 ? percent : 0,
+        'prev_discount': prevDiscount,
+        'note': note ?? '',
+        'user_id': AppSession.I.currentUser?.id,
+        'user_name': userName ?? AppSession.I.currentUser?.bestName ?? '',
+        'created_at': DateTime.now().toIso8601String(),
+      });
+      await AuditRepo.log('discount_approval',
+          'تاییدیه تخفیف ${percent > 0 ? '$percent٪' : '$newDiscount تومان'} '
+          'روی فاکتور #$invoiceId توسط ${userName ?? AppSession.I.currentUser?.bestName ?? '—'} ثبت شد');
+    }
+  }
+
+  // ═══ نسخه ۳ — فاز ۹ (بند ۱۷): تاییدیه تخفیف — نمایش/اصلاح/حذف ═══
+
+  /// فهرست تاییدیه‌های تخفیف (جدیدترین اول) با نام سفارش
+  static Future<List<Map<String, Object?>>> listDiscountApprovals({int? ticketId}) async {
+    final db = await Db.instance();
+    final where = ticketId != null ? 'WHERE d.ticket_id = ?' : '';
+    final args = ticketId != null ? [ticketId] : null;
+    return db.rawQuery('''
+      SELECT d.*, t.code AS ticket_code, i.number AS invoice_number
+      FROM discount_approvals d
+      LEFT JOIN tickets t ON t.id = d.ticket_id
+      LEFT JOIN invoices i ON i.id = d.invoice_id
+      $where ORDER BY d.id DESC LIMIT 500
+    ''', args);
+  }
+
+  /// اصلاح تاییدیه: مبلغ/درصد جدید روی فاکتور دوباره اعمال می‌شود + لاگ
+  static Future<void> updateDiscountApproval(int approvalId,
+      {int? amount, double? percent, String? note}) async {
+    final db = await Db.instance();
+    final rows = await db
+        .query('discount_approvals', where: 'id = ?', whereArgs: [approvalId], limit: 1);
+    if (rows.isEmpty) return;
+    final a = rows.first;
+    final invoiceId = a['invoice_id'] as int?;
+    if (invoiceId == null) return;
+    final inv = await db.query('invoices', where: 'id = ?', whereArgs: [invoiceId], limit: 1);
+    if (inv.isEmpty) return;
+    final total = (inv.first['total'] ?? 0) as int;
+    final newPercent = (percent ?? ((a['percent'] ?? 0) as num)).toDouble();
+    final newAmount = amount ?? ((a['amount'] ?? 0) as num).toInt();
+    final kind = newPercent > 0 ? 'percent' : 'cash';
+    final finalDiscount = newPercent > 0
+        ? ((total * newPercent / 100).round())
+        : newAmount;
+    // اصلاح = اعمال دوباره با حفظ ارجاع به همان رکورد (بدون ثبت رکورد تازه)
+    await applyDiscount(invoiceId,
+        amount: newAmount, percent: newPercent, recordApproval: false);
+    await db.update('discount_approvals', {
+      'kind': kind,
+      'amount': newAmount,
+      'percent': newPercent,
+      if (note != null) 'note': note,
+    }, where: 'id = ?', whereArgs: [approvalId]);
+    await AuditRepo.log('discount_approval_edit',
+        'تاییدیه تخفیف #$approvalId اصلاح شد — تخفیف جدید $finalDiscount تومان روی فاکتور #$invoiceId');
+  }
+
+  /// حذف تاییدیه: تخفیف فاکتور از «آخرین تاییدیه باقی‌مانده» بازمحاسبه می‌شود
+  /// (اگر تاییدیه‌ای نماند → صفر)؛ همیشه سازگار با ترتیب ثبت + لاگ حسابرسی.
+  /// (فقط برای اسناد قفل‌نشده — گارد UI قبل از فراخوانی است)
+  static Future<void> deleteDiscountApproval(int approvalId) async {
+    final db = await Db.instance();
+    final rows = await db
+        .query('discount_approvals', where: 'id = ?', whereArgs: [approvalId], limit: 1);
+    if (rows.isEmpty) return;
+    final a = rows.first;
+    final invoiceId = a['invoice_id'] as int?;
+    await db.delete('discount_approvals', where: 'id = ?', whereArgs: [approvalId]);
+    if (invoiceId != null) {
+      final inv = await db.query('invoices', where: 'id = ?', whereArgs: [invoiceId], limit: 1);
+      if (inv.isNotEmpty) {
+        final total = (inv.first['total'] ?? 0) as int;
+        final paid = (inv.first['paid'] ?? 0) as int;
+        // آخرین تاییدیه باقی‌مانده — مرجع مقدار تخفیف است
+        final rest = await db.query('discount_approvals',
+            where: 'invoice_id = ?',
+            whereArgs: [invoiceId],
+            orderBy: 'id DESC',
+            limit: 1);
+        int newDiscount = 0;
+        if (rest.isNotEmpty && '${rest.first['kind']}' == 'percent') {
+          newDiscount = ((total *
+                  ((rest.first['percent'] ?? 0) as num) /
+                  100)
+              .round());
+        } else if (rest.isNotEmpty) {
+          newDiscount = ((rest.first['amount'] ?? 0) as num).toInt();
+        }
+        await db.update('invoices', {
+          'discount': newDiscount,
+          'remaining': (total - newDiscount) - paid,
+        }, where: 'id = ?', whereArgs: [invoiceId]);
+        await AuditRepo.log('discount_approval_delete',
+            'تاییدیه تخفیف #$approvalId حذف شد — تخفیف فاکتور به '
+            '$newDiscount تومان بازمحاسبه شد (آخرین تاییدیه معتبر)');
+      }
+    }
+    await AuditRepo.log('discount_approval_delete',
+        'تاییدیه تخفیف #$approvalId حذف شد (بدون سند مالی متصل)');
   }
 
   /// تسویه مانده (صندوق — بند ۱۴) — با کاربر وصول‌کننده

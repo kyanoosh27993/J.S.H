@@ -244,6 +244,15 @@ class _CashboxPageState extends State<CashboxPage> {
                           refreshRow(sbSet);
                         },
                       ),
+                      if (row.invoiceId > 0)
+                        OutlinedButton.icon(
+                          icon: const Icon(Icons.approval, size: 18),
+                          label: const Text('تاییدیه‌های تخفیف'),
+                          onPressed: () async {
+                            await _discountApprovalsDialog(row);
+                            refreshRow(sbSet);
+                          },
+                        ),
                       OutlinedButton.icon(
                         icon: const Icon(Icons.playlist_add, size: 18),
                         label: const Text('افزودن قلم'),
@@ -275,6 +284,10 @@ class _CashboxPageState extends State<CashboxPage> {
                         icon: const Icon(Icons.payments, size: 18),
                         label: const Text('ثبت وصول'),
                         onPressed: () async {
+                          // نسخه ۳ — فاز ۹ (بند ۱۷): تایید قلم‌ها در تسویه —
+                          // پیش از دریافت وجه، اقلام سفارش قلم‌به‌قلم تایید می‌شود
+                          final itemsOk = await _confirmItems(ctx, row);
+                          if (!itemsOk) return;
                           // v2.2 (مورد ۵) — دریافت وجه با انتخاب دقیق مقصد:
                           // کدام صندوق نقدی / کدام پوز / کدام بانک
                           final res = await showDialog<ReceiveMoneyResult>(
@@ -331,14 +344,25 @@ class _CashboxPageState extends State<CashboxPage> {
       return;
     }
     final ctrl = TextEditingController();
+    final noteCtrl = TextEditingController();
     final value = await showDialog<int>(
       context: context,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('تخفیف نقدی'),
-          content: PersianNumberField(
-              label: 'مبلغ (تومان)', controller: ctrl, hint: '0'),
+          title: const Text('تخفیف نقدی — تاییدیه'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            PersianNumberField(
+                label: 'مبلغ (تومان)', controller: ctrl, hint: '0'),
+            const SizedBox(height: 8),
+            TextField(
+              controller: noteCtrl,
+              decoration: const InputDecoration(
+                labelText: 'توضیح تاییدیه (دلیل تخفیف)',
+                hintText: 'مثال: تخفیف وفاداری مشتری',
+              ),
+            ),
+          ]),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx),
@@ -349,14 +373,17 @@ class _CashboxPageState extends State<CashboxPage> {
                   int.tryParse(
                           toEnglishDigits(ctrl.text).replaceAll(',', '')) ??
                       0),
-              child: const Text('اعمال'),
+              child: const Text('تایید و اعمال'),
             ),
           ],
         ),
       ),
     );
     if (value == null || value <= 0 || r.invoiceId == 0) return;
-    await InvoiceRepo.applyDiscount(r.invoiceId, amount: value);
+    await InvoiceRepo.applyDiscount(r.invoiceId,
+        amount: value,
+        ticketId: r.ticket.id,
+        note: noteCtrl.text.trim());
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تخفیف اعمال شد')));
@@ -373,14 +400,25 @@ class _CashboxPageState extends State<CashboxPage> {
       return;
     }
     final ctrl = TextEditingController();
+    final noteCtrl = TextEditingController();
     final value = await showDialog<double>(
       context: context,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
-          title: const Text('تخفیف درصدی'),
-          content: PersianNumberField(
-              label: 'درصد', controller: ctrl, hint: '0', allowDecimal: true),
+          title: const Text('تخفیف درصدی — تاییدیه'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            PersianNumberField(
+                label: 'درصد', controller: ctrl, hint: '0', allowDecimal: true),
+            const SizedBox(height: 8),
+            TextField(
+              controller: noteCtrl,
+              decoration: const InputDecoration(
+                labelText: 'توضیح تاییدیه (دلیل تخفیف)',
+                hintText: 'مثال: تخفیف وفاداری مشتری',
+              ),
+            ),
+          ]),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(ctx),
@@ -391,18 +429,321 @@ class _CashboxPageState extends State<CashboxPage> {
                   double.tryParse(
                           toEnglishDigits(ctrl.text).replaceAll(',', '')) ??
                       0),
-              child: const Text('اعمال'),
+              child: const Text('تایید و اعمال'),
             ),
           ],
         ),
       ),
     );
     if (value == null || value <= 0 || r.invoiceId == 0) return;
-    await InvoiceRepo.applyDiscount(r.invoiceId, percent: value);
+    await InvoiceRepo.applyDiscount(r.invoiceId,
+        percent: value,
+        ticketId: r.ticket.id,
+        note: noteCtrl.text.trim());
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تخفیف اعمال شد')));
     _load();
+  }
+
+  // ═══ نسخه ۳ — فاز ۹ (بند ۱۷): تایید قلم‌ها در تسویه ═══
+  /// نمایش اقلام سفارش قلم‌به‌قلم + تیک تایید الزامی پیش از دریافت وجه
+  Future<bool> _confirmItems(BuildContext ctx, _CashRow r) async {
+    final db = await Db.instance();
+    final items = await db.query('ticket_items',
+        where: 'ticket_id = ?', whereArgs: [r.ticket.id], orderBy: 'id');
+    var confirmed = false;
+    final ok = await showDialog<bool>(
+      context: ctx,
+      barrierDismissible: false,
+      builder: (dctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (sctx, setD) => AlertDialog(
+            icon: const Icon(Icons.fact_check_outlined),
+            title: const Text('تایید قلم‌های سفارش پیش از تسویه'),
+            content: SizedBox(
+              width: 460,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (items.isEmpty)
+                  const Text('قلمی برای این سفارش ثبت نشده است.')
+                else
+                  Container(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: Theme.of(sctx)
+                          .colorScheme.outlineVariant),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: SingleChildScrollView(
+                      child: DataTable(
+                        columnSpacing: 14,
+                        headingRowHeight: 34,
+                        dataRowMinHeight: 30,
+                        dataRowMaxHeight: 34,
+                        columns: const [
+                          DataColumn(label: Text('شرح', style: TextStyle(fontSize: 12))),
+                          DataColumn(label: Text('نوع', style: TextStyle(fontSize: 12))),
+                          DataColumn(label: Text('تعداد', style: TextStyle(fontSize: 12))),
+                          DataColumn(label: Text('قیمت', style: TextStyle(fontSize: 12))),
+                          DataColumn(label: Text('جمع', style: TextStyle(fontSize: 12))),
+                        ],
+                        rows: [
+                          for (final it in items)
+                            DataRow(cells: [
+                              DataCell(SizedBox(
+                                  width: 190,
+                                  child: Text('${it['description']}',
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 12)))),
+                              DataCell(Text(
+                                  '${it['kind'] == 'part' ? 'قطعه' : 'خدمت'}',
+                                  style: const TextStyle(fontSize: 12))),
+                              DataCell(Text(toPersianDigits('${it['qty']}'),
+                                  style: const TextStyle(fontSize: 12))),
+                              DataCell(Text(money((it['price'] ?? 0) as int),
+                                  style: const TextStyle(fontSize: 12))),
+                              DataCell(Text(money(
+                                  ((it['price'] ?? 0) as int) *
+                                      ((it['qty'] ?? 1) as int)),
+                                  style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold))),
+                            ]),
+                        ],
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Wrap(spacing: 14, runSpacing: 4, children: [
+                  Text('جمع سند: ${money(r.total)}',
+                      style: const TextStyle(fontSize: 12.5)),
+                  Text('تخفیف: ${money(r.discount)}',
+                      style: const TextStyle(fontSize: 12.5)),
+                  Text('پرداخت‌شده: ${money(r.paid)}',
+                      style: const TextStyle(fontSize: 12.5)),
+                  Text('مانده: ${money(r.remaining)}',
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: r.remaining > 0 ? Colors.red : Colors.green)),
+                ]),
+                const SizedBox(height: 8),
+                CheckboxListTile(
+                  value: confirmed,
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: const Text(
+                      'قلم‌ها را بررسی کردم و تایید می‌کنم',
+                      style: TextStyle(fontSize: 12.5)),
+                  onChanged: (v) => setD(() => confirmed = v ?? false),
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(sctx, false),
+                  child: const Text('انصراف')),
+              FilledButton(
+                onPressed: confirmed
+                    ? () => Navigator.pop(sctx, true)
+                    : null,
+                child: const Text('ادامه و دریافت وجه'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return ok == true;
+  }
+
+  // ═══ نسخه ۳ — فاز ۹ (بند ۱۷): تاییدیه تخفیف — نمایش/اصلاح/حذف ═══
+  Future<void> _discountApprovalsDialog(_CashRow r) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          icon: const Icon(Icons.approval),
+          title: const Text('تاییدیه‌های تخفیف این سند'),
+          content: SizedBox(
+            width: 480,
+            child: FutureBuilder<List<Map<String, Object?>>>(
+              future: InvoiceRepo.listDiscountApprovals(ticketId: r.ticket.id),
+              builder: (fctx, snap) {
+                final list = snap.data ?? const [];
+                if (snap.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2));
+                }
+                if (list.isEmpty) {
+                  return const Text(
+                      'تاییدیه‌ای ثبت نشده است — هر تخفیف نقدی/درصدی که '
+                      'با دکمه «تایید و اعمال» ثبت شود، اینجا فهرست می‌شود.');
+                }
+                return SingleChildScrollView(
+                  child: Column(children: [
+                    for (final a in list)
+                      Card(
+                        margin: const EdgeInsets.symmetric(vertical: 4),
+                        child: ListTile(
+                          dense: true,
+                          leading: Icon(
+                              '${a['kind']}' == 'percent'
+                                  ? Icons.percent
+                                  : Icons.payments_outlined,
+                              size: 20),
+                          title: Text(
+                              '${'${a['kind']}' == 'percent' ? toPersianDigits((a['percent'] ?? 0).toString()) + '٪' : money((a['amount'] ?? 0) as int)}'
+                              '  —  ${toPersianDigits('${(a['created_at'] ?? '').toString().split('T').first}')}',
+                              style: const TextStyle(fontSize: 12.5)),
+                          subtitle: Text(
+                              'تاییدکننده: ${a['user_name'] ?? '—'}'
+                              '${'${a['note']}'.isEmpty ? '' : ' | ${a['note']}'}',
+                              style: const TextStyle(fontSize: 11.5)),
+                          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                            IconButton(
+                              tooltip: 'اصلاح تاییدیه',
+                              icon: const Icon(Icons.edit_outlined, size: 19),
+                              onPressed: () async {
+                                Navigator.pop(dctx);
+                                await _editDiscountApproval(a);
+                              },
+                            ),
+                            IconButton(
+                              tooltip: 'حذف تاییدیه (برگشت تخفیف)',
+                              icon: Icon(Icons.delete_outline,
+                                  size: 19, color: Colors.red.shade400),
+                              onPressed: () async {
+                                Navigator.pop(dctx);
+                                await _deleteDiscountApproval(a);
+                              },
+                            ),
+                          ]),
+                        ),
+                      ),
+                  ]),
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(dctx),
+                child: const Text('بستن')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editDiscountApproval(Map<String, Object?> a) async {
+    if (r_locked(a)) {
+      _lockSnack();
+      return;
+    }
+    final id = a['id'] as int;
+    final isPercent = '${a['kind']}' == 'percent';
+    final ctrl = TextEditingController(
+        text: isPercent
+            ? '${a['percent'] ?? 0}'
+            : '${a['amount'] ?? 0}');
+    final noteCtrl = TextEditingController(text: '${a['note'] ?? ''}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('اصلاح تاییدیه تخفیف'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            PersianNumberField(
+              label: isPercent ? 'درصد جدید' : 'مبلغ جدید (تومان)',
+              controller: ctrl,
+              hint: '0',
+              allowDecimal: isPercent,
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: noteCtrl,
+              decoration: const InputDecoration(labelText: 'توضیح'),
+            ),
+          ]),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('اصلاح')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    if (isPercent) {
+      final v = double.tryParse(toEnglishDigits(ctrl.text).replaceAll(',', '')) ?? 0;
+      if (v <= 0) return;
+      await InvoiceRepo.updateDiscountApproval(id, percent: v, note: noteCtrl.text.trim());
+    } else {
+      final v = int.tryParse(toEnglishDigits(ctrl.text).replaceAll(',', '')) ?? 0;
+      if (v <= 0) return;
+      await InvoiceRepo.updateDiscountApproval(id, amount: v, note: noteCtrl.text.trim());
+    }
+    _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تاییدیه اصلاح شد')));
+  }
+
+  Future<void> _deleteDiscountApproval(Map<String, Object?> a) async {
+    if (r_locked(a)) {
+      _lockSnack();
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('حذف تاییدیه تخفیف'),
+          content: const Text(
+              'با حذف تاییدیه، تخفیف فاکتور به مقدار پیش از این تاییدیه '
+              'برمی‌گردد و در لاگ حسابرسی ثبت می‌شود. ادامه؟'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('حذف')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await InvoiceRepo.deleteDiscountApproval(a['id'] as int);
+    _load();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تاییدیه حذف شد و تخفیف برگشت')));
+  }
+
+  /// قفل سند بر اساس invoice/ticket تاییدیه — سند تسویه‌وتحویل‌شده تغییر نمی‌کند
+  bool r_locked(Map<String, Object?> a) {
+    final tid = a['ticket_id'] as int?;
+    if (tid == null) return false;
+    for (final row in rows) {
+      if (row.ticket.id == tid) return row.locked;
+    }
+    return false;
+  }
+
+  void _lockSnack() {
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('سند تسویه‌شده و تحویل‌شده قابل تغییر نیست'),
+      backgroundColor: Colors.orange,
+    ));
   }
 
   /// افزودن قلم به سفارش از صندوق (بند ۱۴) — فاز ۸: قفل روی سند تسویه‌وتحویل‌شده

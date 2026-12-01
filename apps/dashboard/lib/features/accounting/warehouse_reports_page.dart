@@ -15,6 +15,7 @@ import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/shamsi_date_field.dart';
 import '../../shared/widgets/data_table_pro.dart';
 import '../../shared/widgets/list_page_pro.dart';
+import '../../shared/widgets/persian_number_field.dart';
 import '../../shared/widgets/searchable_pick.dart'; // نسخه ۳ — بند ۲۲
 import '../../shared/widgets/perm.dart';
 
@@ -126,6 +127,12 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
                   'out_qty': row['out_qty'],
                   'balance': row['balance'],
                   'avg': row['avg'],
+                  // فاز ۹ (بند ۲۳): کلیدهای ویرایش/حذف گردش و فرم مرجع
+                  'move_id': row['move_id'],
+                  'ref_kind': row['ref_kind'],
+                  'ref_id': row['ref_id'],
+                  'qty': row['qty'],
+                  'cost_price': row['cost_price'],
                 }
             ];
             loading = false;
@@ -1050,6 +1057,10 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
                   rows: rows,
                   actions: const [],
                   tableId: 'wh_${report.hashCode}',
+                  // فاز ۹ (بند ۲۳): کلیک ردیف کارتکس → فرم مرجع گردش
+                  onRowTap: report == 'کارتکس کالای انبار'
+                      ? (r) => _moveReferenceDialog(r)
+                      : null,
                   searchIndex: _searchIdx,
                   from: from,
                   to: to,
@@ -1069,6 +1080,20 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
                   ),
                   columns: _columns(),
                   rowAction: (r) => Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (report == 'کارتکس کالای انبار' &&
+                        WarehouseReportService.moveEditable('${r['ref_kind']}')) ...[
+                      IconButton(
+                        tooltip: 'ویرایش گردش (تعداد/بهای واحد/انبار)',
+                        icon: const Icon(Icons.edit_outlined, size: 19),
+                        onPressed: () => _editKardexMove(r),
+                      ),
+                      IconButton(
+                        tooltip: 'حذف گردش — موجودی خودکار همگام می‌شود',
+                        icon: Icon(Icons.delete_outline,
+                            size: 19, color: Colors.red.shade400),
+                        onPressed: () => _deleteKardexMove(r),
+                      ),
+                    ],
                     if (report == 'نقطه سفارش کالاها')
                       IconButton(
                         tooltip: 'ویرایش نقطه سفارش',
@@ -1116,5 +1141,202 @@ class _WarehouseReportsPageState extends State<WarehouseReportsPage> {
         kardexSummary,
       ]),
     );
+  }
+
+  // ═══ نسخه ۳ — فاز ۹ (بند ۲۳): کارتکس — فرم مرجع + ویرایش/حذف گردش ═══
+
+  /// کلیک ردیف کارتکس → نمایش فرم مرجع گردش (سند پشتیان)
+  Future<void> _moveReferenceDialog(Map<String, Object?> r) async {
+    final id = (r['move_id'] ?? 0) as int;
+    if (id <= 0) return;
+    final ref = await WarehouseReportService.moveReference(id);
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          icon: const Icon(Icons.link_outlined),
+          title: Text(ref['ref_title']?.toString() ??
+              'فرم مرجع گردش', style: const TextStyle(fontSize: 16)),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start, children: [
+              _refRow('نوع سند', '${r['doc_kind']}'),
+              _refRow('شماره سند', '${r['doc_no']}'),
+              _refRow('تاریخ', _d('${r['date']}')),
+              _refRow('ورود', r['in_qty'] != null && (r['in_qty'] as int) > 0
+                  ? toPersianDigits('${r['in_qty']}') : '—'),
+              _refRow('خروج', r['out_qty'] != null && (r['out_qty'] as int) > 0
+                  ? toPersianDigits('${r['out_qty']}') : '—'),
+              _refRow('بهای واحد', moneyToman((r['cost_price'] ?? 0) as num)),
+              _refRow('توضیح', '${r['desc']}'.isEmpty ? '—' : '${r['desc']}'),
+              if (ref['ref_detail'] != null)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('${ref['ref_detail']}',
+                      style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.indigo)),
+                ),
+              if (!WarehouseReportService.moveEditable('${r['ref_kind']}'))
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(
+                      'این گردش به سند مالی متصل است؛ اصلاح فقط از فرم مرجع '
+                      '(فاکتور خرید / سفارش) امکان‌پذیر است تا انبار و دفتر '
+                      'همیشه همگام بمانند (قانون همگام‌سازی انبار).',
+                      style: TextStyle(
+                          fontSize: 11.5, color: Colors.orange.shade700)),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('بستن')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _refRow(String label, String value) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 2),
+        child: Row(children: [
+          SizedBox(
+              width: 95,
+              child: Text(label,
+                  style: const TextStyle(
+                      fontSize: 12, color: Colors.grey))),
+          Expanded(
+              child: Text(value, style: const TextStyle(fontSize: 12.5))),
+        ]),
+      );
+
+  /// ویرایش گردش مستقل (موجودی اولیه/حواله/دستی) — همگام‌سازی خودکار موجودی
+  Future<void> _editKardexMove(Map<String, Object?> r) async {
+    final id = (r['move_id'] ?? 0) as int;
+    final qtyCtrl =
+        TextEditingController(text: toPersianDigits('${r['qty'] ?? 1}'));
+    final costCtrl =
+        TextEditingController(text: toPersianDigits('${r['cost_price'] ?? 0}'));
+    int? whId = (r['warehouse_id'] ?? warehouseId) as int?;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (sctx, setD) => AlertDialog(
+            icon: const Icon(Icons.edit_outlined),
+            title: const Text('ویرایش گردش کارتکس', style: TextStyle(fontSize: 16)),
+            content: SizedBox(
+              width: 380,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                PersianNumberField(
+                    label: 'تعداد', controller: qtyCtrl, hint: '1'),
+                const SizedBox(height: 8),
+                PersianNumberField(
+                    label: 'بهای واحد (تومان)', controller: costCtrl, hint: '0'),
+                const SizedBox(height: 8),
+                SearchablePickField(
+                  label: 'انبار',
+                  display: whId == null
+                      ? '— بدون تغییر —'
+                      : '${warehouses.firstWhere((w) => w['id'] == whId,
+                          orElse: () => {'name': ''})['name']}',
+                  onPick: () async {
+                    final pick = await showSearchablePickDialog(
+                      sctx,
+                      title: 'انتخاب انبار',
+                      searchHint: 'جستجو…',
+                      options: [
+                        for (final w in warehouses)
+                          PickOption(
+                              value: '${w['id']}',
+                              title: '${w['name']}',
+                              search: '${w['kind'] ?? ''}'),
+                      ],
+                    );
+                    if (pick == null) return;
+                    setD(() =>
+                        whId = int.tryParse(toEnglishDigits(pick.value)));
+                  },
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(sctx, false),
+                  child: const Text('انصراف')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(sctx, true),
+                  child: const Text('ذخیره')),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (ok != true) return;
+    final newQty =
+        int.tryParse(toEnglishDigits(qtyCtrl.text).replaceAll(',', ''));
+    final newCost =
+        int.tryParse(toEnglishDigits(costCtrl.text).replaceAll(',', ''));
+    try {
+      await WarehouseReportService.updateKardexMove(id,
+          qty: newQty,
+          costPrice: newCost,
+          warehouseId: whId != (r['warehouse_id'] ?? warehouseId) ? whId : null);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('گردش ویرایش شد و موجودی همگام شد')));
+      _run();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('خطا: $e'), backgroundColor: Colors.red));
+    }
+  }
+
+  /// حذف گردش مستقل — نرم + برگرداندن اثر از موجودی
+  Future<void> _deleteKardexMove(Map<String, Object?> r) async {
+    if (!PermGuard.delete(context, AppSession.I, 'page.orders',
+        sectionLabel: 'حذف گردش کارتکس')) return;
+    final id = (r['move_id'] ?? 0) as int;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('حذف گردش', style: TextStyle(fontSize: 15)),
+          content: const Text(
+              'این گردش حذف نرم می‌شود و اثر آن از موجودی کالا برمی‌گردد '
+              '(همگام‌سازی خودکار انبار — قانون طلایی). ادامه؟'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('حذف')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await WarehouseReportService.deleteKardexMove(id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('گردش حذف شد و موجودی برگشت')));
+      _run();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('خطا: $e'), backgroundColor: Colors.red));
+    }
   }
 }
