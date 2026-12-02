@@ -83,7 +83,7 @@
 - گیت‌هاب: https://github.com/kyanoosh27993/J.S.H — ریپو محلی سندباکس جاری: **/home/z/my-project/jsh-work** (در سندباکس‌های دیگر ممکن است jsh_app بوده باشد؛ همیشه بعد از ریست با `ls /home/z/my-project/` محل واقعی چک شود)
 - فلاتر محلی تست: پس از هر ریست در `/tmp` بازسازی می‌شود (flutter 3.35 — دانلود استاندارد از storage.googleapis.com/flutter_infra_release/releases)؛ مرجع رسمی بیلد = CI گیت‌هاب
 - توکن push گیت‌هاب: **خط ۳ فایل `/home/z/my-project/upload/سریال گیت هاب.txt`** به‌صورت URL درون‌خطی در دستور push؛ هرگز در git config نوشته نشود و هرگز در لاگ/خروجی چاپ نشود.
-- پوشه‌های ماندگار سندباکس: `/home/z/my-project/upload` (ورودی)، `/home/z/my-project/download` (تحویلی‌ها)، `/home/z/my-project/scripts` (اسکریپت‌ها)، `/home/z/my-project/tools/flutter` (فلاتر محلی تست). فایل پشتیبان حافظه در ریشه: `/home/z/my-project/ادامه-کار-JSH.md`
+- پوشه‌های ماندگار سندباکس: `/home/z/my-project/upload` (ورودی)، `/home/z/my-project/scripts` (اسکریپت‌ها). **قانون پنل دانلود (۱۴۰۵/۰۹/۱۲):** `/home/z/my-project/download` و آینهٔ گیت‌وی `/tmp/my-project/download` همیشه خالی می‌مانند؛ فقط وقتی صاحب برنامه صریحاً فایلی بخواهد همان یک فایل ساخته و نشان داده می‌شود — پاک‌سازی با `bash /home/z/my-project/scripts/clean_download.sh` قبل از هر تحویلی و بعد از هر پایان کار. فایل پشتیبان حافظه در ریشه: `/home/z/my-project/ادامه-کار-JSH.md`
 - اکانت سوپروایزر: رمز فقط در پیام خصوصی به صاحب پروژه داده شده؛ در سورس فقط SHA-256 + نمک ثابت برنامه.
 - محدودیت سندباکس: بدون root/GTK → اجرای GUI لینوکس ممکن نیست؛ تست واقعی = تست سرتاسری میزبان (databse واقعی) روی flutter test.
 
