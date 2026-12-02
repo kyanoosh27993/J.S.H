@@ -164,8 +164,9 @@ class _MobileLinkPageState extends State<MobileLinkPage> {
                     const SizedBox(height: 6),
                     QrBox(
                       // نسخه ۳ — بند ۶: QR با IP انتخاب‌شده (پیش‌فرض بهترین IP)
+                      // فاز ۳ — بخش سوم: کلید عمومی سرور (جفت‌سازی امن)
                       data: 'JSH-PAIR:http://${selectedIp ?? st.lanIp}:${st.port}'
-                          '|${st.pairingCode}',
+                          '|${st.pairingCode}|${st.pubB64}',
                       size: 130,
                     ),
                     const SizedBox(height: 8),

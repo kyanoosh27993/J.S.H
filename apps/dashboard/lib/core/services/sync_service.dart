@@ -225,8 +225,8 @@ class SyncService {
     }
     if (total == 0) return 0;
 
-    final res = await MobileLinkService.postJson(
-        host, '/api/sync/push?token=$token', {'rows': pending});
+    // فاز ۳ Commercial — پوش از کانال امن (پاکت AES-GCM با شمارنده)
+    final res = await PairService.secureOp('sync/push', {'rows': pending});
     if (!res['ok']) {
       throw Exception(res['error'] ?? 'پوش ناموفق');
     }
@@ -258,8 +258,8 @@ class SyncService {
 
   /// pull کامل — جایگزینی همه جداول مرجع PC روی گوشی
   static Future<int> _pullAll(String host, String token) async {
-    final res = await MobileLinkService.getJson(
-        host, '/api/sync/pull?token=$token');
+    // فاز ۳ Commercial — pull از کانال امن
+    final res = await PairService.secureOp('sync/pull');
     if (!res['ok']) {
       throw Exception(res['error'] ?? 'دریافت داده از PC ناموفق');
     }

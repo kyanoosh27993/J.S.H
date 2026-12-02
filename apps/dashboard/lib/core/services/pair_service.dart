@@ -8,10 +8,14 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:cryptography/cryptography.dart';
 
 import '../constants.dart';
 import '../repos.dart';
 import 'license_service.dart';
+import 'secure_link.dart';
 
 /// نتیجه اتصال به PC
 class PairResult {
@@ -45,15 +49,16 @@ class PairService {
   }
 
   /// فاز ۳ (K-11) — رمزگشایی QR جفت‌سازی دسکتاپ
-  /// قالب: JSH-PAIR:http://ip:port|کد۶رقمی
-  static (String host, String code)? parsePairingQr(String raw) {
+  /// قالب: JSH-PAIR:http://ip:port|کد۶رقمی|کلیدعمومی(b64url — فاز ۳)
+  static (String host, String code, String pub)? parsePairingQr(String raw) {
     if (!raw.startsWith('JSH-PAIR:')) return null;
     final body = raw.substring('JSH-PAIR:'.length);
     final parts = body.split('|');
     final host = parts.isEmpty ? '' : normalizeHost(parts.first.trim());
     if (host.isEmpty) return null;
     final code = parts.length > 1 ? parts[1].trim() : '';
-    return (host, code);
+    final pub = parts.length > 2 ? parts[2].trim() : '';
+    return (host, code, pub);
   }
 
   static Future<String?> host() async {
@@ -72,8 +77,9 @@ class PairService {
     await SettingsRepo.set('mobile_pc_token', token.trim());
   }
 
-  /// جفت‌سازی اولیه — آدرس + کد ۶ رقمی نمایش‌داده‌شده روی PC
-  static Future<PairResult> pair(String host, String pcCode) async {
+  /// جفت‌سازی اولیه — آدرس + کد ۶ رقمی + کلید عمومی سرور (از QR یا fetch)
+  static Future<PairResult> pair(String host, String pcCode,
+      {String serverPubFromQr = ''}) async {
     try {
       // نسخه ۳ — فاز ۴ (بند ۲۵): اثر انگشت گوشی به PC فرستاده می‌شود تا
       // شمارش نصب «ویندوز + گوشی» یکجا و یکسان روی هر دو دستگاه باشد
@@ -81,24 +87,54 @@ class PairService {
       try {
         fingerprint = await LicenseService.fingerprint();
       } catch (_) {}
-      final r = await _post('http://${normalizeHost(host)}/api/pair', {
+      // فاز ۳ Commercial 3.0 — جفت‌سازی امن: کد یک‌بارمصرف + ECDH X25519
+      // پاسخ (sid+token) فقط رمزشده با کلید نشست ECDH منتقل می‌شود
+      final keys = await SecureChannel.newEphemeralKeys();
+      final r = await _post('http://${normalizeHost(host)}/api/handshake', {
         'pcCode': pcCode.trim(),
-        'deviceName': 'اندروید ${Platform.operatingSystemVersion.split(' ').first}',
+        'deviceName':
+            'اندروید ${Platform.operatingSystemVersion.split(' ').first}',
         'fingerprint': fingerprint,
+        'pub': _b64u(keys.publicKey.bytes),
       });
       if (r['status'] != 200) {
         return PairResult(
             ok: false,
             error: (r['body']['error'] ?? 'کد جفت‌سازی اشتباه است').toString());
       }
-      final token = (r['body']['token'] ?? '').toString();
-      if (token.isEmpty) {
+      // کلید عمومی سرور: از QR (کانال بصری — امن) یا از /api/pubkey (مسیر دستی)
+      var serverPub = serverPubFromQr;
+      if (serverPub.isEmpty) {
+        serverPub = await SettingsRepo.get('mobile_link_server_pub', '');
+      }
+      if (serverPub.isEmpty) {
+        try {
+          final pk = await _get('http://${normalizeHost(host)}/api/pubkey');
+          serverPub = '${pk['body']['pub'] ?? ''}';
+        } catch (_) {}
+      }
+      if (serverPub.isEmpty) {
+        return const PairResult(
+            ok: false,
+            error: 'کلید عمومی سرور دریافت نشد — کد را دوباره بگیرید');
+      }
+      final sealed = r['body'];
+      // کلید نشست اولیه — ECDH(گوشی، سرور) با نمک کد یک‌بارمصرف
+      final ch = SecureChannel(
+          await SecureChannel.deriveSessionKey(
+              keys, _unb64u(serverPub)!, pcCode.trim()));
+      final payload = await ch.unseal(Map<String, Object?>.from(sealed));
+      final map = (payload as Map).cast<String, Object?>();
+      final token = '${map['token'] ?? ''}';
+      final sid = '${map['sid'] ?? ''}';
+      if (token.isEmpty || sid.isEmpty) {
         return const PairResult(ok: false, error: 'پاسخ ناقص از PC');
       }
       await save(host, token);
+      await SettingsRepo.set('mobile_link_sid', sid);
+      await SettingsRepo.set('mobile_link_ctr', '0');
       return PairResult(
-          ok: true,
-          version: (r['body']['version'] ?? '').toString());
+          ok: true, version: '${map['version'] ?? ''}');
     } catch (e) {
       return PairResult(
           ok: false,
@@ -163,73 +199,126 @@ class PairService {
         .toList();
   }
 
-  /// نسخه ۳ — فاز ۴ (بند ۹): درخواست اسکن باز رایانه (یا null)
+  /// نسخه ۳ — فاز ۴ (بند ۹) — فاز ۳ Commercial: درخواست اسکن از کانال امن
   static Future<Map<String, Object?>?> pendingScanRequest() async {
-    final h = await host();
-    final t = await token();
-    if (h == null || t == null) return null;
+    final r = await secureOp('scan_pending');
+    if (r['ok'] != true) return null;
+    final req = r['request'];
+    if (req == null) return null;
+    return Map<String, Object?>.from(req as Map);
+  }
+
+  /// نسخه ۳ — فاز ۴ (بند ۹): ارسال نتیجه اسکن گوشی به رایانه — کانال امن
+  static Future<bool> sendScanResult(String value) async {
+    final r = await secureOp('scan_result', {'value': value});
+    return r['ok'] == true;
+  }
+
+  /// اسکن بارکد/QR → جستجوی سفارش روی PC — کانال امن
+  static Future<List<Map<String, Object?>>> scan(String q) async {
+    final r = await secureOp('scan', {'q': q});
+    if (r['ok'] != true) return const [];
+    return ((r['results'] ?? []) as List)
+        .map((e) => Map<String, Object?>.from(e as Map))
+        .toList();
+  }
+
+  /// آپلود عکس/سند به‌عنوان اتچ سفارش روی PC — کانال امن (base64 در پاکت)
+  static Future<bool> uploadAttachment(
+      int ticketId, List<int> bytes, String filename,
+      {String note = ''}) async {
+    final r = await secureOp('attach', {
+      'ticket': ticketId,
+      'note': note,
+      'filename': filename,
+      'b64': base64.encode(bytes),
+    });
+    return r['ok'] == true;
+  }
+
+  // ═══ فاز ۳ — کلاینت کانال امن (گوشی) ═══
+
+  static String _b64u(List<int> b) =>
+      base64Url.encode(b).replaceAll('=', '');
+
+  static Uint8List? _unb64u(String s) {
+    if (s.isEmpty) return null;
+    final padded = s.padRight(s.length + ((4 - s.length % 4) % 4), '=');
     try {
-      final r = await _get('http://$h/api/scan_pending?token=$t');
-      final req = r['body']['request'];
-      if (req == null) return null;
-      return Map<String, Object?>.from(req as Map);
+      return base64Url.decode(padded);
     } catch (_) {
       return null;
     }
   }
 
-  /// نسخه ۳ — فاز ۴ (بند ۹): ارسال نتیجه اسکن گوشی به رایانه
-  static Future<bool> sendScanResult(String value) async {
-    final h = await host();
-    final t = await token();
-    if (h == null || t == null) return false;
+  /// یک عملیات رمزشده — کلید = HKDF(token، نمک sid)؛ شمارنده پایدار در تنظیمات
+  /// خروجی: payload پاسخ یا خطا
+  static Future<Map<String, dynamic>> secureOp(String op,
+      [Map<String, Object?> extra = const {}]) async {
+    var h = await host();
+    final t = (await token()) ?? '';
+    var sid = await SettingsRepo.get('mobile_link_sid', '');
+    if (h == null || t.isEmpty) {
+      return {'ok': false, 'error': 'گوشی جفت‌سازی نشده است'};
+    }
+    // فاز ۳ — خودراه‌اندازی: گوشیِ جفت‌شدهِ قدیمی sid خودش را می‌گیرد
+    if (sid.isEmpty) {
+      try {
+        final r = await _get('http://${normalizeHost(h)}/api/session?token=$t');
+        sid = '${r['body']['sid'] ?? ''}';
+        if (sid.isNotEmpty) {
+          await SettingsRepo.set('mobile_link_sid', sid);
+          await SettingsRepo.set('mobile_link_ctr', '0');
+        }
+      } catch (_) {}
+    }
+    final ctrRaw = await SettingsRepo.get('mobile_link_ctr', '0');
+    if (sid.isEmpty) {
+      return {'ok': false, 'error': 'گوشی جفت‌سازی امن نشده است'};
+    }
+    var ctr = int.tryParse(ctrRaw) ?? 0;
+    final kdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
+    final keyBytes = await kdf.deriveKey(
+      secretKey: SecretKey(utf8.encode(t)),
+      nonce: utf8.encode('JSH-V3-SEC|$sid'),
+      info: utf8.encode('jsh-session-key'),
+    );
+    final ch = SecureChannel(
+        Uint8List.fromList(await keyBytes.extractBytes()),
+        startCounter: ctr);
+    final sealed = await ch.seal({'op': op, ...extra});
+    final r = await _postSecure('http://${normalizeHost(h)}/api/secure', sid, sealed);
+    if (r['status'] == 409) {
+      // ناهم‌خوانی شمارنده — نیاز به جفت‌سازی دوباره
+      return {'ok': false, 'error': 'نشست امن ناهم‌خوان شد — جفت‌سازی کنید', 'resync': true};
+    }
+    if (r['status'] != 200) {
+      return {'ok': false, 'error': (r['body']['error'] ?? 'خطای سرور').toString()};
+    }
     try {
-      final r = await _post('http://$h/api/scan_result?token=$t',
-          {'value': value});
-      return r['status'] == 200;
-    } catch (_) {
-      return false;
+      final out = await ch.unseal(Map<String, Object?>.from(r['body'] as Map));
+      await SettingsRepo.set('mobile_link_ctr', '${ch.counter}');
+      return Map<String, dynamic>.from((out as Map).cast<String, Object?>());
+    } catch (e) {
+      return {'ok': false, 'error': '$e'};
     }
   }
 
-  /// اسکن بارکد/QR → جستجوی سفارش روی PC
-  static Future<List<Map<String, Object?>>> scan(String q) async {
-    final h = await host();
-    final t = await token();
-    if (h == null || t == null) return const [];
+  static Future<Map<String, dynamic>> _postSecure(
+      String url, String sid, Map<String, Object?> data) async {
     try {
-      final r = await _get(
-          'http://$h/api/scan?token=$t&q=${Uri.encodeComponent(q)}');
-      if (r['status'] != 200) return const [];
-      return ((r['body']['results'] ?? []) as List)
-          .map((e) => Map<String, Object?>.from(e as Map))
-          .toList();
-    } catch (_) {
-      return const [];
-    }
-  }
-
-  /// آپلود عکس/سند به‌عنوان اتچ سفارش روی PC
-  static Future<bool> uploadAttachment(
-      int ticketId, List<int> bytes, String filename,
-      {String note = ''}) async {
-    final h = await host();
-    final t = await token();
-    if (h == null || t == null) return false;
-    try {
-      final hc = HttpClient()
-        ..connectionTimeout = const Duration(seconds: 10);
-      final req = await hc.postUrl(Uri.parse(
-          'http://$h/api/attach?token=$t&ticket=$ticketId'
-          '&note=${Uri.encodeComponent(note)}'));
-      req.headers.set('x-filename', filename);
+      final hc = HttpClient()..connectionTimeout = const Duration(seconds: 15);
+      final req = await hc.postUrl(Uri.parse(url));
+      req.headers.set('x-jsh-sid', sid);
+      req.headers.contentType = ContentType.json;
+      final bytes = utf8.encode(jsonEncode(data));
       req.headers.contentLength = bytes.length;
       req.add(bytes);
       final res = await req.close();
       final body = jsonDecode(await res.transform(utf8.decoder).join());
-      return res.statusCode == 200 && body['ok'] == true;
-    } catch (_) {
-      return false;
+      return {'status': res.statusCode, 'body': body};
+    } catch (e) {
+      return {'status': 0, 'body': {'error': '$e'}};
     }
   }
 

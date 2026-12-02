@@ -80,12 +80,16 @@ class _ScannerPageState extends State<ScannerPage> {
     _pcRequestSent = false; // اجازه ارسال برای اسکن بعدی
   }
 
-  /// خواندن QR جفت‌سازی از PC — ذخیره هاست + نمایش کد
+  /// خواندن QR جفت‌سازی از PC — ذخیره هاست + کلید عمومی سرور (فاز ۳)
   Future<bool> _tryPairingQr(String raw) async {
     final parsed = PairService.parsePairingQr(raw);
     if (parsed == null) return false;
-    final (host, pairCode) = parsed;
+    final (host, pairCode, pub) = parsed;
     await SettingsRepo.set(PairService.keyHost, host);
+    if (pub.isNotEmpty) {
+      // کلید عمومی سرور از کانال بصری QR — کانال معتبر برای جفت‌سازی امن
+      await SettingsRepo.set('mobile_link_server_pub', pub);
+    }
     if (!mounted) return true;
     setState(() {
       _busy = false;

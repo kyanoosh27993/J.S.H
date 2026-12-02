@@ -21,6 +21,9 @@ import 'package:path_provider/path_provider.dart';
 import 'dart:convert' show utf8;
 
 import '../db/db.dart';
+import 'package:cryptography/cryptography.dart';
+import 'file_guard.dart';
+import 'secure_link.dart';
 import '../models.dart';
 import '../repos.dart';
 import '../constants.dart';
@@ -36,6 +39,7 @@ class MobileLinkState {
   final String? lanIp;
   final List<String> ips; // نسخه ۳ — بند ۶: همه IPهای شبکه برای انتخاب درست
   final String pairingCode;
+  final String pubB64; // فاز ۳ — کلید عمومی اphemeral سرور برای جفت‌سازی امن
   final List<String> devices;
   final List<String> log;
   final int pendingScans; // نسخه ۳ — بند ۹: درخواست اسکن باز از سمت رایانه
@@ -45,6 +49,7 @@ class MobileLinkState {
     this.lanIp,
     this.ips = const [],
     required this.pairingCode,
+    this.pubB64 = '',
     this.devices = const [],
     this.log = const [],
     this.pendingScans = 0,
@@ -61,6 +66,15 @@ class MobileLinkService {
   static final Map<String, String> _devices = <String, String>{}; // token → name
   static final List<String> _log = <String>[];
 
+  // ═══ فاز ۳ Commercial 3.0 — کانال امن ═══
+  static SecureChannelKeys? _linkKeys; // کلید اphemeral X25519 سرور
+  static final OneTimePairing _oneTime = OneTimePairing();
+  static final SecureSessionRegistry _sessions = SecureSessionRegistry();
+  static final RateLimiter _rate = RateLimiter(maxPerWindow: 120);
+  // نشست‌های پایدار: sid → {token, name} — پس از ری‌استارت PC هم کار می‌کند
+  static final Map<String, Map<String, String>> _linkSessions = {};
+  static final Map<String, int> _sidCounters = {};
+
   /// v0.12.5 — رویدادهای اسکن گوشی برای فرم «باز کردن با شماره / QR»
   static final StreamController<String> scanEvents =
       StreamController<String>.broadcast();
@@ -76,6 +90,7 @@ class MobileLinkService {
       lanIp: running ? _cachedIp : state.value.lanIp,
       ips: running ? List<String>.from(_ips) : const [],
       pairingCode: _pairingCode,
+      pubB64: _pubB64(),
       devices: _devices.values.toList(),
       log: List<String>.from(_log.take(40)),
       pendingScans: _pendingScan == null ? 0 : 1,
@@ -199,7 +214,9 @@ class MobileLinkService {
   static Future<void> start({int port = 3000}) async {
     if (_server != null) return;
     await _loadTokens();
-    _pairingCode = _newCode();
+    _linkKeys = await SecureChannel.newEphemeralKeys();
+    _pairingCode = _oneTime.issue();
+    await _loadLinkSessions();
     final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
     _server = server;
     // نسخه ۳ — بند ۶: همه IPها + فایروال (علت باز نشدن آدرس در گوشی)
@@ -242,6 +259,46 @@ class MobileLinkService {
     try {
       final path = req.uri.path;
       if (path == '/') return _statusPage(req);
+      // ═══ فاز ۳ — middleware امنیتی برای همه مسیرهای api ═══
+      if (path.startsWith('/api/')) {
+        // ۱) سقف حجم درخواست — ۱۰ مگابایت
+        final cl = req.headers.contentLength;
+        if (cl > SecureChannel.maxMessageBytes) {
+          _addLog('درخواست بیش‌حجم از ${req.connectionInfo?.remoteAddress.address ?? '?'} رد شد (${cl}بایت)');
+          return _json(req, 413, {'ok': false, 'error': 'حجم درخواست بیش از حد مجاز است'});
+        }
+        // ۲) Rate limit هر IP
+        final ip = req.connectionInfo?.remoteAddress.address ?? '?';
+        if (!_rate.allow(ip)) {
+          _addLog('نرخ بالا از $ip — درخواست رد شد (429)');
+          return _json(req, 429, {'ok': false, 'error': 'درخواست‌های بیش از حد — کمی صبر کنید'});
+        }
+      }
+      // ═══ فاز ۳ — جفت‌سازی امن نسخه ۲ (کد یک‌بارمصرف + ECDH) ═══
+      if (path == '/api/session') {
+        // فاز ۳ — گوشیِ جفت‌شدهِ قدیمی sid خودش را می‌گیرد (توکن اثبات مالکیت)
+        final t = req.uri.queryParameters['token'] ?? '';
+        var found = '';
+        _linkSessions.forEach((k, v) {
+          if (found.isEmpty && v['token'] == t) found = k;
+        });
+        if (found.isEmpty && _tokens.contains(t)) {
+          found = _newToken();
+          _linkSessions[found] = {'token': t, 'name': _devices[t] ?? 'گوشی'};
+          _sidCounters[found] = 0;
+          await _persistLinkSessions();
+        }
+        if (found.isEmpty) {
+          return _json(req, 401, {'ok': false, 'error': 'توکن شناخته‌شده نیست'});
+        }
+        return _json(req, 200, {'ok': true, 'sid': found});
+      }
+      if (path == '/api/pubkey') {
+        return _json(req, 200, {'ok': true, 'pub': _pubB64()});
+      }
+      if (path == '/api/handshake' && req.method == 'POST') return _handshake(req);
+      // ═══ فاز ۳ — مسیر رمزشده همه عملیات ═══
+      if (path == '/api/secure' && req.method == 'POST') return _secureEntry(req);
       if (path == '/api/pair' && req.method == 'POST') return _pair(req);
       // همه مسیرهای دیگر نیاز به توکن معتبر دارند
       final token = req.uri.queryParameters['token'] ??
@@ -302,6 +359,20 @@ class MobileLinkService {
     try {
       final body = await _body(req);
       final rows = (body['rows'] ?? {}) as Map<String, dynamic>;
+      final engine = await pushRows(rows.cast<String, Object?>());
+      _json(req, engine['ok'] == true ? 200 : 500, engine);
+      if (engine['ok'] == true) {
+        _addLog('سینک (مسیر قدیمی): پوش از گوشی');
+      }
+    } catch (e) {
+      _json(req, 500, {'ok': false, 'error': '$e'});
+    }
+  }
+
+  /// موتور مشترک پوش idempotent — مسیر قدیمی و مسیر امن هر دو از این می‌روند
+  static Future<Map<String, Object?>> pushRows(
+      Map<String, Object?> rows) async {
+    try {
       final db = await Db.instance();
       final ids = <String, Map<String, int>>{};
       final canonical = <String, List<Map<String, Object?>>>{};
@@ -435,11 +506,11 @@ class MobileLinkService {
         canonical[table] = await db.query(table,
             where: 'id IN ($ph)', whereArgs: serverIds);
       }
-      _json(req, 200, {'ok': true, 'ids': ids, 'canonical': canonical});
       _addLog('سینک: پوش از گوشی — '
           '${rows.values.fold<int>(0, (s, l) => s + (l as List).length)} ردیف');
+      return {'ok': true, 'ids': ids, 'canonical': canonical};
     } catch (e) {
-      _json(req, 500, {'ok': false, 'error': '$e'});
+      return {'ok': false, 'error': '$e'};
     }
   }
 
@@ -491,6 +562,328 @@ class MobileLinkService {
     _json(req, 200, {'ok': true});
   }
 
+  // ═══════════════════════════════════════════════════════════════════
+  // فاز ۳ Commercial 3.0 — کانال امن: handshake یک‌بارمصرف + مسیر رمزشده
+  // ═══════════════════════════════════════════════════════════════════
+
+  static String _b64u(List<int> b) =>
+      base64Url.encode(b).replaceAll('=', '');
+
+  /// کلید عمومی فعلی سرور به b64url — برای QR/دستی
+  static String _pubB64() {
+    final k = _linkKeys;
+    return k == null ? '' : _b64u(k.publicKey.bytes);
+  }
+
+  /// POST /api/handshake — کد یک‌بارمصرف + کلید عمومی گوشی (X25519)
+  /// پاسخ: {sid, token, name} رمزشده با کلید نشست ECDH — توکن هرگز خام منتقل نمی‌شود
+  static Future<void> _handshake(HttpRequest req) async {
+    final b = await _body(req);
+    // اعتبارسنجی schema
+    final schemaErr = SchemaValidator.check(b, requiredFields: const {
+      'pcCode': 'string',
+      'deviceName': 'string',
+      'pub': 'string',
+    });
+    if (schemaErr != null) {
+      return _json(req, 400, {'ok': false, 'error': schemaErr});
+    }
+    final code = (b['pcCode'] ?? '').toString().trim();
+    final rawName = (b['deviceName'] ?? 'گوشی').toString().trim();
+    final name = rawName.length > 60 ? rawName.substring(0, 60) : rawName;
+    if (!_oneTime.consume(code)) {
+      _addLog('جفت‌سازی امن ناموفق — کد نامعتبر/مصرف‌شده از ${req.connectionInfo?.remoteAddress.address ?? '?'}');
+      return _json(req, 401, {'ok': false, 'error': 'کد جفت‌سازی نامعتبر یا مصرف‌شده است — کد تازه بگیرید'});
+    }
+    final clientPubB64 = (b['pub'] ?? '').toString();
+    final clientPub = _decodeB64u(clientPubB64);
+    if (clientPub == null || clientPub.length != 32 || _linkKeys == null) {
+      return _json(req, 400, {'ok': false, 'error': 'کلید عمومی نامعتبر است'});
+    }
+    // ثبت نصب گوشی (بند ۲۵) — همان مسیر قدیمی
+    final phoneFp = (b['fingerprint'] ?? '').toString().trim();
+    if (phoneFp.isNotEmpty) {
+      try {
+        await LicenseService.registerInstall(phoneFp);
+      } catch (_) {}
+    }
+    // کلید نشست اولیه از ECDH + نمک کد — توکن فقط رمزشده می‌رود
+    final key1 = await SecureChannel.deriveSessionKey(_linkKeys!, clientPub, code);
+    final server = SecureChannel(key1, startCounter: 0);
+    final token = _newToken();
+    final sid = _newToken();
+    _devices[token] = name;
+    _linkSessions[sid] = {'token': token, 'name': name};
+    _sidCounters[sid] = 0;
+    await _persistTokens();
+    await _persistLinkSessions();
+    final sealed = await server.seal({
+      'ok': true,
+      'sid': sid,
+      'token': token,
+      'name': name,
+      'version': AppInfo.version,
+    });
+    _addLog('جفت‌سازی امن موفق: $name (sid کوتاه‌شده)');
+    _json(req, 200, sealed);
+  }
+
+  /// POST /api/secure — پاکت رمزشده همه عملیات
+  /// هدر x-jsh-sid + بدنه {n,c,m,ctr} با کلید HKDF(token, sid)
+  static Future<void> _secureEntry(HttpRequest req) async {
+    final sid = req.headers.value('x-jsh-sid') ?? '';
+    final sess = _linkSessions[sid];
+    if (sess == null) {
+      return _json(req, 401, {'ok': false, 'error': 'نشست امن یافت نشد — جفت‌سازی کنید'});
+    }
+    if (_sessions.isRevoked(sid)) {
+      return _json(req, 403, {'ok': false, 'error': 'این دستگاه ابطال شده است'});
+    }
+    final token = sess['token'] ?? '';
+    final key = await _sessionKeyFromToken(token, sid);
+    final ch = SecureChannel(key, startCounter: _sidCounters[sid] ?? 0);
+    final b = await _body(req);
+    Object? payload;
+    try {
+      payload = await ch.unseal(b);
+    } on ReplayException catch (e) {
+      _addLog('Replay رد شد ($sid): $e');
+      return _json(req, 409, {'ok': false, 'error': '$e'});
+    } on SecureChannelException catch (e) {
+      _addLog('پاکت نامعتبر ($sid): $e');
+      return _json(req, 400, {'ok': false, 'error': '$e'});
+    }
+    final out = await _secureDispatch(sid, payload);
+    // شمارنده سرور بعد از هر پاکت تازه ذخیره می‌شود (ضد replay پس از ری‌استارت)
+    _sidCounters[sid] = ch.counter;
+    await _persistLinkSessions();
+    final sealed = await ch.seal(out);
+    _json(req, 200, sealed);
+  }
+
+  /// مسیریابی داخل پاکت — خروجی: آبجکت پاسخ (رمزشده برمی‌گردد)
+  static Future<Map<String, Object?>> _secureDispatch(
+      String sid, Object? payload) async {
+    final p = payload is Map ? payload.cast<String, Object?>() : <String, Object?>{};
+    final op = (p['op'] ?? '').toString();
+    switch (op) {
+      case 'verify':
+        final s = AppSession.I;
+        final active =
+            s.activationStatus == ActivationStatus.active && !s.locked;
+        return {
+          'ok': true,
+          'version': AppInfo.version,
+          'licensed': active,
+          'daysLeft': active ? ActivationService.remainingDays(s.license) : 0,
+        };
+      case 'status':
+        return {'ok': true, 'app': AppInfo.appName, 'version': AppInfo.version};
+      case 'license':
+        final s = AppSession.I;
+        return {
+          'ok': true,
+          'licensed':
+              s.activationStatus == ActivationStatus.active && !s.locked,
+          'installCount': s.license.installCount,
+          'maxInstalls': AppInfo.maxInstalls,
+          'version': AppInfo.version,
+        };
+      case 'search':
+        return _secureSearch((p['q'] ?? '').toString());
+      case 'scan':
+        final q = (p['q'] ?? '').toString().trim();
+        _addLog('اسکن امن از گوشی: $q');
+        scanEvents.add(q);
+        return _secureSearch(q);
+      case 'scan_request':
+        final mode = (p['mode'] ?? 'qr').toString();
+        _pendingScan = {
+          'id': ++_scanReqSeq,
+          'mode': mode,
+          'requested_at': DateTime.now().toIso8601String(),
+        };
+        _addLog('درخواست اسکن امن $mode برای گوشی ارسال شد');
+        _emit(true, _server?.port ?? 3000);
+        return {'ok': true, 'request': _pendingScan};
+      case 'scan_pending':
+        return {'ok': true, 'request': _pendingScan};
+      case 'scan_result':
+        final value = (p['value'] ?? '').toString().trim();
+        if (value.isNotEmpty) {
+          _addLog('اسکن امن از گوشی رسید: $value');
+          scanEvents.add(value);
+        }
+        _pendingScan = null;
+        _emit(true, _server?.port ?? 3000);
+        return {'ok': true};
+      case 'attach':
+        return _secureAttach(p);
+      case 'sync/pull':
+        return _secureSyncPull();
+      case 'sync/push':
+        return _secureSyncPush(
+            (p['rows'] ?? {}) as Map<String, Object?>);
+      default:
+        return {'ok': false, 'error': 'عملیات ناشناخته: $op'};
+    }
+  }
+
+  static Future<Map<String, Object?>> _secureSearch(String q) async {
+    if (q.trim().isEmpty) {
+      return {'ok': false, 'error': 'عبارت جستجو خالی است'};
+    }
+    final all = await TicketRepo.all();
+    final nameMap = await CustomerRepo.nameMap();
+    final dbq = await Db.instance();
+    final devices = {
+      for (final row in await dbq.query('devices'))
+        (row['id'] as int): Device.fromMap(row)
+    };
+    final hits = all.where((t) {
+      final cust = nameMap[t.customerId] ?? '';
+      final dev = devices[t.deviceId];
+      return t.code.contains(q) ||
+          (dev?.serial ?? '').contains(q) ||
+          cust.contains(q);
+    }).take(10).map((t) => <String, Object?>{
+          'id': t.id,
+          'code': t.code,
+          'customer': nameMap[t.customerId] ?? '',
+          'model': devices[t.deviceId]?.model ?? '',
+          'serial': devices[t.deviceId]?.serial ?? '',
+          'status': t.status,
+        }).toList();
+    return {'ok': true, 'results': hits};
+  }
+
+  /// اتچ امن — عکس base64 در پاکت؛ سقف حجم + مسیر امن + پسوند مجاز
+  static Future<Map<String, Object?>> _secureAttach(
+      Map<String, Object?> p) async {
+    final ticketId = int.tryParse('${p['ticket'] ?? ''}');
+    final note = (p['note'] ?? '').toString().trim();
+    final filename = ((p['filename'] ?? '') as String)
+        .replaceAll(RegExp(r'[^\w\.\-ا-ی ]'), '_');
+    final b64 = (p['b64'] ?? '').toString();
+    if (ticketId == null) {
+      return {'ok': false, 'error': 'شناسه سفارش نامعتبر است'};
+    }
+    if (b64.isEmpty) return {'ok': false, 'error': 'فایل خالی است'};
+    if (!FileGuard.extensionAllowed(filename)) {
+      return {'ok': false, 'error': 'پسوند فایل مجاز نیست'};
+    }
+    final bytes = _decodeB64u(b64);
+    if (bytes == null || bytes.isEmpty) {
+      return {'ok': false, 'error': 'محتوای فایل نامعتبر است'};
+    }
+    if (!FileGuard.sizeAllowed(bytes.length)) {
+      return {'ok': false, 'error': 'فایل بیش از ۲۰ مگابایت است'};
+    }
+    final dir = await _uploadDir();
+    final safe = SafePath.resolve(dir.path, filename) ?? '';
+    if (safe.isEmpty) return {'ok': false, 'error': 'نام فایل نامعتبر است'};
+    var path = safe;
+    var i = 1;
+    while (File(path).existsSync()) {
+      path = '${safe.replaceAll(RegExp(r'\.\w+$'), '')}_$i'
+          '${RegExp(r'\.\w+$').firstMatch(filename)?.group(0) ?? '.jpg'}';
+      i++;
+    }
+    await File(path).writeAsBytes(bytes);
+    final db = await Db.instance();
+    await db.insert('attachments', {
+      'ticket_id': ticketId,
+      'path': path,
+      'kind': 'photo',
+      'note': note.isEmpty ? 'ارسال از موبایل (امن)' : note,
+      'created_at': DateTime.now().toIso8601String(),
+    });
+    _addLog('اتچ امن از گوشی برای سفارش #$ticketId — $filename');
+    return {'ok': true, 'path': path};
+  }
+
+  static Future<Map<String, Object?>> _secureSyncPull() async {
+    final db = await Db.instance();
+    final tables = <String, Object?>{};
+    for (final t in kSyncPullTablesServer) {
+      try {
+        tables[t] = await db.query(t);
+      } catch (_) {
+        tables[t] = <Map<String, Object?>>[];
+      }
+    }
+    final settings = await db.query('settings');
+    tables['settings'] = settings;
+    return {'ok': true, 'tables': tables};
+  }
+
+  static Future<Map<String, Object?>> _secureSyncPush(
+      Map<String, Object?> rows) async {
+    // همان موتور idempotent مسیر قدیمی — بازاستفاده از منطق push با فراخوانی
+    // مستقیم موتور مشترک (pushRows موتور واقعی سینک است)
+    return pushRows(rows);
+  }
+
+  /// کلید نشست پایدار: HKDF-SHA256(token، نمک sid) — توکن هرگز منتقل نمی‌شود
+  static Future<Uint8List> _sessionKeyFromToken(
+      String token, String sid) async {
+    final kdf = Hkdf(hmac: Hmac.sha256(), outputLength: 32);
+    final key = await kdf.deriveKey(
+      secretKey: SecretKey(utf8.encode(token)),
+      nonce: utf8.encode('JSH-V3-SEC|$sid'),
+      info: utf8.encode('jsh-session-key'),
+    );
+    return Uint8List.fromList(await key.extractBytes());
+  }
+
+  static Future<void> _persistLinkSessions() async {
+    try {
+      final map = <String, Object?>{};
+      _linkSessions.forEach((k, v) => map[k] = v);
+      // شمارنده‌ها هم ذخیره می‌شوند تا بعد از ری‌استارت replay ممکن نباشد
+      final counters = <String, Object?>{};
+      _sidCounters.forEach((k, v) => counters[k] = v);
+      await SettingsRepo.set('mobile_link_sessions',
+          jsonEncode({'s': map, 'c': counters}));
+    } catch (_) {}
+  }
+
+  static Future<void> _loadLinkSessions() async {
+    try {
+      final raw = await SettingsRepo.get('mobile_link_sessions', '');
+      if (raw.isEmpty) return;
+      final m = jsonDecode(raw) as Map<String, dynamic>;
+      final s = (m['s'] ?? {}) as Map<String, dynamic>;
+      final c = (m['c'] ?? {}) as Map<String, dynamic>;
+      s.forEach((k, v) {
+        if (v is Map) {
+          _linkSessions[k] = v.cast<String, String>();
+        }
+      });
+      c.forEach((k, v) => _sidCounters[k] = v is int ? v : 0);
+    } catch (_) {}
+  }
+
+  /// ابطال دستگاه — از صفحه اتصال موبایل
+  static Future<void> revokeDevice(String sidOrName) async {
+    _sessions.revokeDevice(sidOrName);
+    _linkSessions.removeWhere((sid, v) =>
+        sid == sidOrName || v['name'] == sidOrName);
+    await _persistLinkSessions();
+    _addLog('دستگاه «$sidOrName» ابطال شد — دسترسی آن قطع است');
+    _emit(true, _server?.port ?? 3000);
+  }
+
+  static Uint8List? _decodeB64u(String s) {
+    if (s.isEmpty) return null;
+    final padded = s.padRight(s.length + ((4 - s.length % 4) % 4), '=');
+    try {
+      return base64Url.decode(padded);
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// صفحه وضعیت — با مرورگر گوشی هم باز می‌شود تا صحت شبکه سریع‌تر چک شود
   static void _statusPage(HttpRequest req) {
     req.response.headers.contentType = ContentType.html;
@@ -518,7 +911,12 @@ class MobileLinkService {
     final token = _newToken();
     _tokens.add(token);
     _devices[token] = name;
+    // فاز ۳ — جفت‌سازی قدیمی هم نشست امن می‌سازد (سازگاری رو به عقب)
+    final sid = _newToken();
+    _linkSessions[sid] = {'token': token, 'name': name};
+    _sidCounters[sid] = 0;
     await _persistTokens();
+    await _persistLinkSessions();
     _addLog('جفت‌سازی موفق: $name — از این پس خودکار وصل می‌شود');
     // نسخه ۳ — فاز ۴ (بند ۲۵): گوشی هم یک «نصب» است — شمارش یکتای دستگاه‌ها
     // روی مرجع ویندوز ثبت می‌شود تا ویندوز و گوشی عدد یکسان ببینند
@@ -532,7 +930,8 @@ class MobileLinkService {
         _addLog('ثبت نصب گوشی ناموفق: $e');
       }
     }
-    _json(req, 200, {'ok': true, 'token': token, 'version': AppInfo.version});
+    _json(req, 200,
+        {'ok': true, 'token': token, 'sid': sid, 'version': AppInfo.version});
   }
 
   /// بررسی اعتبار توکن + وضعیت لایسنس PC (مرجع فعال‌سازی گوشی — بند ۴)
