@@ -610,7 +610,10 @@ class AssistantService {
   static Future<(int, int, int, int, int, int)> _financeTotals(
       DateTime? from, DateTime? to) async {
     final db = await Db.instance();
-    final where = <String>["kind = 'final'", "status != 'cancelled'"];
+    final where = <String>[
+      "kind = 'final'",
+      "(status IS NULL OR status != 'cancelled')",
+    ];
     final args = <Object?>[];
     if (from != null) {
       where.add('issued_at >= ?');

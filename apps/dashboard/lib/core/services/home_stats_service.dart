@@ -53,7 +53,11 @@ class HomeStatsService {
   static Future<FinancialSummary> financialSummary(
       DateTime? from, DateTime? to) async {
     final db = await Db.instance();
-    final where = <String>["kind = 'final'", "status != 'cancelled'"];
+    final where = <String>[
+      "kind = 'final'",
+      // v2.5.2 — حسابرسی: فرم NULL-امن (فاکتور بدون status نباید بی‌صدا از خلاصه مالی بیفتد)
+      "(status IS NULL OR status != 'cancelled')",
+    ];
     final args = <Object?>[];
     if (from != null) {
       where.add('issued_at >= ?');

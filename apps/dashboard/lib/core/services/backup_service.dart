@@ -78,6 +78,10 @@ class BackupService {
     'units', 'vendors', 'warehouses', 'cashboxes', 'bank_accounts',
     'purchase_invoices', 'purchase_items', 'overhead_costs',
     'account_ops', 'ledger', 'inventory_moves',
+    // v2.5.2 — حسابرسی عمیق: جدول‌های جاافتاده در گزارش بازیابی/سلامت
+    'sales_returns', 'sales_return_items', 'purchase_returns',
+    'purchase_return_items', 'warranty_records', 'warranty_adjusts',
+    'discount_approvals', 'report_templates', 'email_queue', 'audit_log',
   ];
 
   /// بررسی سلامت فایل بک‌آپ (v0.14.1) — PRAGMA integrity_check روی نسخه کپی
@@ -376,6 +380,13 @@ class BackupService {
     // v0.15.1 — ترتیب FK-امن کامل: inventory_moves.ticket_id به tickets
     // ارجاع دارد و باید قبل از tickets حذف شود (علت خطای پاک‌سازی)
     const tables = [
+      // v2.5.2 — حسابرسی عمیق: جدول‌های برگشت نسخه ۴ (جاافتاده بودند —
+      // «پاک‌سازی کامل» داده برگشت/مبلغ بازگشتی را باقی می‌گذاشت!) +
+      // تاییدهای تخفیف + قالب‌های گزارش‌ساز — ترتیب FK-امن:
+      // فرزند قبل از والد
+      'sales_return_items', 'sales_returns',
+      'purchase_return_items', 'purchase_returns',
+      'discount_approvals',
       // فرزندان گارانتی و سفارش
       'warranty_records', 'warranty_adjusts', 'warranties', 'attachments',
       'ticket_items', 'ticket_status_log', 'payments', 'invoices',
@@ -387,6 +398,9 @@ class BackupService {
       // حسابداری v0.15 — فرزند قبل از والد
       'ledger', 'account_ops', 'overhead_costs', 'purchase_items',
       'purchase_invoices',
+      // مستندهای پایه انبار/حسابداری (بذر پیش‌فرض در باز شدن بعدی دوباره می‌آید)
+      'report_templates', 'warehouses', 'cashboxes', 'bank_accounts',
+      'units', 'vendors',
       // لاگ و تنظیمات
       'audit_log', 'settings',
     ];

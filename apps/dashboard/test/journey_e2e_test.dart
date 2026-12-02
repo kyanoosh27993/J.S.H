@@ -218,12 +218,43 @@ void main() {
   });
 
   test('۹) پاک‌سازی کامل دیتابیس (فقط سوپروایزر) و خام شدن برنامه', () async {
+    // v2.5.2 — حسابرسی عمیق: قبل از پاک‌سازی داده برگشت نسخه ۴ هم می‌کاریم
+    // تا تیک‌شدن کامل پاک‌سازی گارد شود (قبلاً جدول‌های برگشت در فهرست
+    // پاک‌سازی نبودند و داده باقی می‌ماند)
+    final db = await Db.instance();
+    // داده‌های پروب بدون والد واقعی — FK موقتاً خاموش (بازیابی همین اجازه را می‌دهد)
+    await db.execute('PRAGMA foreign_keys = OFF');
+    await db.insert('sales_returns', {
+      'ticket_id': 1, 'number': 'RTR-TEST-WIPE', 'goods_amount': 100000,
+      'refund_kind': 'credit', 'reason': 'تست', 'date': DateTime.now().toIso8601String(),
+      'status': 'active', 'created_at': DateTime.now().toIso8601String(),
+    });
+    await db.insert('purchase_returns', {
+      'invoice_id': 1, 'number': 'PTR-TEST-WIPE', 'goods_amount': 50000,
+      'refund_kind': 'credit', 'reason': 'تست', 'date': DateTime.now().toIso8601String(),
+      'status': 'active', 'created_at': DateTime.now().toIso8601String(),
+    });
+    await db.execute('PRAGMA foreign_keys = ON');
     await BackupService.manualBackup(); // بک‌آپ اضطراری قبل پاک‌سازی
     await BackupService.wipeAllData();
     final customers = await CustomerRepo.search('');
     expect(customers, isEmpty);
     final settings = await SettingsRepo.all();
     expect(settings, isEmpty);
+    // v2.5.2 — گارد کامل پاک‌سازی: همه جدول‌های نسخه ۴ و مستندهای پایه
+    Future<int> countOf(String t) async {
+      final db = await Db.instance();
+      final r = await db.rawQuery('SELECT COUNT(*) c FROM `$t`');
+      return (r.first['c'] ?? 0) as int;
+    }
+    for (final t in [
+      'sales_returns', 'sales_return_items', 'purchase_returns',
+      'purchase_return_items', 'discount_approvals', 'report_templates',
+      'warehouses', 'cashboxes', 'bank_accounts', 'units', 'vendors',
+      'ledger', 'account_ops', 'inventory_moves',
+    ]) {
+      expect(await countOf(t), 0, reason: 'پاک‌سازی کامل باید $t را هم خالی کند');
+    }
     // لایسنس باید باقی بماند تا دروازه N-03 بازهم کار کند
     final state = await LicenseRepo.load();
     expect(state.installCount, 1);

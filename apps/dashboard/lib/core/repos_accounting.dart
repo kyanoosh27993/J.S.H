@@ -301,6 +301,26 @@ class AccountingRepo {
     return ((r.first['b'] ?? 0) as num).toInt();
   }
 
+  /// v2.5.2 — حسابرسی عمیق: بدهی فاکتورهای باز هر مشتری با **فرمول مانده
+  /// نسخه ۴** `(total-discount-returned)-(paid-refunded)` — قبلاً فرمول قدیمی
+  /// v2 (بدون برگشت‌ها) در صفحه بدهکاران بود و مشتریِ برگشت‌دار بدهی بزرگ‌تر
+  /// از واقعیت می‌دید (قانون فاز ۲ نسخه ۴: همه نمایش‌های مانده با همین فرمول).
+  /// پیش‌فاکتورها هم مثل سابق در بدهی می‌مانند (مورد ۸ نسخه ۲.۳).
+  static Future<List<Map<String, Object?>>> invoiceDebtsByCustomer() async {
+    final db = await Db.instance();
+    final rows = await db.rawQuery('''
+      SELECT c.id AS customer_id, c.name AS party_name,
+             COALESCE(SUM((i.total - COALESCE(i.discount,0) - COALESCE(i.returned,0)) -
+                          (i.paid - COALESCE(i.refunded,0))), 0) AS inv_debt
+      FROM invoices i
+      JOIN tickets t ON t.id = i.ticket_id
+      JOIN customers c ON c.id = t.customer_id
+      WHERE (i.status IS NULL OR i.status != 'cancelled')
+      GROUP BY c.id HAVING inv_debt > 0
+    ''');
+    return rows;
+  }
+
   /// همه اشخاص با مانده — برای گزارش بدهکاران/بستانکاران
   static Future<List<Map<String, Object?>>> allParties() async {
     final db = await Db.instance();
@@ -310,6 +330,50 @@ SELECT party_type, party_id, MAX(party_name) party_name,
        COALESCE(SUM(debit),0)-COALESCE(SUM(credit),0) balance
 FROM ledger GROUP BY party_type, party_id ORDER BY balance DESC''');
     return rows;
+  }
+
+  /// v2.5.2 — حسابرسی عمیق: فاکتورهای باز خرید برای صفحه صندوق — کوئری
+  /// پارامتری (قانون ۱۲) و تاریخ‌پایه؛ از ایندکس تست‌پذیر است.
+  static Future<List<Map<String, Object?>>> openPurchaseInvoices(
+      {DateTime? from, DateTime? to}) async {
+    final db = await Db.instance();
+    final rangeFrom = from?.toIso8601String();
+    final rangeTo = to?.add(const Duration(days: 1)).toIso8601String();
+    return db.rawQuery(
+        "SELECT * FROM purchase_invoices WHERE status = 'open'"
+        '${rangeFrom != null ? ' AND date >= ?' : ''}'
+        '${rangeTo != null ? ' AND date < ?' : ''} ORDER BY date DESC',
+        [
+          if (rangeFrom != null) rangeFrom,
+          if (rangeTo != null) rangeTo,
+        ]);
+  }
+
+  /// v2.5.2 — حسابرسی عمیق: فاکتورهای باز فروش برای صفحه صندوق — کوئری
+  /// پارامتری (قانون ۱۲) و مانده باز با **فرمول مانده نسخه ۴**؛ ستون
+  /// ذخیره‌شده remaining بعد از ثبت برگشت قدیمی است و استفاده از آن
+  /// فاکتورِ تسویه‌شده با برگشت را همچنان «باز» نشان می‌داد.
+  static Future<List<Map<String, Object?>>> openSalesInvoices(
+      {DateTime? from, DateTime? to}) async {
+    final db = await Db.instance();
+    final rangeFrom = from?.toIso8601String();
+    final rangeTo = to?.add(const Duration(days: 1)).toIso8601String();
+    return db.rawQuery(
+        'SELECT i.*, t.code ticket_code, c.name customer_name, '
+        'c.id customer_id, t.id tid '
+        'FROM invoices i '
+        'JOIN tickets t ON t.id = i.ticket_id '
+        'JOIN customers c ON c.id = t.customer_id '
+        "WHERE i.kind = 'final' AND (i.status IS NULL OR i.status != 'cancelled') "
+        'AND ((i.total - COALESCE(i.discount,0) - COALESCE(i.returned,0)) '
+        '- (i.paid - COALESCE(i.refunded,0))) > 0'
+        '${rangeFrom != null ? ' AND i.issued_at >= ?' : ''}'
+        '${rangeTo != null ? ' AND i.issued_at < ?' : ''} '
+        'ORDER BY i.issued_at DESC',
+        [
+          if (rangeFrom != null) rangeFrom,
+          if (rangeTo != null) rangeTo,
+        ]);
   }
 
   static Future<List<Map<String, Object?>>> accountOps(

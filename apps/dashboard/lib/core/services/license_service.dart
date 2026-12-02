@@ -211,13 +211,14 @@ class LicenseService {
 
   static Future<String> lockMessage(int installCount) async {
     final max = await maxLimit();
-    final remain = max - installCount + 1;
     final maxFa = toPersianDigits('$max');
-    return 'این نسخه از برنامه قبلاً ${toPersianDigits('$installCount')} بار روی این رایانه نصب شده است و سهمیه نصب '
-        '($maxFa بار) به پایان رسیده است.\n'
+    // v2.5.2 — حسابرسی: پیام درست‌شود — شمارنده تعداد دستگاه‌های یکتای
+    // فعال‌شده است، نه «نصب روی این رایانه»
+    return 'این نسخه از برنامه تاکنون روی ${toPersianDigits('$installCount')} دستگاه یکتا '
+        'فعال‌سازی شده است و سهمیه فعال‌سازی ($maxFa دستگاه) به پایان رسیده است.\n'
         'برای نصب دوباره باید با پشتیبانی برنامه تماس بگیرید.\n'
         '${VendorInfo.companyName} — ${VendorInfo.phoneDisplay}\n'
         'ایمیل پشتیبانی: ${VendorInfo.email}\n'
-        'پاسخ پشتیبانی: ${toPersianDigits('$remain')} نصب باقی‌مانده قبلاً ثبت شده و قفل فعال شده است.';
+        'سهمیه فعال‌سازی فعال‌شده است؛ فعال‌سازی دستگاه جدید نیازمند افزایش سهمیه از پشتیبانی است.';
   }
 }

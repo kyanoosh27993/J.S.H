@@ -510,6 +510,64 @@ class Db {
     return db;
   }
 
+  /// v2.5.2 — حسابرسی عمیق: پاک‌سازی بذرهای تکراری انبار/صندوق که توسط
+  /// «INSERT OR IGNORE بدون UNIQUE» در هر اجرای قبلی ساخته شده بودند.
+  /// مراجع نرم (inventory_moves/purchase_items/sales_return_items/
+  /// purchase_return_items → warehouse_id و payments/account_ops/برگشت‌ها →
+  /// صندوق) به ردیف اصلی (کمترین id) منتقل می‌شوند؛ سپس شاخص یکتا ساخته
+  /// می‌شود تا دیگر هرگز تکراری‌ای ساخته نشود. هر جمله در گارد خودش —
+  /// خطای یکی مانع بقیه نمی‌شود.
+  static Future<void> _dedupDefaultSeeds(Database db) async {
+    const keptOf = 'SELECT MIN(w2.id) FROM {T} w2 WHERE w2.name = '
+        '(SELECT w1.name FROM {T} w1 WHERE w1.id = {REF})';
+    Future<void> exec(String sql) async {
+      try {
+        await db.execute(sql);
+      } catch (_) {}
+    }
+
+    // ── انبارها — انتقال مراجع انبار به ردیف اصلی ──
+    for (final t in [
+      'inventory_moves',
+      'purchase_items',
+      'sales_return_items',
+      'purchase_return_items',
+    ]) {
+      await exec('UPDATE $t SET warehouse_id = (${keptOf
+          .replaceAll('{T}', 'warehouses')
+          .replaceAll('{REF}', '$t.warehouse_id')}) '
+          'WHERE warehouse_id IS NOT NULL');
+    }
+    await exec('DELETE FROM warehouses WHERE id > (${keptOf
+        .replaceAll('{T}', 'warehouses')
+        .replaceAll('{REF}', 'warehouses.id')})');
+    await exec(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_warehouses_name ON warehouses(name)');
+
+    // ── صندوق‌ها — تجمیع موجودی به ردیف اصلی + انتقال مراجع ──
+    await exec("UPDATE cashboxes SET balance = "
+        '(SELECT COALESCE(SUM(c2.balance),0) FROM cashboxes c2 WHERE c2.name = cashboxes.name), '
+        'opening_balance = '
+        '(SELECT COALESCE(SUM(c2.opening_balance),0) FROM cashboxes c2 WHERE c2.name = cashboxes.name) '
+        'WHERE id = (SELECT MIN(c3.id) FROM cashboxes c3 WHERE c3.name = cashboxes.name)');
+    for (final pair in [
+      ('payments', 'dest_id', "dest_kind IN ('cashbox','pos')"),
+      ('account_ops', 'source_id', "source IN ('cashbox','pos')"),
+      ('sales_returns', 'refund_source_id', "refund_source IN ('cashbox','pos')"),
+      ('purchase_returns', 'refund_source_id', "refund_source IN ('cashbox','pos')"),
+    ]) {
+      final (tbl, col, guard) = pair;
+      await exec('UPDATE $tbl SET $col = (${keptOf
+          .replaceAll('{T}', 'cashboxes')
+          .replaceAll('{REF}', '$tbl.$col')}) WHERE $col IS NOT NULL AND $guard');
+    }
+    await exec('DELETE FROM cashboxes WHERE id > (${keptOf
+        .replaceAll('{T}', 'cashboxes')
+        .replaceAll('{REF}', 'cashboxes.id')})');
+    await exec(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_cashboxes_name ON cashboxes(name)');
+  }
+
   /// مهاجرت افزایشی — افزودن ستون‌های جدید به نصب‌های قدیمی (ایده‌مپوتنت)
   static Future<void> _migrate(Database db) async {
     // ستون‌های متنی
@@ -666,8 +724,14 @@ class Db {
     await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON tickets(assigned_to)');
 
-    // ═══ نسخه ۰.۱۵ — داده‌های پیش‌فرض حسابداری/انبار (یک‌بار) ═══
+    // ═══ نسخه ۰.۱۵ — داده‌های پیش‌فرض حسابداری/انبار ═══
+    // v2.5.2 — حسابرسی عمیق: این بلوک در هر اجرای برنامه اجرا می‌شد اما
+    // warehouses/cashboxes شاخص UNIQUE نداشتند؛ «INSERT OR IGNORE» بدون
+    // UNIQUE هیچ‌چیز را IGNORE نمی‌کند و در هر اجرا ۳ انبار + ۱ صندوق
+    // تکراری می‌ساخت. اصلاح: پاک‌سازی تکراری‌های قدیمی + انتقال مراجع +
+    // شاخص یکتا (تضمین همیشگی) — گارد: test/audit_deep_v252_test.dart
     try {
+      await _dedupDefaultSeeds(db);
       await db.execute(
           "INSERT OR IGNORE INTO warehouses(name, kind, note) VALUES('انبار مرکزی','central','')");
       await db.execute(

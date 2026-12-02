@@ -41,27 +41,10 @@ class _CashOpsPageState extends State<CashOpsPage> {
   Future<void> _load() async {
     setState(() => loading = true);
     try {
-      final db = await Db.instance();
-      final rangeFrom = from?.toIso8601String();
-      final rangeTo = to?.add(const Duration(days: 1)).toIso8601String();
-      // فاکتورهای باز خرید
-      final pRows = await db.rawQuery('''
-SELECT * FROM purchase_invoices
-WHERE status = 'open'
-${rangeFrom != null ? "AND date >= '$rangeFrom'" : ''}
-${rangeTo != null ? "AND date < '$rangeTo'" : ''}
-ORDER BY date DESC''');
-      // فاکتورهای باز فروش — فاکتور قطعی با مانده
-      final sRows = await db.rawQuery('''
-SELECT i.*, t.code ticket_code, c.name customer_name, c.id customer_id, t.id tid
-FROM invoices i
-JOIN tickets t ON t.id = i.ticket_id
-JOIN customers c ON c.id = t.customer_id
-WHERE i.kind = 'final' AND i.status != 'cancelled'
-  AND (i.remaining > 0 OR (i.remaining = 0 AND i.paid < i.total))
-${rangeFrom != null ? "AND i.issued_at >= '$rangeFrom'" : ''}
-${rangeTo != null ? "AND i.issued_at < '$rangeTo'" : ''}
-ORDER BY i.issued_at DESC''');
+      // v2.5.2 — حسابرسی عمیق: کوئری‌های باز به ریپو منتقل شد — پارامتری
+      // (قانون ۱۲) و با فرمول مانده نسخه ۴ (برگشت‌ها لحاظ شود)
+      final pRows = await AccountingRepo.openPurchaseInvoices(from: from, to: to);
+      final sRows = await AccountingRepo.openSalesInvoices(from: from, to: to);
       final oRows = await AccountingRepo.accountOps(from: from, to: to);
       final c = await AccountingRepo.cashboxes();
       final b = await AccountingRepo.bankAccounts();

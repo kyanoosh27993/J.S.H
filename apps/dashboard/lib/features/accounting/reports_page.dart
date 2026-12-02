@@ -89,7 +89,7 @@ class _LedgerPageState extends State<LedgerPage> {
       final invs = await db.rawQuery('''
         SELECT i.*, t.code AS ticket_code
         FROM invoices i JOIN tickets t ON t.id = i.ticket_id
-        WHERE i.status != 'cancelled' AND t.customer_id = ?
+        WHERE (i.status IS NULL OR i.status != 'cancelled') AND t.customer_id = ?
         ORDER BY i.issued_at''', [pid]);
       for (final inv in invs) {
         final total = ((inv['total'] ?? 0) as num).toInt();
@@ -164,7 +164,7 @@ class _LedgerPageState extends State<LedgerPage> {
       // فروشنده: فاکتورهای خرید (طلب از ما) + پرداخت‌ها
       final invs = await db.rawQuery('''
         SELECT * FROM purchase_invoices
-        WHERE status != 'cancelled' AND vendor_id = ?
+        WHERE (status IS NULL OR status != 'cancelled') AND vendor_id = ?
         ORDER BY date''', [pid]);
       for (final inv in invs) {
         final total = ((inv['total'] ?? 0) as num).toInt();
@@ -733,16 +733,9 @@ class _DebtorsPageState extends State<DebtorsPage> {
     final all = await AccountingRepo.allParties();
     // v2.3 (مورد ۸) — بدهی فاکتورهای باز (پیش‌فاکتور/فاکتور، حتی پذیرش بدون
     // تحویل) به فهرست بدهکاران اضافه می‌شود؛ مانده = مبلغ نهایی باقی‌مانده
-    final db = await Db.instance();
-    final invDebts = await db.rawQuery('''
-      SELECT c.id AS customer_id, c.name AS party_name,
-             COALESCE(SUM(i.total - i.discount - i.paid), 0) AS inv_debt
-      FROM invoices i
-      JOIN tickets t ON t.id = i.ticket_id
-      JOIN customers c ON c.id = t.customer_id
-      WHERE i.status != 'cancelled'
-      GROUP BY c.id HAVING inv_debt > 0
-    ''');
+    // v2.5.2 — حسابرسی عمیق: کوئری به AccountingRepo.invoiceDebtsByCustomer منتقل شد
+    // با فرمول مانده نسخه ۴ (برگشت‌ها لحاظ می‌شود)
+    final invDebts = await AccountingRepo.invoiceDebtsByCustomer();
     final map = <String, Map<String, Object?>>{};
     for (final r in all) {
       map['${r['party_type']}#${r['party_id']}'] = {...r, 'inv_debt': 0};

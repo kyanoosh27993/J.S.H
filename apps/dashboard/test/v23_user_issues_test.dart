@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 import 'package:jsh_service_dashboard/core/db/db.dart';
+import 'package:jsh_service_dashboard/core/repos_accounting.dart';
 import 'package:jsh_service_dashboard/core/services/menu_order.dart';
 
 class _FakePP extends PathProviderPlatform {
@@ -85,16 +86,9 @@ void main() {
       'remaining': 750000,
       'issued_at': DateTime.now().toIso8601String(),
     });
-    // همان کوئری صفحه بدهکاران — بدهی باید > 0 بیاید
-    final debts = await db.rawQuery('''
-      SELECT c.id AS customer_id, c.name AS party_name,
-             COALESCE(SUM(i.total - i.discount - i.paid), 0) AS inv_debt
-      FROM invoices i
-      JOIN tickets t ON t.id = i.ticket_id
-      JOIN customers c ON c.id = t.customer_id
-      WHERE i.status != 'cancelled'
-      GROUP BY c.id HAVING inv_debt > 0
-    ''');
+    // v2.5.2 — حسابرسی: کوئری بدهکاران به AccountingRepo.invoiceDebtsByCustomer منتقل شد
+    // (فرمول مانده نسخه ۴) — همان نتیجه بدون برگشت + گارد جدید برگشت در audit_deep_v252_test
+    final debts = await AccountingRepo.invoiceDebtsByCustomer();
     final found = debts
         .where((e) => e['customer_id'] == custId)
         .map((e) => (e['inv_debt'] ?? 0) as int)

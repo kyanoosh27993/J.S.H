@@ -135,7 +135,7 @@ Future<Map<String, Object?>?> _pickPurchaseInvoice(BuildContext context) async {
   final rows = await db.rawQuery('''
     SELECT id, number, vendor_id, vendor_name, total, discount, paid, returned, refunded, date
     FROM purchase_invoices
-    WHERE status != 'cancelled'
+    WHERE (status IS NULL OR status != 'cancelled')
     ORDER BY id DESC
   ''');
   if (!context.mounted) return null;

@@ -142,7 +142,10 @@ class _DashboardPageState extends State<DashboardPage> {
     List<Map<String, Object?>> finInv = [];
     try {
       final db = await Db.instance();
-      final w = <String>["kind = 'final'", "status != 'cancelled'"];
+      final w = <String>[
+        "kind = 'final'",
+        "(status IS NULL OR status != 'cancelled')",
+      ];
       final a = <Object?>[];
       final from = fromDate;
       final to = toDate;

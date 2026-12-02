@@ -399,11 +399,13 @@ class AssistantV23 {
       patterns: [RegExp('(بدهکار ?ترین|بی?شترین بدهی) (مشتری|ها)')],
       handler: (_) async {
         final db = await Db.instance();
+        // v2.5.2 — حسابرسی عمیق: فرمول مانده نسخه ۴ (برگشت‌ها لحاظ شود؛
+        // پیش‌فاکتورها مثل صفحه بدهکاران در بدهی می‌مانند)
         final r = await db.rawQuery('''
-          SELECT c.name, COALESCE(SUM(i.total - i.discount - i.paid),0) s
+          SELECT c.name, COALESCE(SUM((i.total - COALESCE(i.discount,0) - COALESCE(i.returned,0)) - (i.paid - COALESCE(i.refunded,0))),0) s
           FROM invoices i JOIN tickets t ON t.id = i.ticket_id
           JOIN customers c ON c.id = t.customer_id
-          WHERE i.status != 'cancelled'
+          WHERE (i.status IS NULL OR i.status != 'cancelled')
           GROUP BY c.id HAVING s > 0 ORDER BY s DESC LIMIT 10''');
         if (r.isEmpty) return const AssistantResult(true, 'مشتری بدهکاری نیست');
         final buf = StringBuffer('بدهکارترین مشتریان:\n');

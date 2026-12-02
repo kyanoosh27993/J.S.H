@@ -415,14 +415,17 @@ class AssistantRegistry {
         final db = await Db.instance();
         final today = DateTime.now();
         final from = DateTime(today.year, today.month, today.day);
+        // v2.5.2 — حسابرسی عمیق: «فروش» فقط فاکتور قطعی است (پیش‌فاکتور
+        // فروش نیست) و پس از تخفیف — هم‌مبنای خلاصه مالی خانه
         final rows = await db.rawQuery(
-            'SELECT COALESCE(SUM(total),0) t, COUNT(*) n FROM invoices '
-            "WHERE status != 'cancelled' AND issued_at >= ?",
+            'SELECT COALESCE(SUM(total - COALESCE(discount,0)),0) t, COUNT(*) n FROM invoices '
+            "WHERE kind = 'final' AND (status IS NULL OR status != 'cancelled') "
+            'AND issued_at >= ?',
             [from.toIso8601String()]);
         final t = ((rows.first['t'] ?? 0) as num).toInt();
         final n = ((rows.first['n'] ?? 0) as num).toInt();
         return AssistantResult(true,
-            'فروش امروز: ${moneyToman(t)} در ${toPersianDigits('$n')} سند.');
+            'فروش امروز (فاکتور قطعی پس از تخفیف): ${moneyToman(t)} در ${toPersianDigits('$n')} سند.');
       },
     ));
     register(AssistantRegistryAction(
@@ -459,9 +462,13 @@ class AssistantRegistry {
       ],
       handler: (p) async {
         final db = await Db.instance();
+        // v2.5.2 — حسابرسی عمیق: فرمول مانده نسخه ۴ به‌ازای هر فاکتور با
+        // کف صفر — ستون ذخیره‌شده remaining بعد از برگشت قدیمی است
         final r = await db.rawQuery(
-            'SELECT COALESCE(SUM(remaining),0) v FROM invoices '
-            "WHERE status != 'cancelled'");
+            'SELECT COALESCE(SUM(r),0) v FROM ('
+            'SELECT MAX((total - COALESCE(discount,0) - COALESCE(returned,0)) '
+            '- (paid - COALESCE(refunded,0)), 0) AS r FROM invoices '
+            "WHERE (status IS NULL OR status != 'cancelled'))");
         final v = ((r.first['v'] ?? 0) as num).toInt();
         return AssistantResult(true,
             'مجموع قابل وصول از فاکتورهای فعال: ${moneyToman(v.clamp(0, 1 << 62))}');

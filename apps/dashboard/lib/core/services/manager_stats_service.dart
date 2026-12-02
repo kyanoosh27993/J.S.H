@@ -18,7 +18,6 @@ library;
 import '../db/db.dart';
 import '../utils.dart';
 import 'auth_service.dart' show kRoleCreator;
-import 'auth_service.dart' show kRoleCreator;
 
 /// آمار یک بازه تاریخی
 class PeriodStats {
@@ -79,13 +78,16 @@ class ManagerStatsService {
 
   /// فیلتر سازنده (قانون ۴) — اکانت سازنده از لایه کوئری کنار گذاشته می‌شود
   /// تا فعالیت آزمایشی/فنی سازنده هرگز در آمار مدیریتی فروشگاه دیده نشود.
+  /// v2.5.2 — حسابرسی عمیق: فرم NULL-امن — اسناد قدیمی بدون created_by
+  /// (قبل از فاز ۲) نباید از آمار مدیر بی‌صدا بیفتند؛ فقط اسنادِ خودِ سازنده
+  /// کنار گذاشته می‌شود.
   static Future<String> _creatorExclude(String column) async {
     final db = await Db.instance();
     final rows = await db.query('users',
         columns: ['id'], where: 'role = ?', whereArgs: [kRoleCreator]);
     final ids = [for (final r in rows) r['id'] as int];
     if (ids.isEmpty) return '1 = 1';
-    return '$column NOT IN (${ids.join(',')})';
+    return '($column IS NULL OR $column NOT IN (${ids.join(',')}))';
   }
 
   /// آمار کامل یک بازه — [from]/[to] میلادی؛ null یعنی بی‌کران.
@@ -219,6 +221,10 @@ class ManagerStatsService {
 
   /// روند روزانه فروش خالص در بازه — برچسب تاریخ شمسی کوتاه.
   /// حداکثر [maxPoints] نقطه آخر بازه (بازه‌های بلند به‌صورت پنجره آخر).
+  /// v2.5.2 — حسابرسی عمیق: برگشت‌های فروش فعال هر روز هم کسر می‌شود تا
+  /// «روند روزانه فروش خالص» دقیقاً با جدول بالای خودش یکی باشد —
+  /// قبلاً فقط total−discount بود و با برگشت، از فروش خالص جدول بزرگ‌تر
+  /// نشان می‌داد («اطلاعات غلط به مدیر»).
   static Future<List<TrendPoint>> salesTrend(
     DateTime? from,
     DateTime? to, {
@@ -261,6 +267,37 @@ class ManagerStatsService {
       if (!perDay.containsKey(key)) order.add(key);
       perDay[key] = (perDay[key] ?? 0) + net;
     }
+    // v2.5.2 — کسر برگشت‌های فعال فروش از همان روزِ سند برگشت
+    final srWhere = <String>["status = 'active'", await _creatorExclude('created_by')];
+    final srArgs = <Object?>[];
+    if (from != null) {
+      srWhere.add('date >= ?');
+      srArgs.add(_dayStart(from).toIso8601String());
+    }
+    if (to != null) {
+      srWhere.add('date < ?');
+      srArgs.add(_nextDay(to).toIso8601String());
+    }
+    if (createdBy != null) {
+      srWhere.add('created_by = ?');
+      srArgs.add(createdBy);
+    }
+    final srRows = await db.query('sales_returns',
+        columns: ['date', 'goods_amount'],
+        where: srWhere.join(' AND '),
+        whereArgs: srArgs);
+    for (final r in srRows) {
+      final iso = (r['date'] ?? '') as String;
+      final d = DateTime.tryParse(iso);
+      if (d == null) continue;
+      final key = DateTime(d.year, d.month, d.day).toIso8601String();
+      if (!perDay.containsKey(key)) {
+        order.add(key);
+        perDay[key] = 0;
+      }
+      perDay[key] = (perDay[key] ?? 0) - ((r['goods_amount'] ?? 0) as int);
+    }
+    order.sort(); // برگشت ممکن است روزِ بدون فروش را هم وارد بازه کند
     // برچسب کوتاه شمسی: ۱۴۰۵/۰۹/۱۰
     String labelOf(String key) {
       final d = DateTime.tryParse(key);
