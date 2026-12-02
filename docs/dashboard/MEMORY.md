@@ -80,7 +80,9 @@
 
 ## اطلاعات ثابت
 - شرکت سازنده: آورین سگال بی همتا — ۰۹۱۳۰۳۵۶۲۵۰ — کرمان، رفسنجان، بلوار طالقانی، نبش کوچه ۵۶ و ۵۸ — avrinsegal@gmail.com
-- گیت‌هاب: https://github.com/kyanoosh27993/J.S.H — ریپو محلی: /tmp/jsh (سندباکس)
+- گیت‌هاب: https://github.com/kyanoosh27993/J.S.H — ریپو محلی سندباکس: **/home/z/my-project/jsh_app** (مسیر ثابت پس از ریست؛ مسیر قدیمی /tmp/jsh منقضی است)
+- توکن push گیت‌هاب: **خط ۳ فایل `/home/z/my-project/upload/سریال گیت هاب.txt`** به‌صورت URL درون‌خطی در دستور push؛ هرگز در git config نوشته نشود و هرگز در لاگ/خروجی چاپ نشود.
+- پوشه‌های ماندگار سندباکس: `/home/z/my-project/upload` (ورودی)، `/home/z/my-project/download` (تحویلی‌ها)، `/home/z/my-project/scripts` (اسکریپت‌ها)، `/home/z/my-project/tools/flutter` (فلاتر محلی تست). فایل پشتیبان حافظه در ریشه: `/home/z/my-project/ادامه-کار-JSH.md`
 - اکانت سوپروایزر: رمز فقط در پیام خصوصی به صاحب پروژه داده شده؛ در سورس فقط SHA-256 + نمک ثابت برنامه.
 - محدودیت سندباکس: بدون root/GTK → اجرای GUI لینوکس ممکن نیست؛ تست واقعی = تست سرتاسری میزبان (databse واقعی) روی flutter test.
 
