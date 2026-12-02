@@ -97,74 +97,21 @@ jobs:
             jsh-dashboard-setup-*.exe
           fail_on_unmatched_files: true
 
-  build-license-gen:
-    name: بیلد مولد کد فعال‌سازی — Windows exe (فاز ۱ نسخه ۲)
-    needs: [flutter-test, license-core-test]
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: windows-latest
-    defaults:
-      run:
-        working-directory: apps/license_gen
-    steps:
-      - uses: actions/checkout@v4
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          cache: true
-      - run: flutter pub get
-      - run: flutter build windows --release
-      - name: بسته‌بندی exe
-        shell: pwsh
-        run: |
-          Compress-Archive -Path build/windows/x64/runner/Release/* `
-            -DestinationPath $env:GITHUB_WORKSPACE\jsh-license-gen-windows-x64.zip -Force
-      - name: انتشار در Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: jsh-license-gen-windows-x64.zip
-          fail_on_unmatched_files: true
-
-  build-license-gen-android:
-    name: بیلد مولد کد فعال‌سازی — Android APK
-    needs: [flutter-test, license-core-test]
-    if: startsWith(github.ref, 'refs/tags/v')
+  # ═══ فاز ۲ Commercial 3.0 — امنیت لایسنس ═══
+  # مولد کد/لایسنس (license_gen) دیگر در Release عمومی منتشر نمی‌شود —
+  # ابزار صدور فقط خصوصی نزد سازنده است (معیار پرامپت: کلید خصوصی و ابزار
+  # صدور خارج از نسخه عمومی). تست هسته لایسنس نسخه ۲ به‌جای آن اجرا می‌شود.
+  license-v2-test:
+    name: تست هسته لایسنس نسخه ۲ (Ed25519)
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: apps/license_gen
+        working-directory: packages/license_v2_core
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '17'
-      - uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          # هم‌نسخه با build-android — 3.50 حداقل Gradle 9.3.1 می‌خواهد
-          flutter-version: 3.35.0
-          cache: true
-      # پلتفرم اندروید به‌صورت محلی اضافه نشده بود؛ اینجا تولید می‌شود
-      # (flutter create با وجود pubspec.yaml فقط پوشه‌های پلتفرم را می‌سازد و فایل‌های موجود را بازنویسی نمی‌کند)
-      - name: تولید پلتفرم اندروید
-        run: flutter create --platforms=android .
-      # فاز ۸ — بند ۲: flutter create آیکن پیش‌فرض می‌سازد؛ آیکن برند جایگزین می‌شود
-      # (منبع: assets/logo/mipmap-* — تولید با tools/make_icons.py)
-      - name: جایگزینی آیکن برند APK مولد کد
-        run: |
-          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            cp "$GITHUB_WORKSPACE/assets/logo/mipmap-$d/ic_launcher.png" \
-               "android/app/src/main/res/mipmap-$d/ic_launcher.png"
-          done
-      - run: flutter pub get
-      - run: flutter build apk --release
-      - name: تغییر نام APK
-        run: cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/jsh-license-gen-android.apk"
-      - name: انتشار در Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: jsh-license-gen-android.apk
-          fail_on_unmatched_files: true
+      - uses: dart-lang/setup-dart@v1
+      - run: dart pub get
+      - run: dart test
 
   build-android:
     name: بیلد Android APK (فاز ۳)

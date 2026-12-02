@@ -16,6 +16,7 @@ import '../models.dart';
 import '../repos.dart';
 import '../utils.dart';
 import 'license_service.dart';
+import 'license_v2_service.dart';
 import 'supervisor_service.dart';
 
 /// وضعیت فعال‌سازی نسخه نصب‌شده
@@ -146,9 +147,14 @@ class ActivationService {
   }
 
   /// فعال‌سازی با کد — تنها راه ورود به برنامه (بند ۴)
+  /// فاز ۲ Commercial 3.0: توکن امضاشده نسخه ۲ (JSHLIC2.) هم پذیرفته می‌شود
   /// خروجی: پیام خطای فارسی یا null در صورت موفقیت
   static Future<String?> activate(LicenseState state, String codeInput,
       {DateTime? now}) async {
+    // مسیر لایسنس نسخه ۲ — امضای دیجیتال Ed25519 (کاملاً آفلاین)
+    if (LicenseV2Service.looksLikeV2(codeInput)) {
+      return LicenseV2Service.activate(state, codeInput);
+    }
     final code = toEnglishDigits(codeInput.trim()).toUpperCase();
     if (code.isEmpty) return 'کد فعال‌سازی را وارد کنید.';
     final today = now ?? DateTime.now();

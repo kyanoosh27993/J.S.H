@@ -15,6 +15,7 @@ import 'package:shamsi_date/shamsi_date.dart' as j;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'package:activation_core/activation_core.dart';
+import 'package:license_v2_core/license_v2_core.dart' as l2;
 
 void main() {
   runApp(const GenApp());
@@ -136,6 +137,47 @@ class CodeDb {
     await f.writeAsString(sb.toString());
     return f.path;
   }
+
+  // ═══ لایسنس نسخه ۲ (Ed25519) — فاز ۲ Commercial 3.0 ═══
+  static Future<List<Map<String, Object?>>> allV2() async {
+    final db = await instance();
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS license_v2_issued (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token TEXT NOT NULL,
+        license_id TEXT NOT NULL,
+        customer TEXT DEFAULT '',
+        fingerprint TEXT DEFAULT '',
+        edition TEXT DEFAULT '',
+        platform TEXT DEFAULT '',
+        max_devices INTEGER DEFAULT 1,
+        expiry TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        kind TEXT DEFAULT 'issue'
+      );
+    ''');
+    return db.query('license_v2_issued', orderBy: 'id DESC');
+  }
+
+  static Future<void> insertV2(Map<String, Object?> row) async {
+    final db = await instance();
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS license_v2_issued (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        token TEXT NOT NULL,
+        license_id TEXT NOT NULL,
+        customer TEXT DEFAULT '',
+        fingerprint TEXT DEFAULT '',
+        edition TEXT DEFAULT '',
+        platform TEXT DEFAULT '',
+        max_devices INTEGER DEFAULT 1,
+        expiry TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        kind TEXT DEFAULT 'issue'
+      );
+    ''');
+    await db.insert('license_v2_issued', row);
+  }
 }
 
 String toFa(String s) {
@@ -182,13 +224,25 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final TabController _tabs = TabController(length: 4, vsync: this);
 
   final deviceIdCtrl = TextEditingController();
   final buyerCtrl = TextEditingController();
   final expiryCtrl = TextEditingController(text: '');
   final reinstallsCtrl = TextEditingController(text: '0');
   final noteCtrl = TextEditingController();
+
+  // لایسنس نسخه ۲ (Ed25519) — فاز ۲ Commercial 3.0
+  final v2SeedCtrl = TextEditingController(); // seed خصوصی — فقط سازنده
+  final v2CustomerCtrl = TextEditingController();
+  final v2FpCtrl = TextEditingController();
+  final v2ExpiryCtrl = TextEditingController(text: '');
+  final v2MaxDevCtrl = TextEditingController(text: '3');
+  String v2Edition = 'professional';
+  String? v2Token;
+  String? v2Error;
+  String? v2Platform = 'both';
+  List<Map<String, Object?>> v2Rows = [];
 
   String? lastCode;
   String? lastError;
@@ -199,6 +253,7 @@ class _HomePageState extends State<HomePage>
   void initState() {
     super.initState();
     _reload();
+    _reloadV2();
   }
 
   Future<void> _reload() async {
@@ -302,6 +357,234 @@ class _HomePageState extends State<HomePage>
     }
   }
 
+  // ═══ لایسنس نسخه ۲ — صدور/تمدید با امضای Ed25519 ═══
+  Future<void> _reloadV2() async {
+    try {
+      final r = await CodeDb.allV2();
+      if (mounted) setState(() => v2Rows = r);
+    } catch (_) {}
+  }
+
+  Future<void> _issueV2() async {
+    setState(() {
+      v2Token = null;
+      v2Error = null;
+    });
+    final seed = v2SeedCtrl.text.trim().toLowerCase();
+    if (seed.length != 64 || !RegExp(r'^[0-9a-f]{64}$').hasMatch(seed)) {
+      setState(() =>
+          v2Error = 'کلید خصوصی (seed) باید ۶۴ کاراکتر hex باشد — از فایل کلید مخصوص شما');
+      return;
+    }
+    final customer = v2CustomerCtrl.text.trim();
+    if (customer.isEmpty) {
+      setState(() => v2Error = 'شناسه/نام مشتری را وارد کنید');
+      return;
+    }
+    final fp = v2FpCtrl.text.trim().isEmpty
+        ? 'ANY-DEVICE' // لایسنس سیار — قید دستگاه در فعال‌سازی سمت مشتری چک می‌شود
+        : v2FpCtrl.text.trim();
+    final expiry = parseShamsi(v2ExpiryCtrl.text);
+    if (expiry == null) {
+      setState(() => v2Error = 'تاریخ پایان اعتبار را شمسی وارد کنید؛ مثال: ۱۴۰۶/۰۹/۰۴');
+      return;
+    }
+    final maxDev = int.tryParse(v2MaxDevCtrl.text.trim()) ?? 1;
+    try {
+      final kp = await l2.LicenseV2Signer.keyPairFromSeed(
+          List.generate(32, (i) =>
+              int.parse(seed.substring(i * 2, i * 2 + 2), radix: 16)));
+      final seq = v2Rows.length + 1;
+      final payload = l2.LicenseV2Payload(
+        licenseId:
+            'JSH-L-2-${DateTime.now().year}-$seq',
+        customerId: customer,
+        productId: 'JSH',
+        deviceFingerprint: fp,
+        platform: v2Platform ?? 'both',
+        edition: v2Edition,
+        features: List.from(l2.kEditionFeatures[v2Edition] ?? const []),
+        issuedAt: DateTime.now().toUtc(),
+        expiry: DateTime.utc(expiry.year, expiry.month, expiry.day, 23, 59, 59),
+        maxDevices: maxDev.clamp(1, 50),
+      );
+      final token = await l2.LicenseV2Signer.signToken(payload, kp);
+      await CodeDb.insertV2({
+        'token': token,
+        'license_id': payload.licenseId,
+        'customer': customer,
+        'fingerprint': fp,
+        'edition': v2Edition,
+        'platform': payload.platform,
+        'max_devices': payload.maxDevices,
+        'expiry': shamsi(expiry),
+        'created_at': DateTime.now().toIso8601String(),
+        'kind': 'issue',
+      });
+      setState(() => v2Token = token);
+      await _reloadV2();
+    } catch (e) {
+      setState(() => v2Error = 'خطا در صدور: $e');
+    }
+  }
+
+  Future<void> _saveV2TokenFile() async {
+    if (v2Token == null) return;
+    try {
+      final docs = await getApplicationDocumentsDirectory();
+      final f = File(p.join(docs.path,
+          'jsh_license_${DateTime.now().millisecondsSinceEpoch}.txt'));
+      await f.writeAsString(v2Token!);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('فایل لایسنس ذخیره شد:\n${f.path}')));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text('خطا: $e')));
+      }
+    }
+  }
+
+  Widget _v2Tab() {
+    return ListView(
+      padding: const EdgeInsets.all(18),
+      children: [
+        Text('صدور لایسنس امضاشده نسخه ۲ — Ed25519 (کاملاً آفلاین)',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 4),
+        Text('کلید خصوصی فقط همین‌جا استفاده می‌شود و هرگز در هیچ فایل لایسنس یا مخزنی نیست.',
+            style: TextStyle(fontSize: 11.5, color: Colors.blueGrey.shade600)),
+        const SizedBox(height: 10),
+        _field(v2SeedCtrl, 'کلید خصوصی (seed — ۶۴ کاراکتر hex از فایل کلید شما)'),
+        _field(v2CustomerCtrl, 'مشتری', hint: 'مثال: CUST-RAFSANJAN-07 یا موبایل رضایی'),
+        _field(v2FpCtrl, 'اثر انگشت دستگاه (اختیاری — خالی = لایسنس سیار)',
+            hint: 'کپی از صفحه فعال‌سازی برنامه مشتری'),
+        _field(v2ExpiryCtrl, 'پایان اعتبار (شمسی)', hint: '۱۴۰۶/۰۹/۰۴'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final m in [1, 3, 6, 12, 24])
+              OutlinedButton(
+                  onPressed: () {
+                    final now = DateTime.now();
+                    final target = DateTime(now.year, now.month + m, now.day);
+                    final jd = j.Jalali.fromDateTime(target);
+                    setState(() => v2ExpiryCtrl.text =
+                        '${jd.year}/${jd.month.toString().padLeft(2, '0')}/${jd.day.toString().padLeft(2, '0')}');
+                  },
+                  child: Text(toFa(m >= 12 ? '${m ~/ 12} سال' : '$m ماه'))),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(children: [
+          const Text('نسخه محصول:'),
+          const SizedBox(width: 10),
+          DropdownButton<String>(
+            value: v2Edition,
+            items: [
+              for (final e in l2.kLicenseV2Editions)
+                DropdownMenuItem(value: e, child: Text(e)),
+            ],
+            onChanged: (v) => setState(() => v2Edition = v ?? v2Edition),
+          ),
+          const SizedBox(width: 20),
+          const Text('پلتفرم:'),
+          const SizedBox(width: 10),
+          DropdownButton<String>(
+            value: v2Platform,
+            items: const [
+              DropdownMenuItem(value: 'both', child: Text('هر دو')),
+              DropdownMenuItem(value: 'windows', child: Text('ویندوز')),
+              DropdownMenuItem(value: 'android', child: Text('اندروید')),
+            ],
+            onChanged: (v) => setState(() => v2Platform = v),
+          ),
+        ]),
+        _field(v2MaxDevCtrl, 'حداکثر تعداد دستگاه'),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          onPressed: _issueV2,
+          icon: const Icon(Icons.enhanced_encryption),
+          label: const Text('صدور لایسنس نسخه ۲'),
+        ),
+        if (v2Error != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+                color: Colors.red.shade50,
+                borderRadius: BorderRadius.circular(8)),
+            child: Text(v2Error!, style: const TextStyle(fontSize: 13)),
+          ),
+        ],
+        if (v2Token != null) ...[
+          const SizedBox(height: 16),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.green.shade50,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.green.shade200),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('لایسنس ساخته شد و در تاریخچه ثبت شد:',
+                    style: TextStyle(fontSize: 12.5)),
+                const SizedBox(height: 8),
+                SelectableText(v2Token!,
+                    style: const TextStyle(fontSize: 11)),
+                const SizedBox(height: 10),
+                Row(children: [
+                  FilledButton.tonalIcon(
+                    onPressed: () async {
+                      await Clipboard.setData(ClipboardData(text: v2Token!));
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('توکن کپی شد')));
+                      }
+                    },
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('کپی'),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: _saveV2TokenFile,
+                    icon: const Icon(Icons.save, size: 18),
+                    label: const Text('ذخیره فایل لایسنس'),
+                  ),
+                ]),
+              ],
+            ),
+          ),
+        ],
+        const SizedBox(height: 20),
+        Text('تاریخچه لایسنس‌های نسخه ۲ (${toFa('${v2Rows.length}')})',
+            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 6),
+        for (final r in v2Rows.take(20))
+          Card(
+            child: ListTile(
+              dense: true,
+              title: Text('${r['license_id']} — ${r['customer']}'),
+              subtitle: Text(
+                  'نسخه: ${r['edition']} — انقضا: ${toFa('${r['expiry']}')} — دستگاه‌ها: ${toFa('${r['max_devices']}')}'),
+              trailing: IconButton(
+                icon: const Icon(Icons.copy, size: 18),
+                onPressed: () async {
+                  await Clipboard.setData(
+                      ClipboardData(text: '${r['token']}'));
+                },
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   void dispose() {
     _tabs.dispose();
@@ -310,6 +593,11 @@ class _HomePageState extends State<HomePage>
     expiryCtrl.dispose();
     reinstallsCtrl.dispose();
     noteCtrl.dispose();
+    v2SeedCtrl.dispose();
+    v2CustomerCtrl.dispose();
+    v2FpCtrl.dispose();
+    v2ExpiryCtrl.dispose();
+    v2MaxDevCtrl.dispose();
     super.dispose();
   }
 
@@ -322,6 +610,7 @@ class _HomePageState extends State<HomePage>
           controller: _tabs,
           tabs: const [
             Tab(text: 'تولید کد'),
+            Tab(text: 'لایسنس نسخه ۲'),
             Tab(text: 'تاریخچه کدها'),
             Tab(text: 'راهنما'),
           ],
@@ -331,6 +620,7 @@ class _HomePageState extends State<HomePage>
         controller: _tabs,
         children: [
           _generateTab(),
+          _v2Tab(),
           _historyTab(),
           _helpTab(),
         ],

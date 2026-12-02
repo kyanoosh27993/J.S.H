@@ -12,6 +12,8 @@ dependencies:
   # موتور کد فعال‌سازی — مشترک با برنامه جانبی تولید کد (فاز ۱)
   activation_core:
     path: ../../packages/activation_core
+  license_v2_core:
+    path: ../../packages/license_v2_core
   # شناسه دستگاه اندروید (ANDROID_ID) برای فعال‌سازی — فاز ۱
   android_id: ^0.4.0
   device_info_plus: ^10.1.2

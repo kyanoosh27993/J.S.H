@@ -1,0 +1,16 @@
+name: license_v2_core
+description: >-
+  هسته لایسنس نسخه ۲ پروژه J.S.H — امضای دیجیتال نامتقارن Ed25519.
+  کلید خصوصی فقط نزد سازنده است؛ این پکیج فقط کلید عمومی دارد و
+  صرفاً اعتبار امضا را بررسی می‌کند. کاملاً آفلاین.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  cryptography: ^2.7.0
+
+dev_dependencies:
+  test: ^1.24.0
