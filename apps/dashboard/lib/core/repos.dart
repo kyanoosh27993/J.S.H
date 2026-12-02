@@ -766,6 +766,10 @@ class InvoiceRepo {
       final disc = discount > 0 ? discount : (existing.first['discount'] ?? 0) as int;
       final upd = <String, Object?>{
         'total': total,
+        // نسخه ۲.۵.۱ — رفع باگ حسابداری: تخفیفِ پاس‌شده در شاخه به‌روزرسانی
+        // فقط برای محاسبه مانده به‌کار می‌رفت و هرگز در سند ذخیره نمی‌شد؛
+        // نتیجه: پیش‌فاکتورِ موجود تخفیف را نشان نمی‌داد و مبلغ نهایی غلط بود
+        'discount': disc,
         'paid': paid,
         // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
         'remaining': InvoiceRepo.remainingOf(

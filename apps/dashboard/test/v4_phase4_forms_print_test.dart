@@ -204,6 +204,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
   }
 
+  /// فلاتر ۳.۳۵ — دکمه‌های *.icon زیرکلاس خصوصی می‌سازند و byType دقیق
+  /// نمی‌گیرد؛ جستجو با پیش‌داده «is Type» (زیرکلاس‌ها هم می‌گیرند)
+  Finder outlinedBtn(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byWidgetPredicate((w) => w is OutlinedButton));
+  Finder filledBtn(String label) => find.ancestor(
+      of: find.text(label),
+      matching: find.byWidgetPredicate((w) => w is FilledButton));
+
   Uint8List expectPdf(Uint8List bytes, String tag) {
     expect(bytes.lengthInBytes, greaterThan(800),
         reason: '$tag — بایت خالی/کم');
@@ -495,7 +504,7 @@ void main() {
       await tester.enterText(find.byType(TextFormField).first, '1000000');
 
       // مقصد وجه — دیالوگ انتخاب صندوق (گارد: بازگشت نقدی بدون مقصد ثبت نمی‌شود)
-      final destBtn = find.widgetWithText(OutlinedButton, 'مقصد وجه');
+      final destBtn = outlinedBtn('مقصد وجه');
       for (var i = 0; i < 6 && destBtn.evaluate().isEmpty; i++) {
         await tester.drag(find.byType(ListView).first, const Offset(0, -260));
         await tester.pump(const Duration(milliseconds: 150));
@@ -514,11 +523,12 @@ void main() {
           (await db.query('cashboxes', limit: 1)).first['name']))!;
       await tester.tap(find.text('$cashName').last);
       await tester.pump(const Duration(milliseconds: 250));
-      await tester.tap(find.widgetWithText(FilledButton, 'تایید'));
+      await tester.tap(filledBtn('تایید').first,
+          warnIfMissed: true);
       await tester.pump(const Duration(milliseconds: 250));
 
       // ListView فرم children را تنبل می‌سازد — اسکرول تا ساخته‌شدن پایین فرم
-      final btn = find.widgetWithText(FilledButton, 'ثبت برگشت از فروش');
+      final btn = filledBtn('ثبت برگشت از فروش');
       final reasonField =
           find.widgetWithText(TextField, 'دلیل برگشت (الزامی)');
       for (var i = 0; i < 6 && btn.evaluate().isEmpty; i++) {
@@ -616,7 +626,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
 
       // اعتباری — پیش‌فرض؛ فقط دلیل (ListView تنبل — اسکرول تا ساختن پایین)
-      final btn = find.widgetWithText(FilledButton, 'ثبت برگشت از خرید');
+      final btn = filledBtn('ثبت برگشت از خرید');
       for (var i = 0; i < 6 && btn.evaluate().isEmpty; i++) {
         await tester.drag(find.byType(ListView).first, const Offset(0, -280));
         await tester.pump(const Duration(milliseconds: 150));
@@ -710,8 +720,7 @@ void main() {
             () => Future.delayed(const Duration(milliseconds: 250)));
         await tester.pump(const Duration(milliseconds: 20));
       }
-      expect(find.widgetWithText(OutlinedButton, 'ثبت برگشت از فروش'),
-          findsOneWidget);
+      expect(outlinedBtn('ثبت برگشت از فروش'), findsOneWidget);
       // سند برگشتِ ثبت‌شده در گروه ۳ در لیست دیده می‌شود
       expect(find.textContaining('قطعه معیوب بود'), findsWidgets);
 
@@ -726,8 +735,7 @@ void main() {
             () => Future.delayed(const Duration(milliseconds: 250)));
         await tester.pump(const Duration(milliseconds: 20));
       }
-      expect(find.widgetWithText(OutlinedButton, 'ثبت برگشت از خرید'),
-          findsOneWidget);
+      expect(outlinedBtn('ثبت برگشت از خرید'), findsOneWidget);
       expect(find.textContaining('لمس ایراد فنی داشت'), findsWidgets);
     });
   });

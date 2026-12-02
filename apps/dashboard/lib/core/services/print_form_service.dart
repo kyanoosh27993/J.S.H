@@ -527,10 +527,12 @@ class PrintFormService {
             x: 55, y: 76, w: 42, h: 4),
         lb('lfield', label: 'وجه بازگشتی', value: '{refund_amount}',
             x: 55, y: 80, w: 42, h: 4, bold: true),
+        // نسخه ۲.۵.۱ — امضای فروشگاه از تصویر ثبت‌شده برنامه چاپ می‌شود (بدون کادر)
+        lb('sign_seller', x: 4, y: 86.5, w: 30, h: 6.5),
+        lb('text', value: 'امضای فروشگاه',
+            x: 4, y: 93, w: 30, h: 3, fontSize: 8.5),
         lb('text', value: 'امضای مشتری: ............................................',
             x: 55, y: 90, w: 42, h: 4.5),
-        lb('text', value: 'امضای فروشگاه: ............................................',
-            x: 4, y: 90, w: 42, h: 4.5),
       ];
 
   /// فاز ۵ — قالب پیش‌فرض «برگشت از خرید» — آینه فروشنده
@@ -607,7 +609,7 @@ class PrintFormService {
             x: 51, y: 36.5, w: 45, h: 3.5),
         lb('text', value: 'کد یا رمز :  ......................................',
             x: 4, y: 36.5, w: 45, h: 3.5),
-        lb('text', value: 'محل درج پترن دستگاه پذیرش شده',
+        lb('text', value: 'پترن قفل دستگاه پذیرش شده',
             x: 30, y: 40.8, w: 40, h: 3.4, fontSize: 9),
         lb('pattern', x: 38, y: 44.2, w: 24, h: 14, fontSize: 9),
         lb('lfield', label: 'عیب دستگاه', value: '{defect}',
@@ -880,6 +882,11 @@ class PrintFormService {
     final pageFormat = t.page == 'a5' ? PdfPageFormat.a5 : PdfPageFormat.a4;
     final m = t.margins;
     final doc = pw.Document();
+    // نسخه ۲.۵.۱ — مختصات بلوک‌ها نسبت به «ناحیه محتوا» (کاغذ − حاشیه‌ها)
+    // تا حاشیه سفید دورتادور همیشه حفظ شود و هیچ بلوکی (به‌ویژه پانویس مهر/امضا)
+    // زیر حاشیه نرود و در چاپ بریده نشود (بند چاپ صاحب برنامه)
+    final contentW = pageFormat.width - (m[2] + m[3]);
+    final contentH = pageFormat.height - (m[0] + m[1]);
 
     pw.Widget imageFor(PrintBlock b) {
       final pw.MemoryImage? img = switch (b.type) {
@@ -888,16 +895,9 @@ class PrintFormService {
         'sign_seller' => sellerImg,
         _ => null,
       };
-      if (img == null) {
-        return pw.Container(
-          alignment: pw.Alignment.center,
-          child: pw.Text('(تصویر ${blockTypeLabels[b.type] ?? b.type} ثبت نشده)',
-              style: pw.TextStyle(
-                  font: PdfService.regularFont,
-                  fontSize: 8,
-                  color: PdfColors.grey600)),
-        );
-      }
+      // نسخه ۲.۵.۱ — تصویر ثبت‌نشده در خروجی چاپی «فضای خالی» می‌ماند؛
+      // نه متن راهنما و نه کادر (قانون طلایی: هیچ محتوای استاتیک در چاپ)
+      if (img == null) return pw.SizedBox();
       return pw.Image(img, fit: pw.BoxFit.contain);
     }
 
@@ -915,20 +915,11 @@ class PrintFormService {
         case 'sign_seller':
           return imageFor(b);
         case 'sign_customer':
+          // نسخه ۲.۵.۱ — امضای ثبت‌شده مشتری بی‌کادر چاپ می‌شود؛ در نبودِ
+          // تصویر، فضای خالی برای امضای دست‌نویس می‌ماند (هیچ خط‌کشی در چاپ)
           return custImg != null
               ? pw.Image(custImg, fit: pw.BoxFit.contain)
-              : pw.Container(
-                  decoration: pw.BoxDecoration(
-                    border: pw.Border.all(color: PdfColors.grey500, width: 0.7),
-                  ),
-                  alignment: pw.Alignment.bottomCenter,
-                  padding: const pw.EdgeInsets.only(bottom: 3),
-                  child: pw.Text('امضای مشتری',
-                      style: pw.TextStyle(
-                          font: PdfService.regularFont,
-                          fontSize: size - 1,
-                          color: PdfColors.grey600)),
-                );
+              : pw.SizedBox();
         case 'qr':
           // نسخه ۳ — فاز ۲ (بند ۱۱): QR سند دقیقاً شامل شماره سفارش و
           // شماره پیش‌فاکتور/فاکتور است (قالب JSH-DOC|RCP:…|PRE:…|INV:…)
@@ -943,25 +934,55 @@ class PrintFormService {
           );
         case 'text':
           // v0.14.3 — متن تایپی هم از توکن‌های {…} پشتیبانی می‌کند (اقرارنامه‌های فرم‌های ورد)
+          // نسخه ۲.۵.۱ — پاراگراف چندخطی با چینش راست → جاستیفای تا لبه‌ها
+          // (بند صاحب برنامه: نوشتارها جاستیفای و شرینک‌توفیت باشند)
           final interpolated = _interpolate(b.value, data);
+          final isMultiline = interpolated.contains('\n') || interpolated.length > 80;
+          final effectiveAlign = (align == pw.TextAlign.right && isMultiline)
+              ? pw.TextAlign.justify
+              : align;
           return interpolated.contains('✓')
               ? mixedSymbolText(interpolated,
                   pw.TextStyle(
                       font: font, fontSize: size, lineSpacing: size * 0.6))
               : pw.Text(interpolated,
-                  textAlign: align,
+                  textAlign: effectiveAlign,
                   style: pw.TextStyle(
                       font: font, fontSize: size, lineSpacing: size * 0.6));
         case 'field':
           final resolved = data[b.value] ?? '';
-          return pw.Text(resolved,
-              textAlign: align,
-              style: pw.TextStyle(font: font, fontSize: size));
+          // نسخه ۲.۵.۱ — شرینک‌توفیت: متن طولانی به‌جای بریده‌شدن، کوچک می‌شود
+          if (resolved.isEmpty) return pw.SizedBox();
+          return pw.FittedBox(
+            fit: pw.BoxFit.scaleDown,
+            alignment: align == pw.TextAlign.center
+                ? pw.Alignment.center
+                : align == pw.TextAlign.left
+                    ? pw.Alignment.centerLeft
+                    : pw.Alignment.centerRight,
+            child: pw.Text(resolved,
+                style: pw.TextStyle(font: font, fontSize: size)),
+          );
         case 'lfield':
           // v0.14.3 — فیلد برچسب‌دار: «برچسب: مقدار» مطابق سطرهای فایل ورد
-          return pw.Text('${b.label}: ${_interpolate(data[b.value] ?? '', data)}',
-              textAlign: align,
-              style: pw.TextStyle(font: font, fontSize: size));
+          // نسخه ۲.۵.۱ — برچسب خالی → فقط مقدار (بدون دونقطه)
+          // نسخه ۲.۵.۱ — شرینک‌توفیت تک‌خطی
+          final lfieldText = b.label.isEmpty
+              ? _interpolate(data[b.value] ?? '', data)
+              : '${b.label}: ${_interpolate(data[b.value] ?? '', data)}';
+          if (lfieldText.trim().isEmpty || lfieldText.trim() == ':') {
+            return pw.SizedBox();
+          }
+          return pw.FittedBox(
+            fit: pw.BoxFit.scaleDown,
+            alignment: align == pw.TextAlign.center
+                ? pw.Alignment.center
+                : align == pw.TextAlign.left
+                    ? pw.Alignment.centerLeft
+                    : pw.Alignment.centerRight,
+            child: pw.Text(lfieldText,
+                style: pw.TextStyle(font: font, fontSize: size)),
+          );
         case 'pattern':
           // v0.14.3 — پترن قفل: هم به صورت گراف (شبکه ۳×۳ با ترتیب مسیر)
           // و هم به صورت رشته‌ای از اعداد — مطابق فایل ورد
@@ -1121,10 +1142,10 @@ class PrintFormService {
           // راست: محل لوگو | وسط: محل نام شرکت | چپ: محل تاریخ و شماره فاکتور
           // + خط «بنام خدا» بالای آن — با داده واقعی فروشگاه اگر ثبت شده باشد
           final shopName = data['{shop_name}'] ?? '';
-          pw.Widget lhBox(pw.Widget child, {pw.Alignment al =
-              pw.Alignment.center}) => pw.Container(
-              decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.grey600, width: 0.9)),
+          // نسخه ۲.۵.۱ — هیچ کادر راهنما در خروجی چاپی رسم نمی‌شود؛ خانه‌های
+          // بی‌داده فضای خالی می‌مانند (قانون طلایی: چاپ فقط از داده واقعی)
+          pw.Widget lhBox(pw.Widget child,
+              {pw.Alignment al = pw.Alignment.center}) => pw.Container(
               alignment: al,
               padding: const pw.EdgeInsets.all(2),
               child: child);
@@ -1151,33 +1172,21 @@ class PrintFormService {
             // همه ارتفاع را می‌بلعد و خانه‌ها را بیرون می‌برد)
             pw.Container(
               alignment: pw.Alignment.center,
-              child: pw.Container(
-                decoration: pw.BoxDecoration(
-                    border:
-                        pw.Border.all(color: PdfColors.grey600, width: 0.9)),
-                padding: const pw.EdgeInsets.symmetric(
-                    horizontal: 10, vertical: 1.5),
-                child: pw.Text('بنام خدا',
-                    style: pw.TextStyle(
-                        font: PdfService.boldFont, fontSize: size - 0.5)),
-              ),
+              child: pw.Text('بنام خدا',
+                  style: pw.TextStyle(
+                      font: PdfService.boldFont, fontSize: size - 0.5)),
             ),
             pw.SizedBox(height: 3),
-            // نسخه ۳ — فاز ۲: ارتفاع قطعی ردیف سربرگ
+            // نسخه ۳ — فاز ۲: ارتفاع قطعی ردیف سربرگ — نسخه ۲.۵.۱ نسبت به ناحیه محتوا
             pw.SizedBox(
-                height: (b.h / 100 * pageFormat.height) - (size + 11),
+                height: (b.h / 100 * contentH) - (size + 11),
                 child: pw.Row(
                     crossAxisAlignment: pw.CrossAxisAlignment.center,
                     children: [
               pw.Expanded(
                 child: lhBox(logoImg != null
                     ? pw.Image(logoImg, fit: pw.BoxFit.contain)
-                    : pw.Text('محل درج لوگو شرکت',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                            font: PdfService.regularFont,
-                            fontSize: size - 1,
-                            color: PdfColors.grey700))),
+                    : pw.SizedBox()),
               ),
               pw.SizedBox(width: 4),
               pw.Expanded(
@@ -1186,29 +1195,14 @@ class PrintFormService {
                         textAlign: pw.TextAlign.center,
                         style: pw.TextStyle(
                             font: PdfService.boldFont, fontSize: size + 1))
-                    : pw.Text('محل درج نام شرکت',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                            font: PdfService.regularFont,
-                            fontSize: size - 1,
-                            color: PdfColors.grey700))),
+                    : pw.SizedBox()),
               ),
               pw.SizedBox(width: 4),
               pw.Expanded(
                 child: lhBox(
                   pw.Column(
                       mainAxisAlignment: pw.MainAxisAlignment.center,
-                      children: dateBoxLines.isEmpty
-                          ? [
-                              pw.Text('محل تاریخ و شماره فاکتور',
-                                  textAlign: pw.TextAlign.center,
-                                  style: pw.TextStyle(
-                                      font: PdfService.regularFont,
-                                      fontSize: size - 1,
-                                      color: PdfColors.grey700))
-                            ]
-                          : dateBoxLines,
-                    ),
+                      children: dateBoxLines),
                   al: pw.Alignment.center,
                 ),
               ),
@@ -1222,43 +1216,32 @@ class PrintFormService {
           final shopMobile2 = data['{shop_mobile}'] ?? '';
           final qrContent = _docQrData(data);
           pw.Widget lhBox2(pw.Widget child) => pw.Container(
-              decoration: pw.BoxDecoration(
-                  border: pw.Border.all(color: PdfColors.grey600, width: 0.9)),
               alignment: pw.Alignment.center,
               padding: const pw.EdgeInsets.all(2),
               child: child);
           return pw.SizedBox(
-              height: b.h / 100 * pageFormat.height,
+              height: b.h / 100 * contentH,
               child: pw.Row(
                   crossAxisAlignment: pw.CrossAxisAlignment.center,
                   children: [
+            // نسخه ۲.۵.۱ — مهر فروشگاه با داده واقعی و بدون کادر چاپ می‌شود
             pw.Expanded(
               child: lhBox2(stampImg != null
                   ? pw.Image(stampImg, fit: pw.BoxFit.contain)
-                  : pw.Text('محل درج مهر شرکت',
-                      textAlign: pw.TextAlign.center,
-                      style: pw.TextStyle(
-                          font: PdfService.regularFont,
-                          fontSize: size - 1,
-                          color: PdfColors.grey700))),
+                  : pw.SizedBox()),
             ),
             pw.SizedBox(width: 4),
             pw.Expanded(
               child: lhBox2(pw.Column(
                   mainAxisAlignment: pw.MainAxisAlignment.center,
                   children: [
-                    pw.Text(shopAddr2.isNotEmpty
-                        ? 'آدرس و شماره تلفن'
-                        : 'محل درج آدرس و شماره تلفن',
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                            font: shopAddr2.isNotEmpty
-                                ? PdfService.boldFont
-                                : PdfService.regularFont,
-                            fontSize: size - 1.5,
-                            color: shopAddr2.isNotEmpty
-                                ? PdfColors.black
-                                : PdfColors.grey700)),
+                    if (shopAddr2.isNotEmpty)
+                      pw.Text('آدرس و شماره تلفن',
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(
+                              font: PdfService.boldFont,
+                              fontSize: size - 1.5,
+                              color: PdfColors.black)),
                     if (shopAddr2.isNotEmpty)
                       pw.Text(shopAddr2,
                           textAlign: pw.TextAlign.center,
@@ -1282,12 +1265,7 @@ class PrintFormService {
                       barcode: pw.Barcode.qrCode(),
                       data: qrContent,
                       color: PdfColors.black)
-                  : pw.Text('محل درج QR code',
-                      textAlign: pw.TextAlign.center,
-                      style: pw.TextStyle(
-                          font: PdfService.regularFont,
-                          fontSize: size - 1,
-                          color: PdfColors.grey700))),
+                  : pw.SizedBox()),
             ),
           ]));
         case 'totals':
@@ -1405,12 +1383,17 @@ class PrintFormService {
 
     final stackChildren = <pw.Widget>[];
     for (final b in t.blocks) {
+      // کلیپ به ناحیه محتوا — y/h هرگز از حاشیه‌ها بیرون نمی‌زند
+      final left = (b.x / 100 * contentW).clamp(0.0, contentW);
+      final top = (b.y / 100 * contentH).clamp(0.0, contentH);
+      final w = (b.w / 100 * contentW).clamp(0.0, contentW - left);
+      final h = (b.h / 100 * contentH).clamp(0.0, contentH - top);
       stackChildren.add(pw.Positioned(
-        left: b.x / 100 * pageFormat.width,
-        top: b.y / 100 * pageFormat.height,
+        left: left,
+        top: top,
         child: pw.SizedBox(
-          width: b.w / 100 * pageFormat.width,
-          height: b.h / 100 * pageFormat.height,
+          width: w,
+          height: h,
           child: boxFor(b),
         ),
       ));
@@ -1662,8 +1645,10 @@ class PrintFormService {
       '{tax}': taxPercent > 0 ? moneyToman(tax) : '',
       '{paid}': paid > 0 ? moneyToman(paid) : '',
       '{remaining}': moneyToman(remaining),
-      // بند ۴ — فیکس واقعی: مبلغ نهایی = پس از تخفیف (+مالیات) — قبلاً total خام بود
-      '{net}': moneyToman(remaining),
+      // بند ۴ — مبلغ نهایی = جمع − تخفیف (+ مالیات) — پیش از کسر پرداخت‌ها؛
+      // قبلاً اشتباهاً «مانده» (پس از کسر پرداخت) چاپ می‌شد و فاکتور تسویه‌شده
+      // «مبلغ نهایی: ۰» می‌گرفت (رفع نسخه ۲.۵.۱)
+      '{net}': moneyToman(taxable + tax),
       '{note}': '${inv['note'] ?? ''}',
       // سربرگ فروشگاه — نسخه ۳ فاز ۲
       '{pre_invoice_number}': '',

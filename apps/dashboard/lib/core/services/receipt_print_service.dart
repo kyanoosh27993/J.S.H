@@ -76,13 +76,10 @@ class ReceiptPrintService {
 
     pw.Widget qrBox({double size = 40}) {
       if (ticket.code.isEmpty) return pw.SizedBox();
-      return pw.Container(
+      // نسخه ۲.۵.۱ — QR بدون کادر (قانون صاحب برنامه: هیچ خط‌کشی در چاپ)
+      return pw.SizedBox(
         width: size,
         height: size,
-        padding: const pw.EdgeInsets.all(2),
-        decoration: pw.BoxDecoration(
-          border: pw.Border.all(color: PdfColors.grey500, width: 0.6),
-        ),
         child: pw.BarcodeWidget(
           barcode: pw.Barcode.qrCode(),
           data: ticket.code,
