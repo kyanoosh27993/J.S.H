@@ -3,6 +3,7 @@
 /// + حذف خودکار بک‌آپ‌های اتوماتیک بعد از ۳۰ روز + بازیابی و حذف با هشدار
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -11,6 +12,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../db/db.dart';
 import '../repos.dart';
+import 'file_guard.dart';
+import 'service_guard.dart';
 
 enum BackupKind { manual, auto }
 
@@ -58,6 +61,7 @@ class RestoreReport {
   final int attachmentsRestored; // تعداد فایل عکس/سند بازیابی‌شده
   final bool attachmentsMirrorFound;
   final List<String> warnings;
+  final int attachmentsSkipped; // فایل‌های ردشده (مسیر نامعتبر/پسوند ممنوع/دست‌کاری)
 
   RestoreReport({
     required this.integrityOk,
@@ -65,6 +69,7 @@ class RestoreReport {
     required this.attachmentsRestored,
     required this.attachmentsMirrorFound,
     required this.warnings,
+    this.attachmentsSkipped = 0,
   });
 }
 
@@ -156,16 +161,44 @@ class BackupService {
   }
 
   /// بازیابی کامل فایل‌های اتچ از آینه بک‌آپ به پوشه برنامه — برگرداندن تعداد
+  /// فاز ۱ Commercial 3.0: گارد مسیر امن (Path Traversal / Zip Slip) + پسوند
+  /// مجاز + راستی‌آزمایی مانیفست هش — فایل دست‌کاری‌شده بازیابی نمی‌شود.
   static Future<int> _restoreAttachments(String backupPath) async {
     final mirror = _mirrorFor(backupPath);
     if (mirror == null || !await Directory(mirror).exists()) return 0;
     final docs = await getApplicationDocumentsDirectory();
     final destRoot = p.join(docs.path, 'attachments');
     var restored = 0;
+    // مانیفست (اختیاری — بک‌آپ‌های قدیمی بدون آن هم بازیابی می‌شوند)
+    Map<String, String>? manifest;
+    try {
+      final mf = File(p.join(mirror, '_manifest.json'));
+      if (await mf.exists()) {
+        manifest = await _parseManifest(await mf.readAsString());
+      }
+    } catch (_) {}
     await for (final e in Directory(mirror).list(recursive: true)) {
       if (e is! File) continue;
       final rel = p.relative(e.path, from: mirror);
-      final dest = File(p.join(destRoot, rel));
+      if (p.basename(rel) == '_manifest.json') continue;
+      // گارد ۱ — مسیر امن: هرگز خارج از ریشه اتچمنتها نمی‌نویسیم
+      final destPath = SafePath.resolve(destRoot, rel);
+      if (destPath == null) continue;
+      // گارد ۲ — پسوند مجاز: اجرایی/اسکریپت هرگز بازیابی نمی‌شود
+      if (!FileGuard.extensionAllowed(rel)) continue;
+      // گارد ۳ — مانیفست هش: محتوای دست‌کاری‌شده رد می‌شود
+      if (manifest != null) {
+        final expected = manifest[rel.replaceAll('\\', '/')];
+        if (expected != null) {
+          try {
+            final actual = FileGuard.hashBytes(await e.readAsBytes());
+            if (actual != expected) continue;
+          } catch (_) {
+            continue;
+          }
+        }
+      }
+      final dest = File(destPath);
       try {
         await dest.parent.create(recursive: true);
         // فقط اگر فایل مقصد موجود نیست یا کوتاه‌تر است (جلوگیری از بازنویسی جدیدتر)
@@ -177,6 +210,20 @@ class BackupService {
       } catch (_) {}
     }
     return restored;
+  }
+
+  static Future<Map<String, String>> _parseManifest(String raw) async {
+    final out = <String, String>{};
+    try {
+      // بدون import jsonDecode مستقیم — json از dart:convert
+      final decoded = jsonDecode(raw);
+      if (decoded is Map && decoded['files'] is Map) {
+        (decoded['files'] as Map).forEach((k, v) {
+          if (k is String && v is String) out[k] = v;
+        });
+      }
+    } catch (_) {}
+    return out;
   }
 
   /// پوشه بک‌آپ: انتخاب کاربر از تنظیمات؛ پیش‌فرض: اسناد/JSH_backups
@@ -253,7 +300,28 @@ class BackupService {
         copied++;
       } catch (_) {}
     }
+    // فاز ۱ — مانیفست هش کل آینه (ضد دست‌کاری در بازیابی)
+    try {
+      await _writeMirrorManifest(destRoot);
+    } catch (_) {}
     return copied;
+  }
+
+  /// نوشتن `_manifest.json` در ریشه آینه — نام نسبی → sha256 محتوا
+  static Future<void> _writeMirrorManifest(String mirrorRoot) async {
+    final dir = Directory(mirrorRoot);
+    if (!await dir.exists()) return;
+    final map = <String, String>{};
+    await for (final e in dir.list(recursive: true)) {
+      if (e is! File) continue;
+      final rel = p.relative(e.path, from: mirrorRoot).replaceAll('\\', '/');
+      if (rel == '_manifest.json') continue;
+      try {
+        map[rel] = FileGuard.hashBytes(await e.readAsBytes());
+      } catch (_) {}
+    }
+    final mf = File(p.join(mirrorRoot, '_manifest.json'));
+    await mf.writeAsString(jsonEncode({'version': 1, 'files': map}));
   }
 
   /// بک‌آپ دستی با نام و پیام نتیجه
@@ -321,6 +389,8 @@ class BackupService {
   /// اتمیک: ابتدا در فایل موقت کپی و سپس rename — قطع وسط کار بانک را خراب نمی‌کند
   /// خروجی: گزارش شفاف شمارش رکوردها/اتچمنتها برای نمایش به کاربر
   static Future<RestoreReport> restoreBackup(String path) async {
+    // فاز ۱ — گارد مجوز در لایه سرویس (نه فقط مخفی‌کردن دکمه)
+    await ServiceGuard.require('page.dbmanager', 'بازیابی بک‌آپ');
     final f = File(path);
     if (!await f.exists()) throw Exception('فایل بک‌آپ یافت نشد');
     // گام ۱ — سلامت فایل قبل از هر تغییری؛ اگر خراب بود هیچ‌چیز دست نمی‌خورد
@@ -376,6 +446,8 @@ class BackupService {
   /// در db.dart) + جدول‌های حسابداری v0.15 + اجرا در یک تراکنش تا نیمه‌کاره نماند.
   /// کاربران، مجوزها و وضعیت لایسنس حفظ می‌شوند (برنامه فعال و لاگین می‌ماند).
   static Future<void> wipeAllData() async {
+    // فاز ۱ — پاک‌سازی کامل فقط با سوپروایزر/سازنده — گارد در سرویس
+    await ServiceGuard.requireSupervisor('پاک‌سازی کامل دیتابیس');
     final db = await Db.instance();
     // v0.15.1 — ترتیب FK-امن کامل: inventory_moves.ticket_id به tickets
     // ارجاع دارد و باید قبل از tickets حذف شود (علت خطای پاک‌سازی)

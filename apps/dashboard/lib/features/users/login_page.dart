@@ -6,6 +6,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
+import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
 import '../../shared/widgets/app_text.dart';
 
@@ -54,7 +55,111 @@ class _LoginPageState extends State<LoginPage> {
       });
       return;
     }
+    // فاز ۱ Commercial 3.0 — تغییر رمز اجباری پس از ورود با رمز پیش‌فرض
+    if (widget.session.mustChangePassword) {
+      final changed = await _forceChangePassword();
+      if (!changed) {
+        // بدون تغییر رمز ادامه ممکن نیست — خروج از نشست و پیام
+        await widget.session.logout();
+        if (!mounted) return;
+        setState(() {
+          busy = false;
+          error = 'ادامه برنامه فقط با تغییر رمز پیش‌فرض ممکن است.';
+        });
+        return;
+      }
+      widget.session.mustChangePassword = false;
+    }
+    if (!mounted) return;
+    setState(() => busy = false);
     widget.onLoggedIn();
+  }
+
+  /// دیالوغ غیرقابل‌بستن تغییر رمز — خروجی true فقط پس از تغییر موفق
+  Future<bool> _forceChangePassword() async {
+    final c1 = TextEditingController();
+    final c2 = TextEditingController();
+    String? dlgErr;
+    var dlgBusy = false;
+    final ok = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black87,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
+        Future<void> doChange() async {
+          if (dlgBusy) return; // ضد ثبت چندباره
+          final p1 = c1.text.trim();
+          final p2 = c2.text.trim();
+          if (p1.length < 6) {
+            setD(() => dlgErr = 'رمز باید حداقل ۶ نویسه باشد');
+            return;
+          }
+          if (p1 != p2) {
+            setD(() => dlgErr = 'تکرار رمز مطابقت ندارد');
+            return;
+          }
+          if (p1 == 'admin') {
+            setD(() => dlgErr = 'رمز جدید نمی‌تواند admin باشد');
+            return;
+          }
+          setD(() => dlgBusy = true);
+          final err = await UserRepo.setPassword(
+              id: widget.session.currentUser!.id, password: p1);
+          setD(() => dlgBusy = false);
+          Navigator.of(ctx).pop(err == null);
+        }
+
+        final p = Theme.of(ctx).colorScheme;
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('تغییر رمز اجباری'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('شما با رمز پیش‌فرض وارد شده‌اید؛ برای امنیت فروشگاه '
+                    'باید رمز مدیر را تغییر دهید تا ادامه دهید.',
+                    style: TextStyle(fontSize: 12.5, color: p.outline)),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: c1,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'رمز جدید (حداقل ۶ نویسه)'),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: c2,
+                  obscureText: true,
+                  decoration:
+                      const InputDecoration(labelText: 'تکرار رمز جدید'),
+                ),
+                if (dlgErr != null) ...[
+                  const SizedBox(height: 8),
+                  Text(dlgErr!,
+                      style: const TextStyle(color: Colors.red, fontSize: 12)),
+                ],
+              ],
+            ),
+            actions: [
+              FilledButton.icon(
+                onPressed: dlgBusy ? null : doChange,
+                icon: dlgBusy
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.lock_reset),
+                label: const Text('تغییر رمز و ادامه'),
+              ),
+            ],
+          ),
+        );
+      }),
+    );
+    c1.dispose();
+    c2.dispose();
+    return ok == true;
   }
 
   @override

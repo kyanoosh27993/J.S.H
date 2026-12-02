@@ -40,8 +40,13 @@ class AppSession {
     final (u, err) = await AuthService.login(username, password);
     if (err.isNotEmpty || u == null) return err;
     currentUser = u;
+    // فاز ۱ Commercial 3.0 — ورود با رمز پیش‌فرض admin → تغییر رمز اجباری
+    mustChangePassword = AuthService.lastLoginWasDefault;
     return null;
   }
+
+  /// فاز ۱ — تغییر رمز اجباری پس از ورود با رمز پیش‌فرض (admin/admin)
+  bool mustChangePassword = false;
 
   /// خروج کاربر جاری
   Future<void> logout() async {

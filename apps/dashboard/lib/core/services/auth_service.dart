@@ -157,13 +157,50 @@ class AuthService {
   static const String defaultAdminUsername = 'admin';
   static const String defaultAdminPassword = 'admin';
 
-  // قفل تلاش‌های ناموفق — فقط در حافظه نشست (الگوی سوپروایزر)
+  // قفل تلاش‌های ناموفق — حافظه برای نمایش + پایدار در DB (فاز ۱ Commercial 3.0)
+  // ری‌استارت برنامه دیگر قفل را دور نمی‌زند: حقیقت از ستون‌های
+  // users.failed_attempts / users.locked_until خوانده می‌شود.
   static int _fails = 0;
   static DateTime? _lockedUntil;
+
+  /// آخرین ورود موفق با رمز پیش‌فرض admin/admin بود؟ → UI باید تغییر رمز اجباری بگیرد
+  static bool lastLoginWasDefault = false;
 
   static bool get isLockedNow =>
       _lockedUntil != null && DateTime.now().isBefore(_lockedUntil!);
   static int get failCount => _fails;
+
+  /// شبیه‌سازی ری‌استارت برنامه برای تست — فقط حافظه پاک می‌شود؛
+  /// قفل پایدار در DB باقی می‌ماند و باید آن را دور بزند.
+  static void resetInMemoryStateForTest() {
+    _fails = 0;
+    _lockedUntil = null;
+    lastLoginWasDefault = false;
+  }
+
+  /// مقایسه زمان‌ثابت رشته‌ها (فاز ۱ — ضد حمله زمان‌سنجی)
+  static bool fixedTimeEquals(String a, String b) {
+    // طول مؤثر ثابت = بزرگ‌ترِ دو طول؛ تفاوت طول فقط از طریق acc برگردانده می‌شود
+    final n = a.length > b.length ? a.length : b.length;
+    var acc = 0;
+    for (var i = 0; i < n; i++) {
+      final ca = i < a.length ? a.codeUnitAt(i) : -1;
+      final cb = i < b.length ? b.codeUnitAt(i) : -1;
+      acc |= ca ^ cb;
+    }
+    return acc == 0;
+  }
+
+  /// قفل پایدار از DB برای یک ردیف کاربر — خروجی: (قفل فعال، تا کی، تعداد تلاش)
+  static (bool, DateTime?, int) lockStateOfRow(Map<String, Object?> row) {
+    final fails = (row['failed_attempts'] ?? 0) as int;
+    final untilRaw = ((row['locked_until'] ?? '') as String).trim();
+    if (untilRaw.isEmpty) return (false, null, fails);
+    final until = DateTime.tryParse(untilRaw);
+    if (until == null) return (false, null, fails);
+    if (DateTime.now().isBefore(until)) return (true, until, fails);
+    return (false, null, fails); // قفل منقضی
+  }
 
   static String hash(String salt, String password) =>
       sha256.convert(utf8.encode(salt + password)).toString();
@@ -203,9 +240,10 @@ class AuthService {
   static bool isLegacyHash(String stored) =>
       !stored.startsWith('$kPbkdf2Prefix\$');
 
-  /// مقایسه هش قدیمی SHA-256
+  /// مقایسه هش قدیمی SHA-256 — زمان‌ثابت
   static bool verifyHash(String stored, String salt, String password) =>
-      stored.isNotEmpty && hash(salt, password) == stored;
+      stored.isNotEmpty &&
+      fixedTimeEquals(hash(salt, password), stored);
 
   /// بازخوانی هش فرمت جدید — [stored] = pbkdf2$iters$b64
   static bool verifyStrongHash(String stored, String salt, String password) {
@@ -217,7 +255,8 @@ class AuthService {
           Uint8List.fromList(utf8.encode(salt)),
           Uint8List.fromList(utf8.encode(password)),
           iters);
-      return base64.encode(block) == parts[2];
+      // فاز ۱ — مقایسه زمان‌ثابت بایت‌به‌بایت
+      return fixedTimeEquals(base64.encode(block), parts[2]);
     } catch (_) {
       return false;
     }
@@ -286,6 +325,16 @@ class AuthService {
       await AuditRepo.log('login_fail', 'نام کاربری ناموجود: $u');
       return (null, 'نام کاربری یا رمز عبور اشتباه است');
     }
+    // فاز ۱ — قفل پایدار از DB: ری‌استارت برنامه قفل را دور نمی‌زند
+    final (dbLocked, dbUntil, dbFails) = lockStateOfRow(row);
+    _fails = dbFails > _fails ? dbFails : _fails;
+    if (dbLocked || isLockedNow) {
+      _lockedUntil = dbUntil ?? _lockedUntil;
+      await AuditRepo.log('login_lock_block',
+          'تلاش ورود در زمان قفل پایدار (کاربر: $u — تا ${dbUntil ?? _lockedUntil})');
+      return (null,
+          'به دلیل تلاش‌های ناموفق، ورود موقتاً قفل است. چند دقیقه دیگر تلاش کنید.');
+    }
     final stored = (row['password_hash'] ?? '') as String;
     final salt = (row['salt'] ?? '') as String;
     // v2.5.1 — مقایسه امن (فرمت جدید PBKDF2 یا قدیمی SHA-256)
@@ -295,9 +344,32 @@ class AuthService {
             : verifyStrongHash(stored, salt, password));
     if (!ok) {
       _fails++;
-      await AuditRepo.log('login_fail', 'رمز اشتباه برای $u — تلاش #$_fails');
-      if (_fails >= 5) {
-        _lockedUntil = DateTime.now().add(const Duration(minutes: 5));
+      final nowFails = _fails;
+      // فاز ۱ — ثبت پایدار تلاش ناموفق در DB
+      try {
+        final db = await Db.instance();
+        await db.update(
+            'users',
+            {'failed_attempts': nowFails},
+            where: 'id = ?',
+            whereArgs: [row['id'] as int]);
+      } catch (_) {}
+      await AuditRepo.log('login_fail', 'رمز اشتباه برای $u — تلاش #$nowFails');
+      if (nowFails >= 5) {
+        final until = DateTime.now().add(const Duration(minutes: 5));
+        _lockedUntil = until;
+        // فاز ۱ — قفل پایدار در DB (مقاوم به ری‌استارت)
+        try {
+          final db = await Db.instance();
+          await db.update(
+              'users',
+              {
+                'failed_attempts': nowFails,
+                'locked_until': until.toIso8601String(),
+              },
+              where: 'id = ?',
+              whereArgs: [row['id'] as int]);
+        } catch (_) {}
         await AuditRepo.log('login_lockout',
             '۵ تلاش ناموفق ورود — قفل موقت ۵ دقیقه (کاربر: $u)');
         return (null, '۵ تلاش ناموفق — ورود ۵ دقیقه قفل شد');
@@ -310,6 +382,23 @@ class AuthService {
     }
     _fails = 0;
     _lockedUntil = null;
+    lastLoginWasDefault = false;
+    // فاز ۱ — ریست پایدار تلاش‌ها و قفل پس از ورود موفق
+    try {
+      final db = await Db.instance();
+      await db.update(
+          'users',
+          {'failed_attempts': 0, 'locked_until': ''},
+          where: 'id = ?',
+          whereArgs: [row['id'] as int]);
+    } catch (_) {}
+    // فاز ۱ — تشخیص رمز پیش‌فرض admin برای تغییر اجباری در UI
+    if (u == defaultAdminUsername &&
+        (fixedTimeEquals(hash(salt, defaultAdminPassword), stored) ||
+            fixedTimeEquals(
+                strongHash(salt, defaultAdminPassword), stored))) {
+      lastLoginWasDefault = true;
+    }
     // v2.5.1 — مهاجرت شفاف هش قدیمی به PBKDF2 پس از ورود موفق
     if (isLegacyHash(stored)) {
       try {

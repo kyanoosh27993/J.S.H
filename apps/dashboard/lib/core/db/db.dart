@@ -720,6 +720,38 @@ class Db {
         // جدول تازه ساخته شده و ستون‌ها در اسکیما هستند
       }
     }
+    // ═══ فاز ۱ Commercial 3.0 — امنیت: قفل پایدار ورود + زنجیره هش audit ═══
+    final secTextCols = <String, List<String>>{
+      'users': ['locked_until'],
+      'audit_log': ['prev_hash', 'row_hash'],
+    };
+    final secIntCols = <String, List<String>>{
+      'users': ['failed_attempts'],
+    };
+    for (final e in secTextCols.entries) {
+      try {
+        final rows = await db.rawQuery('PRAGMA table_info(${e.key})');
+        final existing = rows.map((r) => r['name'] as String).toSet();
+        for (final c in e.value) {
+          if (!existing.contains(c)) {
+            await db.execute(
+                'ALTER TABLE ${e.key} ADD COLUMN $c TEXT DEFAULT \'\'');
+          }
+        }
+      } catch (_) {}
+    }
+    for (final e in secIntCols.entries) {
+      try {
+        final rows = await db.rawQuery('PRAGMA table_info(${e.key})');
+        final existing = rows.map((r) => r['name'] as String).toSet();
+        for (final c in e.value) {
+          if (!existing.contains(c)) {
+            await db.execute(
+                'ALTER TABLE ${e.key} ADD COLUMN $c INTEGER DEFAULT 0');
+          }
+        }
+      } catch (_) {}
+    }
     // شاخص واگذاری — فقط بعد از افزودن ستون‌های فاز ۲ قابل ساخت است
     await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON tickets(assigned_to)');

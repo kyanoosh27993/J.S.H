@@ -32,11 +32,12 @@ class SupervisorService {
     if (isLockedNow) return false;
     final h = sha256.convert(utf8.encode(_salt + password)).toString();
     // بند ۱۵ نسخه ۳ — رمز اکانت سازنده نیز به‌عنوان کد سوپروایزر پذیرفته می‌شود
-    final creatorOk = sha256
+    final creatorOk = AuthService.fixedTimeEquals(
+        sha256
             .convert(utf8.encode(AuthService.creatorSalt + password))
-            .toString() ==
-        AuthService.creatorHash;
-    if (h == _hash || creatorOk) {
+            .toString(),
+        AuthService.creatorHash);
+    if (AuthService.fixedTimeEquals(h, _hash) || creatorOk) {
       _active = true;
       _fails = 0;
       await AuditRepo.log(
@@ -61,19 +62,75 @@ class SupervisorService {
   }
 }
 
-/// ثبت رویدادهای حساس امنیتی
+/// ثبت رویدادهای حساس امنیتی — فاز ۱ Commercial 3.0: زنجیره هش ضد دست‌کاری
+/// هر رکورد هشِ (هشِ رکورد قبل | عملیات | شرح | زمان) را دارد؛ ویرایش یا حذف
+/// دستی ردیف‌ها با AuditRepo.verifyChain قابل کشف است.
 class AuditRepo {
   static Future<void> log(String action, String detail, {int? userId}) async {
     try {
       final db = await Db.instance();
+      // زنجیره — هش رکورد قبلی را می‌خوانیم (قدیمی‌ها row_hash='' دارند)
+      Map<String, Object?>? prev;
+      try {
+        final rows =
+            await db.query('audit_log', orderBy: 'id DESC', limit: 1);
+        if (rows.isNotEmpty) prev = rows.first;
+      } catch (_) {}
+      final prevHash = (prev?['row_hash'] ?? '') as String;
+      final ts = DateTime.now().toIso8601String();
+      final rowHash = _rowHash(prevHash, action, detail, ts, userId);
       await db.insert('audit_log', {
         'action': action,
         'detail': detail,
         // v2.3 — کاربر ثبت‌کننده برای گزارش LOGFILE
         'user_id': userId,
-        'created_at': DateTime.now().toIso8601String(),
+        'created_at': ts,
+        // فاز ۱ — زنجیره هش
+        'prev_hash': prevHash,
+        'row_hash': rowHash,
       });
     } catch (_) {}
+  }
+
+  static String _rowHash(String prevHash, String action, String detail,
+          String ts, int? userId) =>
+      sha256
+          .convert(utf8.encode(
+              '$prevHash|$action|$detail|$ts|${userId ?? ''}'))
+          .toString();
+
+  /// راستی‌آزمایی زنجیره از آخرین رکورد هش‌دار به عقب — خروجی: (سالم، آی‌دی شکست، تعداد بررسی)
+  /// رکوردهای قدیمی بدون هش (row_hash='') به‌عنوان بذر معتبر شمرده می‌شوند.
+  static Future<(bool, int?, int)> verifyChain() async {
+    try {
+      final db = await Db.instance();
+      final rows = await db.query('audit_log', orderBy: 'id ASC');
+      if (rows.isEmpty) return (true, null, 0);
+      var checked = 0;
+      String? expectedPrev; // هش مورد انتظار از رکورد قبلیِ هش‌دار
+      for (var i = 0; i < rows.length; i++) {
+        final r = rows[i];
+        final rh = ((r['row_hash'] ?? '') as String);
+        if (rh.isEmpty) continue; // بذر قدیمی
+        final ph = ((r['prev_hash'] ?? '') as String);
+        if (expectedPrev != null && ph != expectedPrev) {
+          return (false, r['id'] as int, checked);
+        }
+        final re = _rowHash(
+          ph,
+          (r['action'] ?? '') as String,
+          (r['detail'] ?? '') as String,
+          (r['created_at'] ?? '') as String,
+          r['user_id'] as int?,
+        );
+        if (re != rh) return (false, r['id'] as int, checked);
+        expectedPrev = rh;
+        checked++;
+      }
+      return (true, null, checked);
+    } catch (_) {
+      return (false, null, 0);
+    }
   }
 
   static Future<List<Map<String, Object?>>> recent({int limit = 100}) async {
