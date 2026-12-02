@@ -7,7 +7,7 @@ name: J.S.H Build
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop-v3]
     tags: ['v*']
   workflow_dispatch:
 
