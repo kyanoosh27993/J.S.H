@@ -103,9 +103,13 @@ class AssistantV23 {
       patterns: [RegExp('(اقلام|کالاها?ی?) خرید(اری)? امروز')],
       handler: (_) async {
         final db = await Db.instance();
+        // فاز ۴ Commercial 3.0 — purchase_items ستون date ندارد؛
+        // تاریخ از فاکتور خرید مرجع می‌آید (باگ کشف‌شده با ماتریس خودکار)
         final r = await db.rawQuery('''
-          SELECT name, qty, unit_cost FROM purchase_items
-          WHERE date >= date('now','localtime','start of day') ORDER BY id DESC LIMIT 15''');
+          SELECT pi.name, pi.qty, pi.unit_cost FROM purchase_items pi
+          JOIN purchase_invoices pinv ON pinv.id = pi.invoice_id
+          WHERE pinv.date >= date('now','localtime','start of day')
+          ORDER BY pi.id DESC LIMIT 15''');
         if (r.isEmpty) return const AssistantResult(true, 'امروز قلمی خریداری نشده است');
         final buf = StringBuffer('اقلام خرید امروز:\n');
         for (final e in r) {
@@ -118,7 +122,11 @@ class AssistantV23 {
       key: 'buy.payments_month',
       module: 'خرید',
       titleFa: 'پرداخت‌های به فروشندگان این ماه',
-      patterns: [RegExp('پرداخت.*(فروشنده|خرید) (این ماه|ماه)')],
+      // فاز ۴ — «فروشندگان/فروشنده» و میان‌واژه‌ها هم گرفته شود (ماتریس خودکار)
+      patterns: [
+        RegExp('پرداخت.*?(فروشنده|فروشندگان|خرید).*?(این ماه|ماه)'),
+        RegExp('پرداخت های? ماه'),
+      ],
       handler: (_) async {
         final db = await Db.instance();
         final r = await db.rawQuery('''
@@ -231,19 +239,27 @@ class AssistantV23 {
       patterns: [RegExp('سود (خالص |)این ماه')],
       handler: (_) async {
         final db = await Db.instance();
+        // فاز ۴ — درآمد = فاکتور قطعی پس از تخفیف − برگشت فعال (هم‌مبنای گزارش رسمی)
         final inv = await db.rawQuery('''
-          SELECT COALESCE(SUM(total-discount-damage),0) rev, COALESCE(SUM(cost),0) c
-          FROM invoices WHERE status!='cancelled'
+          SELECT COALESCE(SUM(total-discount),0) rev, COALESCE(SUM(cost),0) c
+          FROM invoices WHERE kind='final' AND (status IS NULL OR status!='cancelled')
           AND issued_at >= date('now','localtime','start of month')''');
+        final sr = await db.rawQuery('''
+          SELECT COALESCE(SUM(goods_amount),0) r FROM sales_returns
+          WHERE status='active'
+          AND date >= date('now','localtime','start of month')''');
+        final returns = ((sr.first['r'] ?? 0) as num).toInt();
         final moves = await db.rawQuery('''
           SELECT COALESCE(SUM(cost_price*qty),0) c FROM inventory_moves
           WHERE kind='out' AND date >= date('now','localtime','start of month')''');
-        final rev = ((inv.first['rev'] ?? 0) as num).toInt();
+        final rev0 = ((inv.first['rev'] ?? 0) as num).toInt();
+        final rev = rev0 - returns;
         final realCogs = ((moves.first['c'] ?? 0) as num).toInt();
         final cogs = ((inv.first['c'] ?? 0) as num).toInt();
         final best = cogs > realCogs ? cogs : realCogs;
         return AssistantResult(true,
-            'سود خالص این ماه: ${moneyToman(rev - best)} تومان (درآمد ${moneyToman(rev)} − بهای تمام‌شده ${moneyToman(best)})');
+            'سود خالص این ماه: ${moneyToman(rev - best)} تومان '
+            '(درآمد پس از تخفیف و برگشت ${moneyToman(rev)} − بهای تمام‌شده ${moneyToman(best)})');
       },
     ));
     AssistantRegistry.register(_q(
@@ -260,18 +276,46 @@ class AssistantV23 {
       },
     ));
     AssistantRegistry.register(_q(
-      key: 'sale.revenue_month',
+      key: 'sale.net_month',
       module: 'فروش',
-      titleFa: 'درآمد فروش این ماه',
-      patterns: [RegExp('(درآمد|فروش) این ماه')],
+      titleFa: 'فروش خالص این ماه',
+      patterns: [RegExp('فروش خالص'), RegExp('خالص فروش')],
       handler: (_) async {
         final db = await Db.instance();
+        // فاز ۴ — تعریف رسمی ManagerStatsService: ناخالص − تخفیف − برگشت فعال
         final r = await db.rawQuery('''
-          SELECT COALESCE(SUM(total-discount),0) s FROM invoices
-          WHERE status!='cancelled'
+          SELECT COALESCE(SUM(total),0) g, COALESCE(SUM(discount),0) d FROM invoices
+          WHERE kind='final' AND (status IS NULL OR status!='cancelled')
           AND issued_at >= date('now','localtime','start of month')''');
+        final sr = await db.rawQuery('''
+          SELECT COALESCE(SUM(goods_amount),0) r FROM sales_returns
+          WHERE status='active'
+          AND date >= date('now','localtime','start of month')''');
+        final g = ((r.first['g'] ?? 0) as num).toInt();
+        final d = ((r.first['d'] ?? 0) as num).toInt();
+        final ret = ((sr.first['r'] ?? 0) as num).toInt();
         return AssistantResult(true,
-            'درآمد فروش این ماه: ${moneyToman((r.first['s'] ?? 0) as num)}');
+            'فروش خالص این ماه: ${moneyToman(g - d - ret)} تومان '
+            '(ناخالص ${moneyToman(g)} − تخفیف ${moneyToman(d)} − برگشت ${moneyToman(ret)})');
+      },
+    ));
+    AssistantRegistry.register(_q(
+      key: 'sale.revenue_month',
+      module: 'فروش',
+      titleFa: 'درآمد (ناخالص) فروش این ماه',
+      patterns: [RegExp('(درآمد|فروش|ناخالص) (این ماه|ماه)')],
+      handler: (_) async {
+        final db = await Db.instance();
+        // فاز ۴ — فقط فاکتور قطعی (پیش‌فاکتور فروش نیست) — هم‌مبنای داشبورد مدیریتی
+        final r = await db.rawQuery('''
+          SELECT COALESCE(SUM(total),0) g, COALESCE(SUM(discount),0) d FROM invoices
+          WHERE kind='final' AND (status IS NULL OR status!='cancelled')
+          AND issued_at >= date('now','localtime','start of month')''');
+        final g = ((r.first['g'] ?? 0) as num).toInt();
+        final d = ((r.first['d'] ?? 0) as num).toInt();
+        return AssistantResult(true,
+            'فروش ناخالص این ماه: ${moneyToman(g)} تومان '
+            '(تخفیف: ${moneyToman(d)} — فروش خالص را با «فروش خالص این ماه» بپرسید)');
       },
     ));
   }
