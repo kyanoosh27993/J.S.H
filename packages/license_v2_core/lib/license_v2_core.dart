@@ -49,12 +49,13 @@ const Map<String, List<String>> kEditionFeatures = {
   'advanced': [
     'core', 'pos', 'customers', 'inventory', 'reports',
     'accounting', 'thermal_print', 'manager_stats',
-    'assistant_pro', 'mobile_sync',
+    'assistant_pro', 'mobile_sync', 'sensitive_pin',
   ],
   'enterprise': [
     'core', 'pos', 'customers', 'inventory', 'reports',
     'accounting', 'thermal_print', 'manager_stats',
-    'assistant_pro', 'mobile_sync', 'multi_branch', 'api_access',
+    'assistant_pro', 'mobile_sync', 'sensitive_pin',
+    'multi_branch', 'api_access',
   ],
 };
 

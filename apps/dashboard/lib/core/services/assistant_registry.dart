@@ -9,6 +9,7 @@ library;
 
 import '../db/db.dart';
 import 'assistant_commands_v23.dart';
+import 'assistant_commands_v3.dart';
 import '../models.dart';
 import '../repos.dart';
 import '../repos_accounting.dart';
@@ -84,6 +85,10 @@ class AssistantRegistry {
     // v2.3 — پک ۶۲ اکشن جدید: خرید/فروش/انبار/مالی/سیستم/تقویم (موارد ۱۱ و ۱۲)
     try {
       AssistantV23.seed();
+    } catch (_) {}
+    // فاز ۸ Commercial 3.0 — پک نسخه ۳ (شش گزارش جدید)
+    try {
+      AssistantV3.seed();
     } catch (_) {}
     _seeded = true;
   }

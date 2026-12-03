@@ -756,6 +756,23 @@ class Db {
     await db.execute(
         'CREATE INDEX IF NOT EXISTS idx_tickets_assigned ON tickets(assigned_to)');
 
+    // ═══ فاز ۷ Commercial 3.0 — ایندکس‌های عملکردی جداول داغ ═══
+    // داشبورد/گزارش‌ها روی issued_at فاکتور قطعی و تاریخ عملیات‌ها می‌چرخند
+    try {
+      await db.execute(
+          "CREATE INDEX IF NOT EXISTS idx_invoices_issued ON invoices(kind, issued_at)");
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_moves_date ON inventory_moves(date, kind)');
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_ops_date ON account_ops(date, kind)');
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_log(created_at)');
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_returns_date ON sales_returns(date, status)');
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_ptickets_date ON purchase_invoices(date, status)');
+    } catch (_) {}
+
     // ═══ نسخه ۰.۱۵ — داده‌های پیش‌فرض حسابداری/انبار ═══
     // v2.5.2 — حسابرسی عمیق: این بلوک در هر اجرای برنامه اجرا می‌شد اما
     // warehouses/cashboxes شاخص UNIQUE نداشتند؛ «INSERT OR IGNORE» بدون

@@ -6,6 +6,7 @@ import 'models.dart';
 import 'services/app_session.dart' show AppSession;
 import 'services/auth_service.dart' show AuthUser, AuthService, kRoleCreator;
 import 'services/supervisor_service.dart' show AuditRepo;
+import 'services/sensitive_op_pin.dart' show SensitiveOpPin;
 import 'package:shamsi_date/shamsi_date.dart' as j;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -939,7 +940,17 @@ class InvoiceRepo {
   /// حذف کامل — فقط مدیر اصلی برنامه (بند ۱۳)
   /// همه ردپاهای سفارش مرتبط هم پاک می‌شوند: قلم‌ها، پرداخت‌ها، یادآورها،
   /// گارانتی‌ها، تاریخچه وضعیت و عکس‌های اتچ‌شده (بند ۲۳ — حذف کامل).
-  static Future<String?> deleteFully(int id, {AuthUser? actor}) async {
+  static Future<String?> deleteFully(int id,
+      {AuthUser? actor, String? sensitivePin}) async {
+    // فاز ۸ Commercial 3.0 — رمز دوم عملیات حساس (اگر فعال باشد)
+    try {
+      if (await SensitiveOpPin.isEnabled() &&
+          !await SensitiveOpPin.verify(sensitivePin ?? '')) {
+        await AuditRepo.log('sensitive_pin_denied',
+            'حذف کامل فاکتور #$id بدون رمز دوم درست رد شد');
+        return 'رمز دوم نادرست است — عملیات حذف انجام نشد';
+      }
+    } catch (_) {}
     if (actor == null || !(actor.isAdmin)) {
       return 'حذف کامل فاکتور فقط توسط مدیر اصلی مجاز است';
     }
