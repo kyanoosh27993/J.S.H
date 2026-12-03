@@ -19,6 +19,8 @@ import '../../core/services/app_session.dart';
 import '../../core/services/backup_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../core/theme/glass_tokens.dart';
+import '../../shared/widgets/glass_backdrop.dart';
 import '../../shared/widgets/hover_tile.dart';
 import '../assistant/assistant_page.dart';
 import '../activity/activity_page.dart';
@@ -770,7 +772,11 @@ class _MainShellState extends State<MainShell> {
                 ),
                 child: KeyedSubtree(
                   key: ValueKey(index),
-                  child: _page(index),
+                  // پرامپت 3.1 §۱۰ — پس‌زمینه شیشه‌ای فقط در تم‌های شیشه‌ای؛
+                  // بدون BackdropFilter تو‌درتو (پرامپت §۱۵)
+                  child: cfg.isGlass
+                      ? GlassBackdrop(child: _page(index))
+                      : _page(index),
                 ),
               ),
             ),
@@ -1162,10 +1168,14 @@ class _MainShellState extends State<MainShell> {
   /// v2.2 (مورد ۱۱) — بلور واقعاً محسوس: سیگما بالاتر + هایلایت لبه سفید
   Widget _glassBlur(ThemeConfig cfg, Widget child) {
     if (!cfg.isGlass) return child;
+    // پرامپت 3.1 §۵/§۱۵ — سیگما از GlassTokens با کیفیت کاربر، نه ثابت
+    final gt = GlassTokens.forPreset(cfg.presetEnum)
+        .withQuality(cfg.glassQuality);
+    final sigma = gt.blurSigma.clamp(0.0, 24.0);
     return ClipRRect(
       borderRadius: BorderRadius.circular(cfg.baseRadius * 1.2),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        filter: ui.ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
         child: child,
       ),
     );

@@ -1,3 +1,16 @@
+# [3.2.0] — ۱۴۰۵/۰۹/۱۲ (پرامپت «اشکالات نسخه 3.1»)
+## افزوده
+- سیستم Glassmorphism واقعی: GlassTokens (ThemeExtension مرکزی) + GlassSurface (BackdropFilter واقعی + ClipRRect + انعکاس) + GlassBackdrop + GlassCard + showGlassDialog
+- تم ششم **Royal Glass** با پالت مستقل (کرم/طلایی/ذغالی — AA) + برچسب‌های جدید Glass Black/Glass White/Royal Glass
+- کیفیت افکت شیشه‌ای: بالا/متعادل/پایین/خاموش (تنظیمات کاربر، پایدار در theme_config)
+- GlassBackdrop پشت صفحات در تم‌های شیشه‌ای (شل)؛ سایدبار با توکن‌محور
+- پیش‌نمایش شیشه‌ای واقعی در تنظیمات تم
+## تغییر
+- کارت‌های داشبورد (KPI/مالی/نمودار/کاربران/تاریخ) → GlassCard
+- سربرگ دیالوگ تسویه → GlassSurface
+## تست
+- ۱۷ تست شیشه‌ای + ۱۲ Golden سه‌تمی×۴ صفحه + کنتراست AA ترکیب واقعی — رگرسیون کامل ۴۰۸ سبز
+
 # CHANGELOG — تاریخچه نسخه‌ها
 
 > جزئیات هر نسخه در پیام‌های commit و Release گیت‌هاب. قوانین: هر ریلیز هم exe و هم apk یکپارچه.

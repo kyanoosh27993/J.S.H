@@ -7,10 +7,18 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'glass_tokens.dart';
 import '../repos.dart';
 
 /// پیش‌فرض‌های تم — فاز ۱۲: + شیشه‌ای تاریک (Glassmorphism)
-enum ThemePreset { dark, light, creamGold, darkGlass, glassLight }
+enum ThemePreset {
+  dark,
+  light,
+  creamGold,
+  darkGlass,
+  glassLight,
+  royalGlass,
+}
 
 extension ThemePresetX on ThemePreset {
   String get key => switch (this) {
@@ -19,19 +27,22 @@ extension ThemePresetX on ThemePreset {
         ThemePreset.creamGold => 'creamGold',
         ThemePreset.darkGlass => 'darkGlass',
         ThemePreset.glassLight => 'glassLight',
+        ThemePreset.royalGlass => 'royalGlass',
       };
   String get labelFa => switch (this) {
         ThemePreset.dark => 'تیره مدرن',
         ThemePreset.light => 'روشن کلاسیک',
         ThemePreset.creamGold => 'کرمی طلایی',
-        ThemePreset.darkGlass => 'شیشه‌ای تاریک',
-        ThemePreset.glassLight => 'شیشه‌ای روشن',
+        ThemePreset.darkGlass => 'Glass Black',
+        ThemePreset.glassLight => 'Glass White',
+        ThemePreset.royalGlass => 'Royal Glass',
       };
   static ThemePreset fromKey(String k) => switch (k) {
         'light' => ThemePreset.light,
         'creamGold' => ThemePreset.creamGold,
         'darkGlass' => ThemePreset.darkGlass,
         'glassLight' => ThemePreset.glassLight,
+        'royalGlass' => ThemePreset.royalGlass,
         _ => ThemePreset.dark,
       };
 }
@@ -190,6 +201,29 @@ const kPalettes = <ThemePreset, ThemePalette>{
     sidebarGradient: [Color(0xFFF3F7FD), Color(0xFFE8EEF6)],
     brightness: Brightness.light,
   ),
+  // پرامپت 3.1 §۳.۳ — Royal Glass: هویت مستقل لوکس؛ ذغالی/قهوه‌ای روی کرم
+  // کنتراست AA سنجیده و در تست v3_1_quality قفل می‌شود
+  ThemePreset.royalGlass: ThemePalette(
+    background: Color(0xFFF6EFDE),
+    surface: Color(0xFFFDFBF2),
+    surfaceAlt: Color(0xFFFCF7EA),
+    border: Color(0xFFDCC287),
+    textPrimary: Color(0xFF2E2418),
+    textSecondary: Color(0xFF77684E),
+    primary: Color(0xFF9A7413),
+    onPrimary: Color(0xFFFFF9E8),
+    accent: Color(0xFFC9A231),
+    success: Color(0xFF3F7A2E),
+    warning: Color(0xFFB27B2E),
+    danger: Color(0xFFA93832),
+    chartColors: [
+      Color(0xFF9A7413), Color(0xFFC9A231), Color(0xFF3F7A2E),
+      Color(0xFF7B5A2B), Color(0xFFB27B2E), Color(0xFFA93832),
+      Color(0xFF6D5A3F),
+    ],
+    sidebarGradient: [Color(0xFFFCF7EA), Color(0xFFF6EFDE)],
+    brightness: Brightness.light,
+  ),
 };
 
 /// پیکربندی شخصی‌سازی — هر جزء با ریز جزئیات قابل تغییر است
@@ -212,6 +246,8 @@ class ThemeConfig {
   bool shrinkToFit; // فرمان سراسری: همه متن‌ها داخل کادر بمانند
   bool animations; // انیمیشن‌های hover و ترنزیشن‌ها
   bool showChartsOnDashboard;
+  // پرامپت 3.1 §۱۵ — کیفیت افکت شیشه‌ای: high/balanced/low/off
+  String glassQuality;
 
   ThemeConfig({
     this.preset = 'dark',
@@ -231,6 +267,7 @@ class ThemeConfig {
     this.shrinkToFit = true,
     this.animations = true,
     this.showChartsOnDashboard = true,
+    this.glassQuality = 'high',
   });
 
   ThemePreset get presetEnum => ThemePresetX.fromKey(preset);
@@ -238,7 +275,8 @@ class ThemeConfig {
   /// فاز ۱۲ — پیش‌فرض شیشه‌ای: سطوح نیمه‌شفاف + بلور پشت سایدبار
   bool get isGlass =>
       presetEnum == ThemePreset.darkGlass ||
-      presetEnum == ThemePreset.glassLight;
+      presetEnum == ThemePreset.glassLight ||
+      presetEnum == ThemePreset.royalGlass;
 
   /// فاز ۱۲ — انیمیشن فقط وقتی هم تنظیم کاربر و هم سیستم reduced-motion نخواهد
   bool get animsEnabled => animations && !MotionConfig.reducedMotion.value;
@@ -363,6 +401,7 @@ class ThemeConfig {
         'shrinkToFit': shrinkToFit,
         'animations': animations,
         'showChartsOnDashboard': showChartsOnDashboard,
+        'glassQuality': glassQuality,
       };
 
   factory ThemeConfig.fromJson(Map<String, dynamic> j) => ThemeConfig(
@@ -383,6 +422,7 @@ class ThemeConfig {
         shrinkToFit: (j['shrinkToFit'] ?? true) as bool,
         animations: (j['animations'] ?? true) as bool,
         showChartsOnDashboard: (j['showChartsOnDashboard'] ?? true) as bool,
+        glassQuality: (j['glassQuality'] ?? 'high') as String,
       );
 
   ThemeConfig copyWith({
@@ -403,6 +443,7 @@ class ThemeConfig {
     bool? shrinkToFit,
     bool? animations,
     bool? showChartsOnDashboard,
+    String? glassQuality,
   }) =>
       ThemeConfig(
         preset: preset ?? this.preset,
@@ -422,6 +463,7 @@ class ThemeConfig {
         shrinkToFit: shrinkToFit ?? this.shrinkToFit,
         animations: animations ?? this.animations,
         showChartsOnDashboard: showChartsOnDashboard ?? this.showChartsOnDashboard,
+        glassQuality: glassQuality ?? this.glassQuality,
       );
 
   // ── پایدارسازی ──
@@ -462,6 +504,9 @@ class AppTheme {
   static ThemeData build(ThemeConfig cfg) {
     final p = cfg.palette;
     final r = cfg.baseRadius;
+    // پرامپت 3.1 §۹/§۱۵ — توکن شیشه‌ای با کیفیت افکت کاربر در ThemeData
+    final glassBase = GlassTokens.forPreset(cfg.presetEnum);
+    final glass = glassBase.withQuality(cfg.glassQuality);
     final scheme = ColorScheme(
       brightness: p.brightness,
       primary: p.primary,
@@ -502,6 +547,7 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
+      extensions: <ThemeExtension<dynamic>>[glass],
       scaffoldBackgroundColor: p.background,
       fontFamily: cfg.effectiveTextFont,
       textTheme: baseText.apply(

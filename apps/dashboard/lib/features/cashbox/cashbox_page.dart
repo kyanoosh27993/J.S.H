@@ -16,6 +16,7 @@ import '../../core/services/app_session.dart';
 import '../../core/services/delivery_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/data_table_pro.dart';
+import '../../shared/widgets/glass_surface.dart';
 import '../../shared/widgets/persian_number_field.dart';
 import '../../shared/widgets/receive_money_dialog.dart';
 import '../../shared/widgets/warehouse_item_picker.dart';
@@ -181,13 +182,10 @@ class _CashboxPageState extends State<CashboxPage> {
                   Text('فرم تسویه حساب (بند ۲۴)',
                       style: Theme.of(ctx).textTheme.titleMedium),
                   const SizedBox(height: 8),
-                  // سربرگ سند — شماره/جمع/پرداخت‌شده/مانده
-                  Container(
+                  // سربرگ سند — شماره/جمع/پرداخت‌شده/مانده (§۱۳ سطح شیشه‌ای)
+                  GlassSurface(
                     padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: Theme.of(ctx).colorScheme.surfaceContainerHighest,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
+                    radius: 10,
                     child: Wrap(
                       spacing: 16,
                       runSpacing: 4,

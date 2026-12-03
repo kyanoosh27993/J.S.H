@@ -16,7 +16,7 @@ void main() {
   group('فاز ۱۲ — پیش‌فرض شیشه‌ای تاریک', () {
     test('پیش‌فرض چهارم ثبت شده و پالت دارد', () {
       expect(ThemePreset.values.contains(ThemePreset.darkGlass), isTrue);
-      expect(ThemePreset.darkGlass.labelFa, 'شیشه‌ای تاریک');
+      expect(ThemePreset.darkGlass.labelFa, 'Glass Black');
       expect(ThemePresetX.fromKey('darkGlass'), ThemePreset.darkGlass);
       expect(kPalettes.containsKey(ThemePreset.darkGlass), isTrue);
     });
