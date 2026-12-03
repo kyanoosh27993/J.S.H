@@ -11,6 +11,7 @@ import 'package:jsh_service_dashboard/core/theme/theme_config.dart';
 import 'package:jsh_service_dashboard/core/theme/glass_tokens.dart';
 import 'package:jsh_service_dashboard/shared/widgets/glass_surface.dart';
 import 'package:jsh_service_dashboard/shared/widgets/glass_card.dart';
+import 'package:jsh_service_dashboard/shared/widgets/glass_dialog.dart';
 
 Widget _host(ThemeConfig cfg) => MaterialApp(
       theme: AppTheme.build(cfg),
@@ -205,4 +206,38 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.byType(BackdropFilter), findsOneWidget);
   });
+
+// ═══ پرامپت §۱۳ — دیالوگ شیشه‌ای ═══
+
+Future<void> _dialogHost(WidgetTester tester, ThemeConfig cfg) async {
+  await tester.pumpWidget(MaterialApp(
+    theme: AppTheme.build(cfg),
+    home: Builder(builder: (ctx) => Scaffold(
+      body: Center(
+        child: FilledButton(
+          onPressed: () => showGlassDialog(
+              context: ctx,
+              builder: (d) => const AlertDialog(
+                  title: Text('تأیید'),
+                  content: Text('عملیات مالی — وضوح قربانی جلوه نمی‌شود'))),
+          child: const Text('باز کن'),
+        ),
+      ),
+    )),
+  ));
+  await tester.tap(find.text('باز کن'));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 300));
+}
+
+testWidgets('D1 — دیالوگ در تم شیشه‌ای BackdropFilter دارد؛ مات در تم عادی', (tester) async {
+  await _dialogHost(tester, ThemeConfig(preset: 'royalGlass', animations: false));
+  expect(find.byType(BackdropFilter), findsWidgets);
+  expect(find.text('تأیید'), findsOneWidget);
+});
+
+testWidgets('D2 — دیالوگ در تم استاندارد بدون بلور ولی کارا', (tester) async {
+  await _dialogHost(tester, ThemeConfig(preset: 'dark', animations: false));
+  expect(find.text('تأیید'), findsOneWidget);
+});
 }

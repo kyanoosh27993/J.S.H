@@ -3,6 +3,10 @@
 | سند | محتوا |
 |---|---|
 | LICENSE_ARCHITECTURE.md | معماری لایسنس Ed25519، نسخه‌ها، کلیدها |
+| LICENSE_SECURITY_AUDIT.md | ممیزی امنیت لایسنس (§۱۷.۳) |
+| DB_MIGRATION_AUDIT.md | ممیزی دیتابیس/مهاجرت (§۱۷.۵) |
+| FINANCIAL_INTEGRITY_AUDIT.md | صحت مالی مستقل (§۱۷.۶) |
+| FINAL_TEST_REPORT.md | گزارش تست نهایی (§۱۶) |
 | SYNC_ENGINE.md | کانال امن ویندوز↔اندروید، ضد Replay |
 | ASSISTANT_COMMAND_MATRIX.md | ماتریس ۷۰+۵ اکشن با وضعیت تست |
 | WIRING_MATRIX.md | سیم‌کشی منو/صفحه/مجوز از shell واقعی |
