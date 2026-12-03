@@ -676,6 +676,27 @@ class AccountingService {
     int? userId,
   }) async {
     final db = await Db.instance();
+    // فاز ۵ Commercial 3.0 — گارد پرداخت: مبلغ مثبت و ≤ مانده خالص نسخه ۴
+    // (کل − تخفیف − برگشتی) − (پرداختی − وجه‌برگشتی) — پرداخت تکراری/بیش از
+    // مانده هرگز ثبت نمی‌شود (کشف‌شده با تطبیق مستقل فاز ۵)
+    final rows0 = await db.query('purchase_invoices',
+        where: 'id=?', whereArgs: [invoiceId], limit: 1);
+    if (rows0.isEmpty) {
+      throw ArgumentError('فاکتور خرید یافت نشد');
+    }
+    final inv0 = rows0.first;
+    final remaining0 = ((inv0['total'] ?? 0) as num).toInt() -
+        ((inv0['discount'] ?? 0) as num).toInt() -
+        ((inv0['returned'] ?? 0) as num).toInt() -
+        (((inv0['paid'] ?? 0) as num).toInt() -
+            ((inv0['refunded'] ?? 0) as num).toInt());
+    if (amount <= 0) {
+      throw ArgumentError('مبلغ پرداخت باید مثبت باشد');
+    }
+    if (amount > remaining0) {
+      throw ArgumentError(
+          'پرداخت بیش از مانده فاکتور — مانده: $remaining0، درخواست: $amount');
+    }
     final srcName = await _applySource(db, source, sourceId, -amount);
     await db.rawUpdate(
         'UPDATE purchase_invoices SET paid = paid + ? WHERE id = ?',
