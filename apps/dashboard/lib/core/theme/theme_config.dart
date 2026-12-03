@@ -10,7 +10,7 @@ import 'package:flutter/material.dart';
 import '../repos.dart';
 
 /// پیش‌فرض‌های تم — فاز ۱۲: + شیشه‌ای تاریک (Glassmorphism)
-enum ThemePreset { dark, light, creamGold, darkGlass }
+enum ThemePreset { dark, light, creamGold, darkGlass, glassLight }
 
 extension ThemePresetX on ThemePreset {
   String get key => switch (this) {
@@ -18,17 +18,20 @@ extension ThemePresetX on ThemePreset {
         ThemePreset.light => 'light',
         ThemePreset.creamGold => 'creamGold',
         ThemePreset.darkGlass => 'darkGlass',
+        ThemePreset.glassLight => 'glassLight',
       };
   String get labelFa => switch (this) {
         ThemePreset.dark => 'تیره مدرن',
         ThemePreset.light => 'روشن کلاسیک',
         ThemePreset.creamGold => 'کرمی طلایی',
         ThemePreset.darkGlass => 'شیشه‌ای تاریک',
+        ThemePreset.glassLight => 'شیشه‌ای روشن',
       };
   static ThemePreset fromKey(String k) => switch (k) {
         'light' => ThemePreset.light,
         'creamGold' => ThemePreset.creamGold,
         'darkGlass' => ThemePreset.darkGlass,
+        'glassLight' => ThemePreset.glassLight,
         _ => ThemePreset.dark,
       };
 }
@@ -164,6 +167,29 @@ const kPalettes = <ThemePreset, ThemePalette>{
     sidebarGradient: [Color(0xFF070B14), Color(0xFF0C1428)],
     brightness: Brightness.dark,
   ),
+  // فاز ۶ Commercial 3.0 — شیشه‌ای روشن: هم‌ارز Glass Light پرامپت —
+  // سطوح نیمه‌شفاف روشن + متن تیره؛ کنتراست AA در تست قفل می‌شود
+  ThemePreset.glassLight: ThemePalette(
+    background: Color(0xFFE8EEF6),
+    surface: Color(0xFFF7FAFF),
+    surfaceAlt: Color(0xFFEDF3FB),
+    border: Color(0xFFB9C8DD),
+    textPrimary: Color(0xFF16233A),
+    textSecondary: Color(0xFF546480),
+    primary: Color(0xFF2C63D6),
+    onPrimary: Color(0xFFFFFFFF),
+    accent: Color(0xFF0FA5A0),
+    success: Color(0xFF158A5C),
+    warning: Color(0xFFB87817),
+    danger: Color(0xFFC93B36),
+    chartColors: [
+      Color(0xFF2C63D6), Color(0xFF0FA5A0), Color(0xFF7C5CD6),
+      Color(0xFF158A5C), Color(0xFFB87817), Color(0xFFC93B36),
+      Color(0xFFC2499B),
+    ],
+    sidebarGradient: [Color(0xFFF3F7FD), Color(0xFFE8EEF6)],
+    brightness: Brightness.light,
+  ),
 };
 
 /// پیکربندی شخصی‌سازی — هر جزء با ریز جزئیات قابل تغییر است
@@ -210,7 +236,9 @@ class ThemeConfig {
   ThemePreset get presetEnum => ThemePresetX.fromKey(preset);
 
   /// فاز ۱۲ — پیش‌فرض شیشه‌ای: سطوح نیمه‌شفاف + بلور پشت سایدبار
-  bool get isGlass => presetEnum == ThemePreset.darkGlass;
+  bool get isGlass =>
+      presetEnum == ThemePreset.darkGlass ||
+      presetEnum == ThemePreset.glassLight;
 
   /// فاز ۱۲ — انیمیشن فقط وقتی هم تنظیم کاربر و هم سیستم reduced-motion نخواهد
   bool get animsEnabled => animations && !MotionConfig.reducedMotion.value;
