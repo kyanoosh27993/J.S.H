@@ -269,10 +269,11 @@ class ReceiptPrintService {
                   font: PdfService.regularFont, fontSize: thermal ? 6.5 : 7.5, lineSpacing: 2.5),
             ),
             if (selected.isNotEmpty)
+              // نسخه ۳.۲.۱ — اقلام همراه وسط‌چین (هم‌راستا با چک‌لیست فرم‌ها)
               pw.Align(
-                alignment: pw.Alignment.centerRight,
+                alignment: pw.Alignment.center,
                 child: pw.Text('متعلقات همراه: ${selected.join('، ')}',
-                    textAlign: pw.TextAlign.right,
+                    textAlign: pw.TextAlign.center,
                     style: pw.TextStyle(
                         font: PdfService.regularFont,
                         fontSize: thermal ? 6.5 : 7.5)),

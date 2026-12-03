@@ -528,11 +528,14 @@ class PrintFormService {
         lb('lfield', label: 'وجه بازگشتی', value: '{refund_amount}',
             x: 55, y: 80, w: 42, h: 4, bold: true),
         // نسخه ۲.۵.۱ — امضای فروشگاه از تصویر ثبت‌شده برنامه چاپ می‌شود (بدون کادر)
+        // نسخه ۳.۲.۱ — دو سمت امضا آینه‌ای و هم‌سطر: جعبه امضا (y:۸۶.۵) +
+        // برچسب (y:۹۳) برای «فروشگاه» و «مشتری» در یک راستا
         lb('sign_seller', x: 4, y: 86.5, w: 30, h: 6.5),
         lb('text', value: 'امضای فروشگاه',
             x: 4, y: 93, w: 30, h: 3, fontSize: 8.5),
-        lb('text', value: 'امضای مشتری: ............................................',
-            x: 55, y: 90, w: 42, h: 4.5),
+        lb('sign_customer', x: 55, y: 86.5, w: 30, h: 6.5),
+        lb('text', value: 'امضای مشتری',
+            x: 55, y: 93, w: 30, h: 3, fontSize: 8.5),
       ];
 
   /// فاز ۵ — قالب پیش‌فرض «برگشت از خرید» — آینه فروشنده
@@ -618,13 +621,15 @@ class PrintFormService {
             x: 4, y: 64.4, w: 92, h: 4),
         lb('workshop_table', x: 4, y: 69, w: 92, h: 15.5, fontSize: 8.5),
         // بند ۱۰ — خانه امضای مشتری جدا از امضای تعمیرکار/انبار
+        // نسخه ۳.۲.۱ — سطر امضاها هم‌تراز: برچسب مشتری و خطوط تعمیرکار/انبار
+        // روی یک سطر (y:۹۲) — نشانه‌گذاری امضا بالای برچسب‌ها
         lb('sign_customer', x: 64, y: 85.5, w: 28, h: 6.5),
         lb('text', value: 'امضای مشتری', x: 64, y: 92, w: 28, h: 2.8,
             fontSize: 8.5),
         lb('text', value: 'امضای تعمیرکار: ....................',
-            x: 34, y: 87.5, w: 28, h: 3.4, fontSize: 8.5),
+            x: 34, y: 92, w: 28, h: 2.8, fontSize: 8.5),
         lb('text', value: 'امضای انبار: ....................',
-            x: 4, y: 87.5, w: 28, h: 3.4, fontSize: 8.5),
+            x: 4, y: 92, w: 28, h: 2.8, fontSize: 8.5),
         lb('lh_bottom', x: 4, y: 93.4, w: 92, h: 6.2, fontSize: 8.5),
       ];
 
@@ -667,8 +672,11 @@ class PrintFormService {
                 'هیچ\u200cگونه مسئولیتی ندارد.\n'
                 '✓ هزینه تعمیر گوشی تا مبلغ ۲۰۰,۰۰۰ تومان با مشتری هماهنگ نمی\u200cشود.\n'
                 '✓ منطقة تحویل داده شده به مشتری :',
-            x: 4, y: 44.5, w: 92, h: 19.5, fontSize: 8.5),
-        lb('checklist', x: 8, y: 64.5, w: 84, h: 4.5, fontSize: 9),
+            // نسخه ۳.۲.۱ — فونت ۸ و ارتفاع ۲۱٪ تا متن «توجه» با چک‌لیست
+            // اقلام همراه تداخل نکند (رفتگِ متن به بلوک پایینی رفع شد)
+            x: 4, y: 44.5, w: 92, h: 21, fontSize: 8),
+        // نسخه ۳.۲.۱ — چک‌لیست کمی پایین‌تر تا از متن توجه فاصله امن داشته باشد
+        lb('checklist', x: 8, y: 65.8, w: 84, h: 4.5, fontSize: 9),
         lb('text',
             value: 'اینجانب {customer_name} با کدملی/شناسه : {national_id} '
                 'تمام موارد فوق را با دقت مطالعه نموده و می\u200cپذیرم.',
@@ -751,8 +759,9 @@ class PrintFormService {
         lb('sign_customer', x: 66, y: finalInvoice ? 84 : 80, w: 26, h: 6),
         lb('text', value: 'امضای مشتری', x: 66, y: finalInvoice ? 90.2 : 86.2,
             w: 26, h: 2.8, fontSize: 8.5),
+        // نسخه ۳.۲.۱ — امضای فروشگاه هم‌سطر برچسب امضای مشتری (یک راستا)
         lb('text', value: 'امضای فروشگاه: ....................',
-            x: 8, y: finalInvoice ? 86.5 : 82.5, w: 30, h: 3.4, fontSize: 8.5),
+            x: 8, y: finalInvoice ? 90.2 : 86.2, w: 30, h: 2.8, fontSize: 8.5),
         lb('lh_bottom', x: 4, y: 93.4, w: 92, h: 6.2, fontSize: 8.5),
       ];
 
@@ -1052,10 +1061,17 @@ class PrintFormService {
           return pw.Wrap(
             spacing: size * 1.6,
             runSpacing: 4,
-            alignment: pw.WrapAlignment.end,
+            // نسخه ۳.۲.۱ — اقلام همراه وسط‌چین (سطر و چندسطر) و هر آیتم
+            // از وسط خط هم‌تراز (چک‌باکس و متن روی یک خط میانی)
+            alignment: pw.WrapAlignment.center,
+            runAlignment: pw.WrapAlignment.center,
+            crossAxisAlignment: pw.WrapCrossAlignment.center,
             children: [
               for (final a in allAcc)
-                pw.Row(mainAxisSize: pw.MainAxisSize.min, children: [
+                pw.Row(
+                    mainAxisSize: pw.MainAxisSize.min,
+                    crossAxisAlignment: pw.CrossAxisAlignment.center,
+                    children: [
                   pw.Container(
                     width: size * 0.95,
                     height: size * 0.95,

@@ -224,9 +224,17 @@ class A5ReceiptService {
         return pw.Text('ثبت نشده',
             style: pw.TextStyle(font: regular, fontSize: 8.4));
       }
-      return pw.Wrap(spacing: 10, runSpacing: 3, children: [
-        for (final a in list) checkbox(a, checked: selected.contains(a)),
-      ]);
+      // نسخه ۳.۲.۱ — اقلام همراه وسط‌چین و هر آیتم از وسط خط هم‌تراز
+      return pw.Wrap(
+          spacing: 10,
+          runSpacing: 3,
+          alignment: pw.WrapAlignment.center,
+          runAlignment: pw.WrapAlignment.center,
+          crossAxisAlignment: pw.WrapCrossAlignment.center,
+          children: [
+            for (final a in list)
+              checkbox(a, checked: selected.contains(a)),
+          ]);
     }
 
     // متن اقرارنامه — همان منطق فرم پذیرش (terms در intake)
