@@ -9,6 +9,8 @@ import '../../core/services/font_service.dart';
 import '../../core/theme/theme_config.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/glass_card.dart';
+import '../../core/theme/glass_tokens.dart';
 import '../../shared/widgets/hover_tile.dart';
 import '../../shared/charts/modern_charts.dart';
 
@@ -147,6 +149,31 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                   _presetCard(preset, cfg.preset == preset.key),
               ],
             ),
+            const SizedBox(height: 14),
+            // ── کیفیت افکت شیشه‌ای (پرامپت 3.1 §۱۵) ──
+            _section('کیفیت افکت شیشه‌ای (بلور)', p),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                for (final q in const [
+                  ('high', 'بالا'),
+                  ('balanced', 'متعادل'),
+                  ('low', 'پایین'),
+                  ('off', 'خاموش (مات)'),
+                ])
+                  ChoiceChip(
+                    label: AppText(q.$2),
+                    selected: cfg.glassQuality == q.$1,
+                    onSelected: (_) => _update(
+                        (c) => c.copyWith(glassQuality: q.$1)),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            AppText(
+                'کیفیت پایین/خاموش برای دستگاه‌های ضعیف یا اگر وضوح متن مهم‌تر است.',
+                style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
             const SizedBox(height: 14),
             // ── رنگ تاکیدی ──
             _section('رنگ تاکیدی (روی همه اجزای تم اعمال می‌شود)', p),
@@ -382,14 +409,19 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                   ],
                 ),
                 const SizedBox(height: 8),
-                // مینیاتور پیش‌نمایش تم
-                Container(
-                  height: 64,
-                  decoration: BoxDecoration(
-                    color: pal.background,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: pal.border),
-                  ),
+                // مینیاتور پیش‌نمایش تم — پرامپت 3.1 §۱۱:
+                // تم‌های شیشه‌ای پیش‌نمایش شیشه‌ای واقعی می‌گیرند
+                // (کارتِ خود تم با BackdropFilter + گرادیان + حاشیه توکن)
+                Builder(builder: (_) {
+                  final gt = GlassTokens.forPreset(preset);
+                  if (!gt.enabled) {
+                    return Container(
+                      height: 64,
+                      decoration: BoxDecoration(
+                        color: pal.background,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: pal.border),
+                      ),
                   child: Row(
                     children: [
                       Container(
@@ -448,11 +480,89 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                       ),
                     ],
                   ),
-                ),
-              ],
+                  );
+                }
+                return _glassMiniature(pal, gt);
+              }),
+                ],
+              ),
             ),
           ),
         ),
+      );
+    }
+
+  /// پیش‌نمایش شیشه‌ای واقعی — سطح fillTop روی زمینه پالت + حاشیه/انعکاس توکن
+  Widget _glassMiniature(ThemePalette pal, GlassTokens gt) {
+    return Container(
+      height: 64,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(
+                pal.sidebarGradient[0], pal.background),
+            Color.alphaBlend(
+                pal.sidebarGradient[1], pal.background),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Stack(
+        children: [
+          Positioned(
+            top: -14,
+            right: -10,
+            child: Container(
+              width: 56,
+              height: 56,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: gt.accentGlow,
+              ),
+            ),
+          ),
+          Center(
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 10),
+              height: 30,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [gt.fillTop, gt.fillBottom],
+                ),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: gt.border, width: gt.borderWidth),
+              ),
+              child: Row(
+                children: [
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: pal.primary,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Container(
+                      height: 7,
+                      decoration: BoxDecoration(
+                        color: pal.textPrimary.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(3),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

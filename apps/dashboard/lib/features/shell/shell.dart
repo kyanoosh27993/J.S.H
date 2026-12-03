@@ -19,6 +19,7 @@ import '../../core/services/app_session.dart';
 import '../../core/services/backup_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/glass_backdrop.dart';
 import '../../shared/widgets/hover_tile.dart';
 import '../assistant/assistant_page.dart';
 import '../activity/activity_page.dart';
@@ -770,7 +771,11 @@ class _MainShellState extends State<MainShell> {
                 ),
                 child: KeyedSubtree(
                   key: ValueKey(index),
-                  child: _page(index),
+                  // پرامپت 3.1 §۱۰ — پس‌زمینه شیشه‌ای فقط در تم‌های شیشه‌ای؛
+                  // بدون BackdropFilter تو‌درتو (پرامپت §۱۵)
+                  child: cfg.isGlass
+                      ? GlassBackdrop(child: _page(index))
+                      : _page(index),
                 ),
               ),
             ),

@@ -7,9 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:jsh_service_dashboard/core/theme/theme_config.dart';
 
 void main() {
-  test('۱ — پنج پیش‌فرض تم ثبت‌شده', () {
-    expect(ThemePreset.values.length, 5);
-    expect(kPalettes.length, 5);
+  test('۱ — شش پیش‌فرض تم ثبت‌شده (پرامپت 3.1 §۳)', () {
+    expect(ThemePreset.values.length, 6);
+    expect(kPalettes.length, 6);
     for (final t in ThemePreset.values) {
       expect(kPalettes.containsKey(t), isTrue, reason: '${t.key} بی‌پالت');
     }

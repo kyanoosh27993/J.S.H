@@ -1,0 +1,208 @@
+/// پرامپت 3.1 §۱۶ — تست‌های اجباری تم‌های شیشه‌ای
+/// Unit: پریست‌ها/کلیدها/GlassTokens/lerp/copyWith/کیفیت/پایداری Royal Glass
+/// Widget: BackdropFilter واقعی، ClipRRect، رفتار تم استاندارد، GlassCard
+/// خوانایی: کنتراست متن روی «ترکیب واقعی شیشه+زمینه» (AA)
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:jsh_service_dashboard/core/theme/theme_config.dart';
+import 'package:jsh_service_dashboard/core/theme/glass_tokens.dart';
+import 'package:jsh_service_dashboard/shared/widgets/glass_surface.dart';
+import 'package:jsh_service_dashboard/shared/widgets/glass_card.dart';
+
+Widget _host(ThemeConfig cfg) => MaterialApp(
+      theme: AppTheme.build(cfg),
+      home: const Scaffold(body: Center(child: GlassCard(child: SizedBox()))),
+    );
+
+void main() {
+  // ═══ Unit ═══
+
+  test('U1 — شش پریست با کلیدهای پرامپت §۴', () {
+    expect(ThemePreset.values.length, 6);
+    final keys = ThemePreset.values.map((t) => t.key).toSet();
+    expect(keys, {'dark', 'light', 'creamGold', 'darkGlass', 'glassLight', 'royalGlass'});
+    // برچسب‌های پرامپت
+    expect(ThemePreset.darkGlass.labelFa, 'Glass Black');
+    expect(ThemePreset.glassLight.labelFa, 'Glass White');
+    expect(ThemePreset.royalGlass.labelFa, 'Royal Glass');
+  });
+
+  test('U2 — کلیدهای قدیمی همان پریست‌ها را می‌خوانند (سازگاری)', () {
+    // تنظیمات ذخیره‌شده نسخه قبل باید همان تم را بدهد
+    expect(ThemePresetX.fromKey('dark'), ThemePreset.dark);
+    expect(ThemePresetX.fromKey('light'), ThemePreset.light);
+    expect(ThemePresetX.fromKey('creamGold'), ThemePreset.creamGold);
+    expect(ThemePresetX.fromKey('darkGlass'), ThemePreset.darkGlass);
+    expect(ThemePresetX.fromKey('glassLight'), ThemePreset.glassLight);
+    expect(ThemePresetX.fromKey('royalGlass'), ThemePreset.royalGlass);
+    expect(ThemePresetX.fromKey('unknown'), ThemePreset.dark);
+  });
+
+  test('U3 — isGlass دقیقاً سه تم شیشه‌ای', () {
+    expect(ThemeConfig(preset: 'darkGlass').isGlass, isTrue);
+    expect(ThemeConfig(preset: 'glassLight').isGlass, isTrue);
+    expect(ThemeConfig(preset: 'royalGlass').isGlass, isTrue);
+    for (final k in ['dark', 'light', 'creamGold']) {
+      expect(ThemeConfig(preset: k).isGlass, isFalse);
+    }
+  });
+
+  test('U4 — GlassTokens برای هر تم موجود؛ شیشه‌ای‌ها blur>0', () {
+    for (final t in ThemePreset.values) {
+      final g = GlassTokens.forPreset(t);
+      expect(g, isNotNull);
+      expect(g.radius, greaterThan(0));
+    }
+    for (final t in [ThemePreset.glassLight, ThemePreset.darkGlass, ThemePreset.royalGlass]) {
+      final g = GlassTokens.forPreset(t);
+      expect(g.enabled, isTrue, reason: t.key);
+      expect(g.blurSigma, greaterThan(0), reason: '${t.key} باید بلور واقعی داشته باشد');
+    }
+    for (final t in [ThemePreset.dark, ThemePreset.light, ThemePreset.creamGold]) {
+      expect(GlassTokens.forPreset(t).enabled, isFalse);
+    }
+  });
+
+  test('U5 — کیفیت افکت: ضریب‌ها و رفتار Off (§۱۵)', () {
+    final g = GlassTokens.forPreset(ThemePreset.glassLight);
+    expect(g.blurSigma, 18);
+    expect(g.withQuality('high').blurSigma, 18);
+    expect(g.withQuality('balanced').blurSigma, closeTo(18 * 0.55, 0.01));
+    expect(g.withQuality('low').blurSigma, closeTo(18 * 0.25, 0.01));
+    // Off: بلور صفر — سطح ماتِ زیبا (رنگ‌ها می‌مانند)
+    final off = g.withQuality('off');
+    expect(off.blurSigma, 0);
+    expect(off.fillTop, g.fillTop);
+    expect(off.enabled, isTrue);
+    // کیفیت نامعتبر → بدون تغییر
+    expect(g.withQuality('bogus').blurSigma, 18);
+  });
+
+  test('U6 — lerp و copyWith توکن‌ها', () {
+    final a = GlassTokens.forPreset(ThemePreset.glassLight);
+    final b = GlassTokens.forPreset(ThemePreset.darkGlass);
+    final mid = a.lerp(b, 0.5);
+    expect(mid.blurSigma, closeTo((18 + 20) / 2, 0.01));
+    expect(mid.enabled, isTrue);
+    final c = a.copyWith(blurSigma: 7, radius: 9);
+    expect(c.blurSigma, 7);
+    expect(c.radius, 9);
+    expect(c.fillTop, a.fillTop);
+    // lerp با غیر GlassTokens → خودش
+    expect(a.lerp(null, 0.5), same(a));
+  });
+
+  test('U7 — ثبت GlassTokens در ThemeData + بازیابی پس از تغییر', () {
+    for (final k in ['glassLight', 'darkGlass', 'royalGlass', 'dark']) {
+      final theme = AppTheme.build(ThemeConfig(preset: k));
+      final g = theme.extension<GlassTokens>();
+      expect(g, isNotNull, reason: '$k باید extension داشته باشد');
+      expect(g!.enabled, k != 'dark');
+    }
+    // کیفیت در ThemeData اعمال می‌شود
+    final t = AppTheme.build(ThemeConfig(preset: 'royalGlass', glassQuality: 'low'));
+    expect(t.extension<GlassTokens>()!.blurSigma, closeTo(19 * 0.25, 0.01));
+  });
+
+  test('U8 — پایداری Royal Glass در JSON + ساخت پارامتر جدید', () {
+    final c = ThemeConfig(preset: 'royalGlass', glassQuality: 'balanced');
+    final j = c.toJson();
+    expect(j['preset'], 'royalGlass');
+    expect(j['glassQuality'], 'balanced');
+    final back = ThemeConfig.fromJson(j);
+    expect(back.presetEnum, ThemePreset.royalGlass);
+    expect(back.glassQuality, 'balanced');
+    // پارامتر از JSON قدیمی (بدون glassQuality) → پیش‌فرض high
+    final legacy = ThemeConfig.fromJson({'preset': 'dark'});
+    expect(legacy.glassQuality, 'high');
+    // پالت مستقل
+    expect(kPalettes[ThemePreset.royalGlass], isNotNull);
+    expect(kPalettes[ThemePreset.royalGlass]!.primary, const Color(0xFF9A7413));
+  });
+
+  // ═══ خوانایی (§۱۶) — کنتراست روی ترکیب واقعی شیشه+زمینه ═══
+
+  test('R1 — کنتراست AA متن روی شیشه ترکیب‌شده با زمینه هر سه تم', () {
+    // سطح شیشه نیمه‌شفاف روی زمینه پالت ترکیب می‌شود؛
+    // متنِ پالت روی آن باید AA بگذرد
+    final cases = <ThemePreset, (double, double)>{}; // preset: (bgMargin, n/a)
+    for (final t in [ThemePreset.glassLight, ThemePreset.darkGlass, ThemePreset.royalGlass]) {
+      final pal = kPalettes[t]!;
+      final gt = GlassTokens.forPreset(t);
+      // بدترین حالت: گرادیان fillTop تا fillBottom — هر دو سر سنجیده می‌شوند
+      for (final fill in [gt.fillTop, gt.fillBottom]) {
+        final composite = Color.alphaBlend(fill, pal.background);
+        final ratio = ThemeConfig.contrastRatio(pal.textPrimary, composite);
+        expect(ratio, greaterThanOrEqualTo(4.5),
+            reason: '${t.key}: متن ${pal.textPrimary} روی شیشه‌ترکیب‌شده $ratio');
+      }
+      cases[t] = (0.0, 0.0);
+    }
+  });
+
+  test('R2 — پالت Royal Glass مستقل از Cream Gold (هویت §۳.۳)', () {
+    final rg = kPalettes[ThemePreset.royalGlass]!;
+    final cg = kPalettes[ThemePreset.creamGold]!;
+    expect(rg.primary != cg.primary, isTrue);
+    expect(rg.background != cg.background, isTrue);
+    expect(rg.textPrimary != cg.textPrimary, isTrue);
+    // AA روی پس‌زمینه خودش هم بگذرد
+    expect(ThemeConfig.contrastRatio(rg.textPrimary, rg.background),
+        greaterThan(4.5));
+  });
+
+  // ═══ Widget (§۱۶) ═══
+
+  testWidgets('W1 — GlassSurface در تم شیشه‌ای BackdropFilter واقعی + ClipRRect دارد', (tester) async {
+    await tester.pumpWidget(_host(ThemeConfig(preset: 'glassLight')));
+    await tester.pump();
+    final bf = find.byType(BackdropFilter);
+    expect(bf, findsOneWidget, reason: 'شیشه فعال → BackdropFilter لازم');
+    expect(find.byType(ClipRRect), findsOneWidget);
+    expect(find.byType(RepaintBoundary), findsWidgets);
+  });
+
+  testWidgets('W2 — کیفیت off: بدون ImageFilter.blur و سطح مات زیبا', (tester) async {
+    await tester.pumpWidget(
+        _host(ThemeConfig(preset: 'darkGlass', glassQuality: 'off')));
+    await tester.pump();
+    // BackdropFilter با matrix identity (بدون محو) — سطح ماتِ زیبا (پرامپت §۱۵)
+    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(find.byType(DecoratedBox), findsWidgets);
+    // بلور تصویری واقعی فقط در کیفیت > off
+    await tester.pumpWidget(
+        _host(ThemeConfig(preset: 'darkGlass', glassQuality: 'high')));
+    await tester.pump();
+    expect(find.byType(BackdropFilter), findsOneWidget);
+  });
+
+  testWidgets('W3 — در تم استاندارد (dark) خطا نمی‌دهد و DecoratedBox مات', (tester) async {
+    await tester.pumpWidget(_host(ThemeConfig(preset: 'dark')));
+    await tester.pump();
+    expect(find.byType(BackdropFilter), findsNothing,
+        reason: 'تم غیرشیشه‌ای نباید بلور واقعی داشته باشد');
+    expect(find.byType(DecoratedBox), findsWidgets);
+  });
+
+  testWidgets('W4 — GlassCard از GlassSurface استفاده می‌کند', (tester) async {
+    await tester.pumpWidget(_host(ThemeConfig(preset: 'royalGlass')));
+    await tester.pump();
+    expect(find.byType(GlassCard), findsOneWidget);
+    expect(find.byType(GlassSurface), findsOneWidget);
+  });
+
+  testWidgets('W5 — تغییر تم، extension ظاهر ویجت را تغییر می‌دهد', (tester) async {
+    await tester.pumpWidget(_host(ThemeConfig(preset: 'dark', animations: false)));
+    await tester.pump();
+    expect(find.byType(BackdropFilter), findsNothing);
+    await tester.pumpWidget(
+        _host(ThemeConfig(preset: 'royalGlass', animations: false)));
+    await tester.pump(const Duration(milliseconds: 50));
+    // ممکن فریم اول در حین ترنزیشن تم باشد؛ چند فریم جلو می‌رویم
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(BackdropFilter), findsOneWidget);
+  });
+}

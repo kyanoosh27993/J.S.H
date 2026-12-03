@@ -20,6 +20,7 @@ import '../../core/constants.dart';
 import '../../features/tickets/ticket_detail.dart';
 import '../../shared/charts/modern_charts.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/glass_card.dart';
 import '../../shared/widgets/shamsi_date_field.dart';
 
 class DashboardPage extends StatefulWidget {
@@ -268,16 +269,14 @@ class _DashboardPageState extends State<DashboardPage> {
                     style: Theme.of(context).textTheme.titleLarge),
               ),
               const SizedBox(width: 10),
-              Card(
-                child: Padding(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  child: AppNumText(shamsiDate(DateTime.now()),
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                          color: p.primary)),
-                ),
+              GlassCard(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: AppNumText(shamsiDate(DateTime.now()),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: p.primary)),
               ),
             ],
           ),
@@ -388,65 +387,62 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget _dateFilterCard() {
     final cfg = AppThemeScope.of(context);
     final p = cfg.palette;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.date_range, size: 18, color: Colors.indigo),
-                const SizedBox(width: 8),
-                AppText('فیلتر بازه تاریخی (بر اساس تاریخ پذیرش)',
-                    style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.bold,
-                        color: p.textSecondary)),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 12,
-              runSpacing: 10,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                SizedBox(
-                  width: 200,
-                  child: ShamsiDateField(
-                    controller: fromCtrl,
-                    label: 'از تاریخ',
-                    onChanged: (d) {
-                      setState(() {
-                        fromDate = d;
-                      });
-                      _load();
-                    },
-                  ),
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.date_range, size: 18, color: Colors.indigo),
+              const SizedBox(width: 8),
+              AppText('فیلتر بازه تاریخی (بر اساس تاریخ پذیرش)',
+                  style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.bold,
+                      color: p.textSecondary)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 12,
+            runSpacing: 10,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 200,
+                child: ShamsiDateField(
+                  controller: fromCtrl,
+                  label: 'از تاریخ',
+                  onChanged: (d) {
+                    setState(() {
+                      fromDate = d;
+                    });
+                    _load();
+                  },
                 ),
-                SizedBox(
-                  width: 200,
-                  child: ShamsiDateField(
-                    controller: toCtrl,
-                    label: 'تا تاریخ',
-                    onChanged: (d) {
-                      setState(() {
-                        toDate = d;
-                      });
-                      _load();
-                    },
-                  ),
+              ),
+              SizedBox(
+                width: 200,
+                child: ShamsiDateField(
+                  controller: toCtrl,
+                  label: 'تا تاریخ',
+                  onChanged: (d) {
+                    setState(() {
+                      toDate = d;
+                    });
+                    _load();
+                  },
                 ),
-                if (fromDate != null || toDate != null)
-                  OutlinedButton.icon(
-                    onPressed: _clearFilter,
-                    icon: const Icon(Icons.clear, size: 18),
-                    label: const Text('حذف فیلتر'),
-                  ),
-              ],
-            ),
-          ],
-        ),
+              ),
+              if (fromDate != null || toDate != null)
+                OutlinedButton.icon(
+                  onPressed: _clearFilter,
+                  icon: const Icon(Icons.clear, size: 18),
+                  label: const Text('حذف فیلتر'),
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -468,10 +464,8 @@ class _DashboardPageState extends State<DashboardPage> {
     final p = cfg.palette;
     final f = fin;
     if (f == null) return const SizedBox.shrink();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
+    return GlassCard(
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -516,7 +510,6 @@ class _DashboardPageState extends State<DashboardPage> {
             ),
           ],
         ),
-      ),
     );
   }
 
@@ -525,10 +518,8 @@ class _DashboardPageState extends State<DashboardPage> {
     final cfg = AppThemeScope.of(context);
     final p = cfg.palette;
     if (employeeKpis.isEmpty) return const SizedBox.shrink();
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
+    return GlassCard(
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
@@ -546,7 +537,6 @@ class _DashboardPageState extends State<DashboardPage> {
             for (final k in employeeKpis) _employeeRow(k),
           ],
         ),
-      ),
     );
   }
 
@@ -946,15 +936,13 @@ class _DashboardPageState extends State<DashboardPage> {
   Widget _userWorkCard() {
     final cfg = AppThemeScope.of(context);
     final p = cfg.palette;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.handyman, size: 18, color: Colors.deepOrange),
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.handyman, size: 18, color: Colors.deepOrange),
                 const SizedBox(width: 8),
                 AppText('کارهای در دست کاربران — چه کاری در چه وضعیتی نزد چه کسی است',
                     style: TextStyle(
@@ -1020,7 +1008,6 @@ class _DashboardPageState extends State<DashboardPage> {
               ),
           ],
         ),
-      ),
     );
   }
 
@@ -1035,11 +1022,10 @@ class _DashboardPageState extends State<DashboardPage> {
     final p = cfg.palette;
     final card = SizedBox(
       width: 208,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
+      child: GlassCard(
+        padding: const EdgeInsets.all(14),
+        child: Row(
+          children: [
               Container(
                 width: 42,
                 height: 42,
@@ -1072,8 +1058,7 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
         ),
-      ),
-    );
+      );
     // فاز ۴ — کارت‌های قابل تپ (مثل هشدار گارانتی — بند ۱۱)
     if (onTap != null) {
       return InkWell(
@@ -1089,10 +1074,9 @@ class _DashboardPageState extends State<DashboardPage> {
     final cfg = AppThemeScope.of(context);
     return SizedBox(
       width: width,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
+      child: GlassCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               AppText(title,
@@ -1105,7 +1089,6 @@ class _DashboardPageState extends State<DashboardPage> {
             ],
           ),
         ),
-      ),
     );
   }
 }
