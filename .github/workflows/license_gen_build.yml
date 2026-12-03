@@ -1,0 +1,33 @@
+name: بیلد مولد لایسنس (خصوصی — Artifact)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.35.0
+          channel: stable
+          cache: true
+      - name: بیلد exe مولد لایسنس
+        working-directory: apps/license_gen
+        run: |
+          flutter config --no-analytics
+          flutter pub get
+          flutter build windows --release
+      - name: بارگذاری Artifact (فقط برای مالک مخزن)
+        uses: actions/upload-artifact@v4
+        with:
+          name: jsh-license-gen-exe
+          path: |
+            apps/license_gen/build/windows/x64/runner/Release/jsh_license_gen.exe
+            apps/license_gen/build/windows/x64/runner/Release/*.dll
+            apps/license_gen/build/windows/x64/runner/Release/data/
+          retention-days: 30
