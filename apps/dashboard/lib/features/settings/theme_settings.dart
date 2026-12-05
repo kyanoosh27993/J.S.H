@@ -9,7 +9,7 @@ import '../../core/services/font_service.dart';
 import '../../core/theme/theme_config.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
-import '../../shared/widgets/glass_card.dart';
+import '../../shared/widgets/glass_surface.dart';
 import '../../core/theme/glass_tokens.dart';
 import '../../shared/widgets/hover_tile.dart';
 import '../../shared/charts/modern_charts.dart';
@@ -150,30 +150,74 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
               ],
             ),
             const SizedBox(height: 14),
-            // ── کیفیت افکت شیشه‌ای (پرامپت 3.1 §۱۵) ──
-            _section('کیفیت افکت شیشه‌ای (بلور)', p),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                for (final q in const [
-                  ('high', 'بالا'),
-                  ('balanced', 'متعادل'),
-                  ('low', 'پایین'),
-                  ('off', 'خاموش (مات)'),
-                ])
-                  ChoiceChip(
-                    label: AppText(q.$2),
-                    selected: cfg.glassQuality == q.$1,
-                    onSelected: (_) => _update(
-                        (c) => c.copyWith(glassQuality: q.$1)),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            AppText(
-                'کیفیت پایین/خاموش برای دستگاه‌های ضعیف یا اگر وضوح متن مهم‌تر است.',
-                style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
+            // ── پرامپت 3.3 فاز E — تنظیمات و شخصی‌سازی تم شیشه‌ای ──
+            _section('تنظیمات تم شیشه‌ای — فقط در تم‌های شیشه‌ای فعال است', p),
+            if (cfg.isGlass) ...[
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final q in const [
+                    ('high', 'بالا'),
+                    ('balanced', 'متعادل'),
+                    ('low', 'پایین'),
+                    ('off', 'خاموش (مات)'),
+                  ])
+                    ChoiceChip(
+                      label: AppText(q.$2),
+                      selected: cfg.glassQuality == q.$1,
+                      onSelected: (_) => _update(
+                          (c) => c.copyWith(glassQuality: q.$1)),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              _slider('شدت شیشه‌ای بودن (شفافیت فیل و بازتاب)',
+                  cfg.glassIntensity, 0.7, 1.3,
+                  (v) => _update((c) => c.copyWith(glassIntensity: v)),
+                  display:
+                      '${toPersianDigits('${(cfg.glassIntensity * 100).round()}')}٪'),
+              _toggle(
+                'حباب‌های رنگی پس‌زمینه',
+                'دو حباب محو پشت محتوا تا شیشه دیده شود؛ خاموش = زمینه ساده‌تر و سرعت بیشتر.',
+                cfg.glassBackdrop,
+                (v) => _update((c) => c.copyWith(glassBackdrop: v)),
+              ),
+              _toggle(
+                'دیالوگ‌های شیشه‌ای',
+                'خاموش = همه دیالوگ‌ها با سطح مات استاندارد — بیشترین وضوح متن.',
+                cfg.glassOnDialogs,
+                (v) => _update((c) => c.copyWith(glassOnDialogs: v)),
+              ),
+              const SizedBox(height: 8),
+              // پیش‌نمایش زنده سطح شیشه با تنظیمات جاری (توکن واقعی تم)
+              GlassSurface(
+                borderRadius: BorderRadius.circular(cfg.baseRadius),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    AppText('پیش‌نمایش سطح شیشه با تنظیمات جاری',
+                        style: TextStyle(
+                            fontSize: 13.5 * cfg.fontScale,
+                            fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 5),
+                    AppText(
+                        'متن نمونه روی شیشه — وضوح کامل در هر شدت و کیفیتی تضمین شده است.',
+                        style: TextStyle(
+                            fontSize: 12 * cfg.fontScale,
+                            color: p.textSecondary)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              AppText(
+                  'کیفیت پایین/خاموش برای دستگاه‌های ضعیف؛ متن در همه حالت‌ها با گارد کنتراست AA محافظت می‌شود.',
+                  style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
+            ] else
+              AppText(
+                  'برای دیدن تنظیمات شیشه، ابتدا یکی از تم‌های شیشه‌ای (Glass Black / Glass White / Royal Glass) را انتخاب کنید.',
+                  style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
             const SizedBox(height: 14),
             // ── رنگ تاکیدی ──
             _section('رنگ تاکیدی (روی همه اجزای تم اعمال می‌شود)', p),
