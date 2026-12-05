@@ -21,6 +21,7 @@ import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../core/theme/glass_tokens.dart';
 import '../../shared/widgets/glass_backdrop.dart';
+import '../../shared/widgets/theme_swatch_icon.dart';
 import '../../shared/widgets/hover_tile.dart';
 import '../assistant/assistant_page.dart';
 import '../activity/activity_page.dart';
@@ -679,15 +680,8 @@ class _MainShellState extends State<MainShell> {
                     value: preset.key,
                     child: Row(
                       children: [
-                        Icon(
-                          Icons.circle,
-                          size: 13,
-                          color: preset == ThemePreset.dark
-                              ? const Color(0xFF4F8CFF)
-                              : preset == ThemePreset.light
-                                  ? const Color(0xFF2563EB)
-                                  : const Color(0xFFD4A437),
-                        ),
+                        // پرامپت 3.3 فاز C — سواچ از پالت واقعی همان تم
+                        ThemeSwatchIcon(preset, size: 15),
                         const SizedBox(width: 8),
                         AppText(preset.labelFa, style: const TextStyle(fontSize: 12.5)),
                       ],
@@ -920,11 +914,9 @@ class _MainShellState extends State<MainShell> {
   }
 
   Widget _themeDot(ThemePreset preset, ThemeConfig cfg, bool open) {
-    final color = preset == ThemePreset.dark
-        ? const Color(0xFF4F8CFF)
-        : preset == ThemePreset.light
-            ? const Color(0xFF2563EB)
-            : const Color(0xFFD4A437);
+    // پرامپت 3.3 فاز C — سواچ هر تم از پالت واقعی همان تم؛ رنگ ثابت ممنوع
+    // (قبلاً همه تم‌های غیر dark/light به طلایی 0xD4A437 می‌افتند — ایراد G-1)
+    final pal = kPalettes[preset]!;
     final active = cfg.preset == preset.key;
     return Tooltip(
       message: preset.labelFa,
@@ -934,18 +926,38 @@ class _MainShellState extends State<MainShell> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           margin: const EdgeInsets.symmetric(horizontal: 4),
-          width: active ? 22 : 16,
-          height: active ? 22 : 16,
+          width: active ? 24 : 16,
+          height: active ? 24 : 16,
           decoration: BoxDecoration(
-            color: color,
             shape: BoxShape.circle,
             border: Border.all(
                 color: active ? cfg.palette.accent : Colors.transparent,
                 width: 2),
           ),
-          child: active
-              ? const Icon(Icons.check, size: 11, color: Colors.white)
-              : null,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              ThemeSwatchIcon(preset, size: active ? 17 : 15),
+              if (active)
+                // نشان انتخاب: تیک روی دیسک رنگ اصلی تم — همیشه خوانا
+                Positioned(
+                  bottom: -2,
+                  left: -2,
+                  child: Container(
+                    width: 11,
+                    height: 11,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: pal.primary,
+                      border: Border.all(
+                          color: pal.background, width: 1.2),
+                    ),
+                    child: Icon(Icons.check, size: 8, color: pal.onPrimary),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
