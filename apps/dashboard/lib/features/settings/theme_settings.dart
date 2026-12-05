@@ -12,6 +12,7 @@ import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/glass_surface.dart';
 import '../../core/theme/glass_tokens.dart';
 import '../../shared/widgets/hover_tile.dart';
+import '../../shared/motion/motion_widgets.dart';
 import '../../shared/charts/modern_charts.dart';
 
 class ThemeSettingsPage extends StatefulWidget {
@@ -219,6 +220,88 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                   'برای دیدن تنظیمات شیشه، ابتدا یکی از تم‌های شیشه‌ای (Glass Black / Glass White / Royal Glass) را انتخاب کنید.',
                   style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
             const SizedBox(height: 14),
+            // ── پرامپت 3.4 فاز E — حرکت و انیمیشن (کلیدهای تفکیکی هر دسته) ──
+            _section('حرکت و انیمیشن — هر قابلیت جداگانه روشن/خاموش', p),
+            _toggle(
+              'انیمیشن‌های کل برنامه (کلید مرجع)',
+              'خاموش = همه حرکت‌ها فوری؛ حتی اگر کلیدهای زیر روشن باشند.',
+              cfg.animations,
+              (v) => _update((c) => c.copyWith(animations: v)),
+            ),
+            _toggle(
+              'حرکت موس روی منوها، تب‌ها و کارت‌ها',
+              'تأکید ظریف مرز و رنگ هنگام hover؛ خاموش = کاملاً ساکن.',
+              cfg.motionHover,
+              (v) => _update((c) => c.copyWith(motionHover: v)),
+            ),
+            _toggle(
+              'انیمه کلیک دکمه‌ها',
+              'فشرده‌شدن ظریف دکمه هنگام کلیک؛ خاموش = بازخورد استاندارد فلاتر.',
+              cfg.motionClick,
+              (v) => _update((c) => c.copyWith(motionClick: v)),
+            ),
+            _toggle(
+              'گذار باز شدن صفحه و بخش‌ها',
+              'fade + لغزش ظریف ۲۲۰ میلی‌ثانیه؛ خاموش = تعویض فوری.',
+              cfg.motionTransitions,
+              (v) => _update((c) => c.copyWith(motionTransitions: v)),
+            ),
+            _toggle(
+              'ورود پله‌ای اجزای جدید',
+              'نشستن پله‌ای کارت‌های داشبورد و بخش‌های تازه؛ خاموش = بدون حرکت ورود.',
+              cfg.motionEntrance,
+              (v) => _update((c) => c.copyWith(motionEntrance: v)),
+            ),
+            _toggle(
+              'نورپردازی متناسب با تم',
+              'درخشش رنگ تم روی لبه هنگام hover/کلیک — با BoxShadow سبک، بدون فیلتر سنگین.',
+              cfg.motionLighting,
+              (v) => _update((c) => c.copyWith(motionLighting: v)),
+            ),
+            const SizedBox(height: 8),
+            // پیش‌نمایش زنده حرکت — hover کارت + فشار دکمه با تنظیمات جاری
+            MotionHover(
+              enabled: cfg.hoverMotionEnabled,
+              radius: BorderRadius.circular(cfg.baseRadius),
+              child: GlassSurface(
+                borderRadius: BorderRadius.circular(cfg.baseRadius),
+                padding: const EdgeInsets.all(14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          AppText('پیش‌نمایش حرکت — موس را روی این کارت ببرید',
+                              style: TextStyle(
+                                  fontSize: 13.5 * cfg.fontScale,
+                                  fontWeight: FontWeight.bold)),
+                          const SizedBox(height: 5),
+                          AppText(
+                              'مرز و نور تم با hover ظاهر می‌شود؛ دکمه سمت چپ را هم کلیک کنید.',
+                              style: TextStyle(
+                                  fontSize: 12 * cfg.fontScale,
+                                  color: p.textSecondary)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    MotionPress(
+                      enabled: cfg.clickMotionEnabled,
+                      child: FilledButton(
+                        onPressed: () {},
+                        child: AppText('کلیک کنید'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            AppText(
+                'همه حرکت‌ها event-محور و کوتاه‌اند (≤۳۰۰ms) — روی رم ۴ گیگ روان؛ ویندوز ضعیف: کافی است «انیمیشن‌های کل برنامه» را خاموش کنید.',
+                style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
+            const SizedBox(height: 14),
             // ── رنگ تاکیدی ──
             _section('رنگ تاکیدی (روی همه اجزای تم اعمال می‌شود)', p),
             Wrap(
@@ -385,14 +468,17 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
             const SizedBox(height: 14),
             Row(
               children: [
-                OutlinedButton.icon(
-                  onPressed: () async {
-                    final c = ThemeConfig();
-                    // بارگذاری مجدد فونت‌های انتخابی پیش‌فرض
-                    await ThemeConfig.save(c);
-                  },
-                  icon: const Icon(Icons.restart_alt, size: 18),
-                  label: const Text('بازگشت به پیش‌فرض برنامه'),
+                MotionPress(
+                  enabled: cfg.clickMotionEnabled,
+                  child: OutlinedButton.icon(
+                    onPressed: () async {
+                      final c = ThemeConfig();
+                      // بارگذاری مجدد فونت‌های انتخابی پیش‌فرض
+                      await ThemeConfig.save(c);
+                    },
+                    icon: const Icon(Icons.restart_alt, size: 18),
+                    label: const Text('بازگشت به پیش‌فرض برنامه'),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 AppText('تغییرات بلافاصله اعمال و ذخیره می‌شوند.',
