@@ -41,10 +41,14 @@ def last_commit() -> tuple[str, str]:
 def changelog_head() -> tuple[str, str]:
     """(عنوان آخرین نسخه، شمار تست رگرسیون اگر ذکر شده باشد)"""
     ch = (ROOT / 'docs' / 'dashboard' / 'CHANGELOG.md').read_text(encoding='utf-8')
-    sec = re.search(r'^## (.+)$', ch, re.M)
-    title = sec.group(1).strip() if sec else ''
-    tm = re.search(r'رگرسیون کامل[^\d]*([\d]+)[^\d]*(?:سبز|تست)', ch)
-    tests = fa(tm.group(1)) if tm else '—'
+    sec = re.search(r'^# (?:\[(.+?)\] — )?(.+)$', ch, re.M) or re.search(r'^## (.+)$', ch, re.M)
+    title = (sec.group(2) or sec.group(1)).strip() if sec else ''
+    # اولین ذکر رگرسیون با شمار تست — ارقام فارسی و انگلیسی هر دو پشتیبانی می‌شود
+    tm = re.search(r'رگرسیون کامل[^\d۰-۹]*([\d۰-۹]+)[^\d۰-۹]*(?:سبز|تست)', ch)
+    tests = '—'
+    if tm:
+        n = int(tm.group(1).translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹', '0123456789')))
+        tests = fa(n)
     return title, tests
 
 
