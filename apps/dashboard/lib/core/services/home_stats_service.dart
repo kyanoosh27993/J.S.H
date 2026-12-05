@@ -77,10 +77,18 @@ class HomeStatsService {
       gross += (r['total'] ?? 0) as int;
       disc += (r['discount'] ?? 0) as int;
     }
+    // v3.5 (BUG-15) — برگشت‌های فعال بازه از خالص کسر می‌شود (فرمول نسخه ۴)
+    final retRows = await db.rawQuery(
+        "SELECT COALESCE(SUM(goods_amount),0) v FROM sales_returns WHERE status='active' AND date >= ? AND date < ?",
+        [
+          _dayStart(from ?? DateTime(1900)).toIso8601String(),
+          _nextDay(to ?? DateTime(2999)).toIso8601String(),
+        ]);
+    final returns = ((retRows.first['v'] ?? 0) as num).toInt();
     return FinancialSummary(
       gross: gross,
       discounts: disc,
-      net: gross - disc,
+      net: gross - disc - returns,
       count: rows.length,
     );
   }

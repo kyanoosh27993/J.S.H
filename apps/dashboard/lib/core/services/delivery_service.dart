@@ -7,6 +7,7 @@
 library;
 
 import '../models.dart';
+import '../db/db.dart';
 import '../repos.dart';
 import '../utils.dart' show statusLabel;
 import '../warranty.dart';
@@ -38,6 +39,14 @@ class DeliveryService {
 
   /// باقیمانده تسویه سفارش
   static Future<int> remainingOf(Ticket t) async {
+    // v3.5 (BUG-05) — فرمول مانده نسخه ۴: تخفیف و برگشت لحاظ می‌شود
+    final db = await Db.instance();
+    final inv = await db.query('invoices',
+        where: 'ticket_id=? AND kind=?',
+        whereArgs: [t.id!, 'final'],
+        orderBy: 'id DESC',
+        limit: 1);
+    if (inv.isNotEmpty) return InvoiceRepo.remainingOfRow(inv.first);
     final paid = await PaymentRepo.paidSum(t.id!);
     return (await totalOf(t)) - paid;
   }

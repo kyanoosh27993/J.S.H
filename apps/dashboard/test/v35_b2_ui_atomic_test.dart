@@ -121,7 +121,6 @@ void main() {
 
     testWidgets(
         'BUG-02UI | مشتری با فروش+برگشت کامل نباید «طلبکار» خوانده شود',
-        skip: true, // BUG-02UI — قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C
         (tester) async {
       tester.view.physicalSize = const Size(1440, 900);
       tester.view.devicePixelRatio = 1.0;

@@ -637,7 +637,7 @@ class Db {
       'devices': ['synced'],
       'tickets': ['synced'],
       'ticket_items': ['synced'],
-      'payments': ['synced'],
+      'payments': ['synced', 'op_id'],
       'reminders': ['synced'],
       'account_ops': ['synced'],
       'ticket_items': [
@@ -707,6 +707,24 @@ class Db {
         // جدول تازه ساخته شده و ستون‌ها در اسکیما هستند
       }
     }
+    // v3.5 (BUG-04/07) — لینک ردیف پرداخت به عملیات صندوق برای وارون‌پذیری
+    try {
+      final pc = await db.rawQuery('PRAGMA table_info(payments)');
+      if (!pc.any((r) => r['name'] == 'op_id')) {
+        await db.execute('ALTER TABLE payments ADD COLUMN op_id INTEGER');
+      }
+    } catch (_) {}
+    // v3.5 (BUG-11) — قید یکتایی شماره برگشت‌ها با پاکسازی تکراری‌های تاریخی
+    try {
+      await db.execute(
+          "UPDATE sales_returns SET number = number || '-D' || id WHERE id NOT IN (SELECT MIN(id) FROM sales_returns GROUP BY number)");
+      await db.execute(
+          'CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_returns_number_uq ON sales_returns(number)');
+      await db.execute(
+          "UPDATE purchase_returns SET number = number || '-D' || id WHERE id NOT IN (SELECT MIN(id) FROM purchase_returns GROUP BY number)");
+      await db.execute(
+          'CREATE UNIQUE INDEX IF NOT EXISTS idx_purchase_returns_number_uq ON purchase_returns(number)');
+    } catch (_) {}
     for (final e in intCols.entries) {
       try {
         final rows = await db.rawQuery('PRAGMA table_info(${e.key})');

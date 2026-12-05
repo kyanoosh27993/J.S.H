@@ -2,6 +2,8 @@
 library;
 
 import 'db/db.dart';
+import 'repos_accounting.dart' show AccountingService;
+import 'services/warehouse_report_service.dart' show WarehouseReportService;
 import 'models.dart';
 import 'services/app_session.dart' show AppSession;
 import 'services/auth_service.dart' show AuthUser, AuthService, kRoleCreator;
@@ -530,6 +532,55 @@ class TicketItemRepo {
 class PaymentRepo {
   static Future<int> insert(Payment p) async {
     final db = await Db.instance();
+    // v3.5 (BUG-04) — وجه وصولی از هر مسیر (بیعانه پذیرش، تسویه تحویل، تسویه صندوق)
+    // باید به صندوق/بانک و دفتر حساب برسد؛ قبلا فقط ردیف payments ثبت می‌شد و
+    // موجودی صندوق با واقعیت نمی‌خواند. receiveFromCustomer همه اثرها را
+    // در یک تراکنش ثبت می‌کند (صندوق + account_ops + ledger + payments با op_id).
+    final dest = (p.destKind.isNotEmpty ? p.destKind : p.method).trim();
+    final isMoneyDest = dest == 'cashbox' || dest == 'bank' || dest == 'pos';
+    if (isMoneyDest && p.ticketId > 0) {
+      final t = await TicketRepo.byId(p.ticketId);
+      var cname = '';
+      int? custId;
+      if (t != null) {
+        custId = t.customerId;
+        final c = await db.query('customers',
+            columns: ['name'],
+            where: 'id=?',
+            whereArgs: [t.customerId],
+            limit: 1);
+        if (c.isNotEmpty) cname = '${c.first['name'] ?? ''}';
+      }
+      final opId = await AccountingService.receiveFromCustomer(
+        customerId: custId,
+        customerName: cname,
+        amount: p.amount,
+        source: dest,
+        sourceId: p.destId,
+        fishNo: p.fishNo,
+        date: DateTime.now(),
+        ticketId: p.ticketId,
+        note: 'پرداخت ثبت‌شده از فرم سفارش',
+        userId: p.userId,
+        paymentKind: p.kind.isEmpty ? 'settle' : p.kind,
+      );
+      return opId;
+    }
+    if (isMoneyDest) {
+      // دریافت وجه بدون سفارش — حرکت منبع + عملیات دستی + دفتر
+      await AccountingService.receiveFromCustomer(
+        customerId: null,
+        customerName: '',
+        amount: p.amount,
+        source: dest,
+        sourceId: p.destId,
+        fishNo: p.fishNo,
+        date: DateTime.now(),
+        note: 'دریافت وجه بدون سفارش',
+        userId: p.userId,
+      );
+      return 0;
+    }
     return db.insert('payments', p.toMap());
   }
 
@@ -790,6 +841,15 @@ class InvoiceRepo {
       }
       upd['updated_at'] = DateTime.now().toIso8601String();
       await db.update('invoices', upd, where: 'id = ?', whereArgs: [id]);
+      // v3.5 (BUG-01) — sync بدهکاری دفتر حساب با مبلغ جدید فاکتور قطعی
+      if (kind == 'final') {
+        await _syncSaleLedger(
+            invoiceId: id,
+            ticketId: ticket.id!,
+            customerId: ticket.customerId,
+            customerName: await _customerNameOf(ticket.customerId),
+            total: total);
+      }
       return id;
     }
     final number = await nextNumber(kind);
@@ -813,9 +873,27 @@ class InvoiceRepo {
       'profit_note': profitNote ?? '',
       'updated_at': DateTime.now().toIso8601String(),
     });
+    // v3.5 (BUG-01) — بدهکاریِ فروش قطعی به دفتر حساب مشتری پست می‌شود
+    if (kind == 'final') {
+      await _syncSaleLedger(
+          invoiceId: id,
+          ticketId: ticket.id!,
+          customerId: ticket.customerId,
+          customerName: await _customerNameOf(ticket.customerId),
+          total: total);
+    }
     await AuditRepo.log('invoice_create',
         'ساخت ${kind == kindPre ? 'پیش‌فاکتور' : 'فاکتور'} $number برای سفارش #${ticket.id}');
     return id;
+  }
+
+  /// v3.5 — نام مشتری برای ردیف دفتر حساب
+  static Future<String> _customerNameOf(int? customerId) async {
+    if (customerId == null || customerId == 0) return '';
+    final db = await Db.instance();
+    final r = await db.query('customers',
+        columns: ['name'], where: 'id=?', whereArgs: [customerId], limit: 1);
+    return r.isNotEmpty ? '${r.first['name'] ?? ''}' : '';
   }
 
   /// سود خالص فاکتور (بند ۱۲) — جمع منهای تخفیف، هزینه و خسارت
@@ -824,6 +902,38 @@ class InvoiceRepo {
       ((inv['discount'] ?? 0) as int) -
       ((inv['cost'] ?? 0) as int) -
       ((inv['damage'] ?? 0) as int);
+
+  /// v3.5 (BUG-01) — سیم‌کشی دفتر حساب: بدهکاریِ فاکتور فروش قطعی به ledger پست می‌شود
+  /// (قبلا postSaleInvoice مرده بود و مشتری بدهکارِ واقعی «طلبکار» دیده می‌شد).
+  /// ایده‌مپوتنت: ردیف ref_kind='sale' برای همین فاکتور موجود است؟ فقط مبلغ sync می‌شود.
+  static Future<void> _syncSaleLedger({
+    required int invoiceId,
+    required int ticketId,
+    required int? customerId,
+    required String customerName,
+    required int total,
+  }) async {
+    final db = await Db.instance();
+    final existing = await db.query('ledger',
+        where: "ref_kind='sale' AND ref_id=? AND debit>0",
+        whereArgs: [invoiceId],
+        limit: 1);
+    if (existing.isNotEmpty) {
+      if (((existing.first['debit'] ?? 0) as num).toInt() != total) {
+        await db.update('ledger', {'debit': total},
+            where: 'id = ?', whereArgs: [existing.first['id'] as int]);
+      }
+      return;
+    }
+    await AccountingService.postSaleInvoice(
+      customerId: customerId,
+      customerName: customerName,
+      netAmount: total,
+      date: DateTime.now(),
+      ticketId: ticketId,
+      invoiceId: invoiceId,
+    );
+  }
 
   /// مانده واقعی فاکتور — نسخه ۴ (فاز ۲): با لحاظ برگشت از فروش
   /// مانده = (جمع - تخفیف - ارزش اقلام برگشتی) - (پرداختی - وجه بازگشتی)
@@ -900,6 +1010,47 @@ class InvoiceRepo {
 
   /// ابطال — هیچ فاکتوری حذف نمی‌شود (بند ۱۳)
   static Future<void> cancel(int id, String reason, {int userId = 0}) async {
+    // v3.5 (BUG-09) — ابطال فاکتور فروش باید گردش خروج انبار را وارون کند
+    final db0 = await Db.instance();
+    final inv0 = await db0.query('invoices', where: 'id=?', whereArgs: [id], limit: 1);
+    if (inv0.isNotEmpty) {
+      final tid = inv0.first['ticket_id'] as int?;
+      if (tid != null) {
+        final moves = await db0.query('inventory_moves',
+            where: "kind='out' AND ref_kind='sale' AND ref_id=?", whereArgs: [tid]);
+        final touched = <int>{};
+        for (final mv in moves) {
+          final m = Map<String, Object?>.from(mv)..remove('id');
+          m['kind'] = 'in';
+          m['note'] = 'ابطال فاکتور — وارون خروج انبار';
+          m['date'] = DateTime.now().toIso8601String();
+          await db0.insert('inventory_moves', m);
+          final pid = mv['part_id'] as int?;
+          if (pid != null) touched.add(pid);
+        }
+        for (final pid in touched) {
+          await WarehouseReportService.recalcPartQty(db0, pid);
+        }
+      }
+    }
+    // وارون ردیف بدهکاری دفتر حساب
+    final lrows = await db0.query('ledger',
+        where: "ref_kind='sale' AND ref_id=?", whereArgs: [id]);
+    for (final l in lrows) {
+      await db0.insert('ledger', {
+        'party_type': l['party_type'],
+        'party_id': l['party_id'],
+        'party_name': l['party_name'],
+        'date': DateTime.now().toIso8601String(),
+        'debit': l['credit'],
+        'credit': l['debit'],
+        'description': 'ابطال فاکتور — وارون ${l['description']}',
+        'ref_kind': 'sale_cancel',
+        'ref_id': id,
+        'user_id': userId,
+        'created_at': DateTime.now().toIso8601String(),
+      });
+    }
     final db = await Db.instance();
     await db.update('invoices', {
       'status': 'cancelled',
@@ -1039,6 +1190,11 @@ class InvoiceRepo {
     final newDiscount = percent > 0
         ? ((total * percent / 100).round())
         : amount;
+    // v3.5 (BUG-14) — گارد تخفیف: بیش از مبلغ فاکتور مجاز نیست (مانده منفی نمی‌سازد)
+    if (newDiscount > total) {
+      throw ArgumentError(
+          'تخفیف نمی‌تواند بیشتر از مبلغ فاکتور باشد — کل: $total، تخفیف: $newDiscount');
+    }
     final paid = (r['paid'] ?? 0) as int;
     final prevDiscount = (r['discount'] ?? 0) as int;
     await db.update('invoices', {

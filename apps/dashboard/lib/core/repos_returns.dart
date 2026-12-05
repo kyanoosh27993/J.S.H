@@ -204,6 +204,19 @@ class SalesReturnRepo {
             'user_id': userId,
           });
           await WarehouseReportService.recalcPartQty(txn, it.partId!);
+          // v3.5 (BUG-12) — بازمحاسبه میانگین موزون با ورود برگشتی به انبار
+          final pRow = await txn
+              .query('parts', where: 'id=?', whereArgs: [it.partId!], limit: 1);
+          if (pRow.isNotEmpty) {
+            final newQty = ((pRow.first['qty'] ?? 0) as num).toInt();
+            final oldBuy = ((pRow.first['buy_price'] ?? 0) as num).toInt();
+            final prevQty = newQty - it.qty;
+            final avg = prevQty > 0
+                ? ((prevQty * oldBuy) + (it.qty * cost)) ~/ newQty
+                : cost;
+            await txn.update('parts', {'buy_price': avg},
+                where: 'id=?', whereArgs: [it.partId!]);
+          }
         }
       }
       // دفتر حساب مشتری — بستانکار به ارزش اقلام برگشتی

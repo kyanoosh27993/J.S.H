@@ -650,11 +650,18 @@ class AccountingService {
     final overhead = ((inv.first['overhead_total'] ?? 0) as num).toInt();
     final total = items.fold<int>(
         0, (s, it) => s + ((it['qty'] as num?)?.toInt() ?? 1) * ((it['unit_cost'] as num?)?.toInt() ?? 0));
-    for (final it in items) {
+    var allocated = 0;
+    final list = items.toList();
+    for (var i = 0; i < list.length; i++) {
+      final it = list[i];
       final qty = ((it['qty'] as num?)?.toInt() ?? 1);
       final unitCost = ((it['unit_cost'] as num?)?.toInt() ?? 0);
       final itemTotal = qty * unitCost;
-      final share = total > 0 ? (overhead * itemTotal / total).round() : 0;
+      // v3.5 — باقی‌مانده رُندینگ روی آخرین قلم می‌افتد تا Σسهم دقیقا برابر سربار شود
+      final share = (i == list.length - 1 && total > 0)
+          ? overhead - allocated
+          : (total > 0 ? (overhead * itemTotal / total).round() : 0);
+      if (i < list.length - 1) allocated += share;
       final costPrice = unitCost + (qty > 0 ? share ~/ qty : 0);
       await db.update(
           'purchase_items', {'cost_price': costPrice},
@@ -754,7 +761,7 @@ class AccountingService {
   /// دریافت از مشتری (فاکتور فروش/سفارش) — هماهنگ با جدول payments موجود
   /// [ticketId] اختیاری؛ اگر داده شود ردیف payments هم ثبت می‌شود تا صفحات
   /// فعلی صندوق/سود بدون اختلال کار کنند.
-  static Future<void> receiveFromCustomer({
+  static Future<int> receiveFromCustomer({
     required int? customerId,
     required String customerName,
     required int amount,
@@ -801,6 +808,7 @@ class AccountingService {
         'dest_id': sourceId,
         'dest_name': destName,
         'fish_no': fishNo,
+        'op_id': opId,
         'created_at': date.toIso8601String(),
       });
     }
@@ -820,6 +828,7 @@ class AccountingService {
       fishNo: fishNo,
       userId: userId,
     );
+    return opId;
   }
 
   /// بدهکار شدن مشتری هنگام صدور فاکتور فروش
@@ -860,12 +869,29 @@ class AccountingService {
     // برگشت قلم دفتر — با حذف ردیف‌های مرتبط با این op
     await db.delete('ledger',
         where: 'op_id=?', whereArgs: [op['id']]);
-    // برگشت پرداخت فاکتور خرید
+    // برگشت پرداخت فاکتور خرید + بازگردانی وضعیت تسویه (BUG-07b)
     if (op['ref_kind'] == 'purchase' && op['kind'] == 'pay') {
       await db.rawUpdate(
           'UPDATE purchase_invoices SET paid = MAX(0, paid - ?) WHERE id = ?',
           [amount, op['ref_id']]);
+      final inv = await db.query('purchase_invoices',
+          where: 'id=?', whereArgs: [op['ref_id']], limit: 1);
+      if (inv.isNotEmpty) {
+        final r = inv.first;
+        final remaining = ((r['total'] ?? 0) as num).toInt() -
+            ((r['discount'] ?? 0) as num).toInt() -
+            ((r['returned'] ?? 0) as num).toInt() -
+            (((r['paid'] ?? 0) as num).toInt() -
+                ((r['refunded'] ?? 0) as num).toInt());
+        await db.update('purchase_invoices',
+            {'status': remaining > 0 ? 'open' : 'settled'},
+            where: 'id=?',
+            whereArgs: [op['ref_id']]);
+      }
     }
+    // v3.5 (BUG-07a) — ردیف payments متصل به این عملیات هم حذف می‌شود
+    // تا paidSum پرداختِ حذف‌شده را دوباره نبیند
+    await db.delete('payments', where: 'op_id = ?', whereArgs: [op['id']]);
     await db.delete('account_ops', where: 'id=?', whereArgs: [op['id']]);
   }
 
@@ -942,7 +968,7 @@ SELECT i.*, t.created_by, u.username
 FROM invoices i
 LEFT JOIN tickets t ON t.id = i.ticket_id
 LEFT JOIN users u ON u.id = t.created_by
-WHERE i.kind IN ('pre','final') AND i.status!='cancelled'
+WHERE i.kind = 'final' AND i.status!='cancelled'
   AND i.issued_at >= ? AND i.issued_at < ?''', [
       from.toIso8601String(),
       toExcl.toIso8601String(),
@@ -965,6 +991,25 @@ WHERE i.kind IN ('pre','final') AND i.status!='cancelled'
       m['discount'] = m['discount']! + disc;
       m['damage'] = m['damage']! + dmg;
     }
+    // v3.5 (BUG-06b) — برگشت فعال فروش از درآمد و بهای تمام‌شده کسر می‌شود
+    final retRows = await db.rawQuery('''
+SELECT COALESCE(SUM(goods_amount),0) g FROM sales_returns
+WHERE status='active' AND date >= ? AND date < ?''', [
+      from.toIso8601String(),
+      toExcl.toIso8601String(),
+    ]);
+    final returnsGoods = ((retRows.first['g'] ?? 0) as num).toInt();
+    final retCostRows = await db.rawQuery('''
+SELECT COALESCE(SUM(cost_price * qty),0) c FROM inventory_moves
+WHERE kind='in' AND ref_kind='sales_return' AND date >= ? AND date < ?''', [
+      from.toIso8601String(),
+      toExcl.toIso8601String(),
+    ]);
+    final returnsCost = ((retCostRows.first['c'] ?? 0) as num).toInt();
+    revenue -= returnsGoods;
+    // بهای مؤثر: بهای دستی/جایگزین منهای بهای برگشتی به انبار
+    cogs = (cogs > 0 ? cogs : 0) - returnsCost;
+    if (cogs < 0) cogs = 0;
     final profit = revenue - discounts - damages - cogs;
     // v2.3 — بهای تمام‌شده واقعی: جمع بها خروج قطعات از انبار در بازه
     final moveRows = await db.rawQuery('''

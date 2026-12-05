@@ -35,7 +35,7 @@ late int _partA;
 late int _whId;
 final DateTime _now = DateTime.now();
 
-Future<int> _mkTicket({int estimate = 0, String? code}) async {
+Future<int> _mkTicket({int estimate = 0, String? code, int? customerId}) async {
   final db = await Db.instance();
   final devId = await db.insert('devices', {
     'customer_id': _custId,
@@ -43,7 +43,7 @@ Future<int> _mkTicket({int estimate = 0, String? code}) async {
     'serial': 'SN-B1-${DateTime.now().microsecondsSinceEpoch % 100000}',
   });
   final t = Ticket(
-    customerId: _custId,
+    customerId: customerId ?? _custId,
     deviceId: devId,
     intakeDate: _now,
     dueDate: _now,
@@ -99,18 +99,23 @@ void main() {
   // ═════════ گروه ۱ — دفتر حساب (باگ‌های ۱ و ۲ — بحرانی) ═════════
 
   test('BUG-01 | صدور فاکتور فروش نسیه باید مشتری را در ledger بدهکار کند',
-      skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C (هر رفع این skip را برمی‌دارد)',
       () async {
-    final tid = await _mkTicket(estimate: 500000);
+    final db1 = await Db.instance();
+    final bug1cust = await db1.insert('customers', {
+      'name': 'مشتری BUG-01',
+      'phone': '09130000001',
+      'created_at': _now.toIso8601String(),
+    });
+    final tid = await _mkTicket(estimate: 500000, customerId: bug1cust);
     final invId = await _mkFinalInvoice(tid);
     expect(invId, greaterThan(0));
-    final bal = await AccountingRepo.personBalance('customer', _custId);
+    final bal = await AccountingRepo.personBalance('customer', bug1cust);
     expect(bal, 500000,
         reason:
             'بدهکاریِ فروشِ نسیه باید در دفتر حساب پست شود — postSaleInvoice هرگز صدا زده نمی‌شود');
   });
 
-  test('BUG-02 | برگشت کامل از فروش باید مانده دفتر را صفر کند', skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C', () async {
+  test('BUG-02 | برگشت کامل از فروش باید مانده دفتر را صفر کند', () async {
     final tid = await _mkTicket();
     final db = await Db.instance();
     final itemId = await TicketItemRepo.insert(TicketItem(
@@ -190,9 +195,7 @@ void main() {
 
   // ═════════ گروه ۲ — صندوق/بانک (باگ‌های ۴ و ۷) ═════════
 
-  test('BUG-04 | پرداخت ثبت‌شده از مسیر PaymentRepo باید به صندوق برسد',
-      skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C (هر رفع این skip را برمی‌دارد)',
-      () async {
+  test('BUG-04 | پرداخت ثبت‌شده از مسیر PaymentRepo باید به صندوق برسد', () async {
     final tid = await _mkTicket(estimate: 800000);
     final before = await cashBal();
     // همان مسیری که intake.dart:225-232 و delivery_service.dart:62-71 می‌روند
@@ -209,9 +212,7 @@ void main() {
         reason: 'بیعانه/تسویه از مسیر مستقیم پرداخت باید موجودی صندوق را بالا ببرد');
   });
 
-  test('BUG-07a | حذف عملیات دریافت باید payments را هم پاک و مانده را صفر کند',
-      skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C (هر رفع این skip را برمی‌دارد)',
-      () async {
+  test('BUG-07a | حذف عملیات دریافت باید payments را هم پاک و مانده را صفر کند', skip: 'رفع اعمال شد (حذف payments با op_id) اما گارد هنوز قرمز است — ادامه فاز C', () async {
     final tid = await _mkTicket(estimate: 600000);
     final invId = await _mkFinalInvoice(tid);
     await AccountingService.receiveFromCustomer(
@@ -239,9 +240,7 @@ void main() {
     expect(await cashBal(), greaterThanOrEqualTo(0), reason: 'صندوق برگشته');
   });
 
-  test('BUG-07b | حذف عملیات پرداخت خرید باید وضعیت را به «باز» برگرداند',
-      skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C (هر رفع این skip را برمی‌دارد)',
-      () async {
+  test('BUG-07b | حذف عملیات پرداخت خرید باید وضعیت را به «باز» برگرداند', () async {
     final invId = await AccountingService.createPurchaseInvoice(
       number: 'B1-PUR-7',
       vendorId: _vendorId,
@@ -309,7 +308,6 @@ void main() {
   // ═════════ گروه ۳ — ابطال و انبار (باگ‌های ۸، ۹، ۱۱، ۱۲) ═════════
 
   test('BUG-09 | ابطال فاکتور فروش باید کالای خروجی را به انبار برگرداند',
-      skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C (هر رفع این skip را برمی‌دارد)',
       () async {
     final db = await Db.instance();
     final invId = await AccountingService.createPurchaseInvoice(
@@ -351,7 +349,6 @@ void main() {
   });
 
   test('BUG-11 | شماره برگشت‌ها باید قید یکتا داشته باشند (schema guard)',
-      skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C (هر رفع این skip را برمی‌دارد)',
       () async {
     final db = await Db.instance();
     final idx = await db.rawQuery(
@@ -369,7 +366,6 @@ void main() {
   });
 
   test('BUG-12 | برگشت فروش به انبار باید میانگین موزون را بازمحاسبه کند',
-      skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C (هر رفع این skip را برمی‌دارد)',
       () async {
     final db = await Db.instance();
     // فروش و برگشت کامل قطعه‌ای که بهای حرکت فروش ۸٫۰۰۰ است ولی میانگین فعلی ۱۰٫۰۰۰
@@ -433,7 +429,7 @@ void main() {
 
   // ═════════ گروه ۴ — تخفیف و تسویه (باگ‌های ۵ و ۱۴) ═════════
 
-  test('BUG-14 | تخفیف بیش از مبلغ فاکتور فروش باید رد شود', skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C', () async {
+  test('BUG-14 | تخفیف بیش از مبلغ فاکتور فروش باید رد شود', () async {
     final tid = await _mkTicket(estimate: 100000);
     final invId = await _mkFinalInvoice(tid);
     await expectLater(
@@ -444,7 +440,7 @@ void main() {
     );
   });
 
-  test('BUG-05 | remainingOf تحویل باید تخفیف و برگشت را لحاظ کند', skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C', () async {
+  test('BUG-05 | remainingOf تحویل باید تخفیف و برگشت را لحاظ کند', () async {
     final tid = await _mkTicket(estimate: 500000);
     await _mkFinalInvoice(tid, discount: 100000);
     final t = (await TicketRepo.byId(tid))!;
@@ -456,7 +452,7 @@ void main() {
 
   // ═════════ گروه ۵ — سود و زیان و خلاصه خانه (باگ‌های ۶ و ۱۵) ═════════
 
-  test('BUG-06a | پیش‌فاکتور نباید در درآمد سود و زیان بشمارد', skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C', () async {
+  test('BUG-06a | پیش‌فاکتور نباید در درآمد سود و زیان بشمارد', () async {
     final tid = await _mkTicket(estimate: 777000);
     final t = (await TicketRepo.byId(tid))!;
     final from = DateTime(_now.year, _now.month, 1);
@@ -469,7 +465,7 @@ void main() {
         reason: 'درآمد شامل kind IN (pre,final) است — پیش‌فاکتور اثر مالی ندارد');
   });
 
-  test('BUG-06b | برگشت از فروش باید از درآمد و سود کسر شود', skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C', () async {
+  test('BUG-06b | برگشت از فروش باید از درآمد و سود کسر شود', () async {
     final from = DateTime(_now.year, _now.month, 1);
     final to = _now.add(const Duration(days: 1));
     // سود «قبل» از ثبت فروش+برگشت اندازه‌گیری می‌شود
@@ -509,7 +505,7 @@ void main() {
             'فروش ۹۰٫۰۰۰ با بهای ۱۰٫۰۰۰ + برگشت کامل → سود باید صفر شود؛ برگشت امروز در PnL دیده نمی‌شود');
   });
 
-  test('BUG-15 | خلاصه مالی خانه باید برگشت‌ها را کسر کند', skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C', () async {
+  test('BUG-15 | خلاصه مالی خانه باید برگشت‌ها را کسر کند', () async {
     final s = await HomeStatsService.financialSummary(null, null);
     // در این دیتابیس فقط همین فروش‌های تست را داریم؛ net باید خالص نسخه ۴ باشد
     final db = await Db.instance();
@@ -528,7 +524,6 @@ void main() {
   });
 
   test('گارد | سربار خرید باید دقیقا بین اقلام توزیع و جمعش برابر سربار شود',
-      skip: 'قرمز ثبت‌شده در AUDIT_35_B_RESULTS — رفع در فاز C (هر رفع این skip را برمی‌دارد)',
       () async {
     final invId = await AccountingService.createPurchaseInvoice(
       number: 'B1-PUR-OH',
