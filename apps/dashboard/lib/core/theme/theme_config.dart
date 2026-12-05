@@ -186,7 +186,9 @@ const kPalettes = <ThemePreset, ThemePalette>{
     surfaceAlt: Color(0xFFEDF3FB),
     border: Color(0xFFB9C8DD),
     textPrimary: Color(0xFF16233A),
-    textSecondary: Color(0xFF546480),
+    // پرامپت 3.3 — تیره‌تر از 0xFF546480: وضوح کامل متن ثانویه روی شیشه
+    // حتی در شدت ۰٫۷ (بدترین‌حالت ۵٫۳۵× — گارد v3_3)
+    textSecondary: Color(0xFF4B5A76),
     primary: Color(0xFF2C63D6),
     onPrimary: Color(0xFFFFFFFF),
     accent: Color(0xFF0FA5A0),
@@ -209,7 +211,9 @@ const kPalettes = <ThemePreset, ThemePalette>{
     surfaceAlt: Color(0xFFFCF7EA),
     border: Color(0xFFDCC287),
     textPrimary: Color(0xFF2E2418),
-    textSecondary: Color(0xFF77684E),
+    // پرامپت 3.3 — تیره‌تر از 0xFF77684E: وضوح کامل متن ثانویه روی شیشه
+    // حتی در شدت ۰٫۷ (بدترین‌حالت ۵٫۰۹× — گارد v3_3)
+    textSecondary: Color(0xFF6D6047),
     primary: Color(0xFF9A7413),
     onPrimary: Color(0xFFFFF9E8),
     accent: Color(0xFFC9A231),
@@ -248,6 +252,10 @@ class ThemeConfig {
   bool showChartsOnDashboard;
   // پرامپت 3.1 §۱۵ — کیفیت افکت شیشه‌ای: high/balanced/low/off
   String glassQuality;
+  // پرامپت 3.3 فاز E — شخصی‌سازی کامل شیشه
+  double glassIntensity; // 0.7..1.3 — شدت شیشه‌ای بودن (آلفای فیل/بازتاب)
+  bool glassBackdrop; // حباب‌های رنگی پس‌زمینه
+  bool glassOnDialogs; // دیالوگ‌های شیشه‌ای (خاموش = دیالوگ استاندارد)
 
   ThemeConfig({
     this.preset = 'dark',
@@ -268,6 +276,9 @@ class ThemeConfig {
     this.animations = true,
     this.showChartsOnDashboard = true,
     this.glassQuality = 'high',
+    this.glassIntensity = 1.0,
+    this.glassBackdrop = true,
+    this.glassOnDialogs = true,
   });
 
   ThemePreset get presetEnum => ThemePresetX.fromKey(preset);
@@ -402,6 +413,9 @@ class ThemeConfig {
         'animations': animations,
         'showChartsOnDashboard': showChartsOnDashboard,
         'glassQuality': glassQuality,
+        'glassIntensity': glassIntensity,
+        'glassBackdrop': glassBackdrop,
+        'glassOnDialogs': glassOnDialogs,
       };
 
   factory ThemeConfig.fromJson(Map<String, dynamic> j) => ThemeConfig(
@@ -423,6 +437,9 @@ class ThemeConfig {
         animations: (j['animations'] ?? true) as bool,
         showChartsOnDashboard: (j['showChartsOnDashboard'] ?? true) as bool,
         glassQuality: (j['glassQuality'] ?? 'high') as String,
+        glassIntensity: (j['glassIntensity'] ?? 1.0) as double,
+        glassBackdrop: (j['glassBackdrop'] ?? true) as bool,
+        glassOnDialogs: (j['glassOnDialogs'] ?? true) as bool,
       );
 
   ThemeConfig copyWith({
@@ -444,6 +461,9 @@ class ThemeConfig {
     bool? animations,
     bool? showChartsOnDashboard,
     String? glassQuality,
+    double? glassIntensity,
+    bool? glassBackdrop,
+    bool? glassOnDialogs,
   }) =>
       ThemeConfig(
         preset: preset ?? this.preset,
@@ -462,8 +482,12 @@ class ThemeConfig {
         calendarColorHex: calendarColorHex ?? this.calendarColorHex,
         shrinkToFit: shrinkToFit ?? this.shrinkToFit,
         animations: animations ?? this.animations,
-        showChartsOnDashboard: showChartsOnDashboard ?? this.showChartsOnDashboard,
+        showChartsOnDashboard:
+            showChartsOnDashboard ?? this.showChartsOnDashboard,
         glassQuality: glassQuality ?? this.glassQuality,
+        glassIntensity: glassIntensity ?? this.glassIntensity,
+        glassBackdrop: glassBackdrop ?? this.glassBackdrop,
+        glassOnDialogs: glassOnDialogs ?? this.glassOnDialogs,
       );
 
   // ── پایدارسازی ──
@@ -504,9 +528,11 @@ class AppTheme {
   static ThemeData build(ThemeConfig cfg) {
     final p = cfg.palette;
     final r = cfg.baseRadius;
-    // پرامپت 3.1 §۹/§۱۵ — توکن شیشه‌ای با کیفیت افکت کاربر در ThemeData
+    // پرامپت 3.1 §۹/§۱۵ + پرامپت 3.3 فاز B — توکن شیشه‌ای با کیفیت و شدت کاربر
     final glassBase = GlassTokens.forPreset(cfg.presetEnum);
-    final glass = glassBase.withQuality(cfg.glassQuality);
+    final glass = glassBase
+        .withQuality(cfg.glassQuality)
+        .withIntensity(cfg.glassIntensity);
     final scheme = ColorScheme(
       brightness: p.brightness,
       primary: p.primary,
@@ -539,11 +565,18 @@ class AppTheme {
     ).textTheme;
 
     // فاز ۱۲ — سطوح شیشه‌ای: نیمه‌شفاف با رنگ سطحِ واقعی برای کنتراست AA
-    // v2.2 — آلفای پایین‌تر تا BackdropFilter پشت کارت‌ها واقعاً دیده شود
+    // پرامپت 3.3 — آلفای سطح کارت/فیلد با شدت شیشه کاربر مقیاس می‌شود تا
+    // اسلایدر «شدت شیشه‌ای بودن» روی کارت‌های معمولی هم اثر واقعی بگذارد
+    final glassFillScale = cfg.isGlass
+        ? (0.62 * cfg.glassIntensity).clamp(0.40, 0.85)
+        : 1.0;
+    final glassAltScale = cfg.isGlass
+        ? (0.72 * cfg.glassIntensity).clamp(0.50, 0.90)
+        : 1.0;
     final surfaceColor =
-        cfg.isGlass ? p.surface.withValues(alpha: 0.62) : p.surface;
+        cfg.isGlass ? p.surface.withValues(alpha: glassFillScale) : p.surface;
     final surfaceAltColor =
-        cfg.isGlass ? p.surfaceAlt.withValues(alpha: 0.72) : p.surfaceAlt;
+        cfg.isGlass ? p.surfaceAlt.withValues(alpha: glassAltScale) : p.surfaceAlt;
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,

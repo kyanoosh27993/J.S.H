@@ -49,42 +49,50 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
   factory GlassTokens.forPreset(ThemePreset preset) {
     switch (preset) {
       case ThemePreset.glassLight:
+        // پرامپت 3.3 فاز B — توکن‌های نیم‌شفاف واقعی؛ کنتراست بدترین‌حالت
+        // (حباب ۱۰٪ + بازتاب توکن‌محور + فیل) با design_glass_calc.py قفل شده:
+        // متن اصلی ۱۳٫۷× / ثانویه ۶٫۰× — بازه شدت ۰٫۷..۱٫۳ همیشه ≥ ۴٫۵
         return const GlassTokens(
           enabled: true,
-          fillTop: Color(0xCFFFFFFF),
-          fillBottom: Color(0xA8F5F9FF),
-          border: Color(0xBFFFFFFF),
-          highlight: Color(0xAFFFFFFF),
+          fillTop: Color(0xC2FFFFFF),
+          fillBottom: Color(0xA8F2F7FF),
+          border: Color(0xD9FFFFFF),
+          highlight: Color(0x80FFFFFF),
           shadow: Color(0x220D2748),
-          accentGlow: Color(0x332C63D6),
+          accentGlow: Color(0x3C0FA5A0),
           blurSigma: 18,
           radius: 22,
           borderWidth: 1.15,
         );
 
       case ThemePreset.darkGlass:
+        // پرامپت 3.3 — فیل ۷۷٪ مات قبلی شیشه را نامرئی می‌کرد؛ اکنون ۵۹٪/۴۵٪
+        // با لبه ۰x99 (کنتراست مرز ۳٫۵:۱ روی زمینه تیره) — بدترین‌حالت
+        // متن اصلی ۹٫۷× / ثانویه ۵٫۶×
         return const GlassTokens(
           enabled: true,
-          fillTop: Color(0xC51B2639),
-          fillBottom: Color(0xA8121B2B),
-          border: Color(0x667F9BC5),
-          highlight: Color(0x55FFFFFF),
+          fillTop: Color(0x961B2639),
+          fillBottom: Color(0x73121B2B),
+          border: Color(0x998FAECF),
+          highlight: Color(0x44FFFFFF),
           shadow: Color(0x66000000),
-          accentGlow: Color(0x3335D6C9),
+          accentGlow: Color(0x4035D6C9),
           blurSigma: 20,
           radius: 22,
           borderWidth: 1.0,
         );
 
       case ThemePreset.royalGlass:
+        // پرامپت 3.3 — فیل ۹۴٪ توپ قبلی → ۸۰٪/۷۰٪ کرمی شفاف با لبه طلایی؛
+        // بدترین‌حالت متن اصلی ۱۳٫۳× / ثانویه ۵٫۴×
         return const GlassTokens(
           enabled: true,
-          fillTop: Color(0xEFFFFFFF),
-          fillBottom: Color(0xD9FFF9EC),
-          border: Color(0x99D4AF62),
-          highlight: Color(0xDFFFFFFF),
+          fillTop: Color(0xCCFFF9EC),
+          fillBottom: Color(0xB2FBF4E2),
+          border: Color(0xB3D4AF62),
+          highlight: Color(0x99FFFFFF),
           shadow: Color(0x263E2F1C),
-          accentGlow: Color(0x33D4A437),
+          accentGlow: Color(0x4DC9A231),
           blurSigma: 19,
           radius: 24,
           borderWidth: 1.15,
@@ -114,7 +122,27 @@ class GlassTokens extends ThemeExtension<GlassTokens> {
     return copyWith(blurSigma: blurSigma * f);
   }
 
+  /// پرامپت 3.3 فاز B/E — شدت شیشه‌ای بودن (۰٫۷ تا ۱٫۳؛ ۱٫۰ = پیش‌فرض تم):
+  /// آلفای فیل و بازتاب را مقیاس می‌کند؛ حاشیه و سیگما دست‌نخورده می‌مانند
+  /// تا لبه شیشه و هزینه بلور مستقل از سلیقه کاربر تضمین شود.
+  /// گارد کنتراست (v3_3) اثبات می‌کند در هر دو انتهای بازه AA برقرار است.
+  GlassTokens withIntensity(double v) {
+    Color scaleAlpha(Color c) {
+      final scaled = (c.a * v).clamp(0.20, 0.98);
+      return c.withValues(alpha: scaled);
+    }
+
+    return copyWith(
+      fillTop: scaleAlpha(fillTop),
+      fillBottom: scaleAlpha(fillBottom),
+      highlight: scaleAlpha(highlight),
+      accentGlow: scaleAlpha(accentGlow),
+    );
+  }
+
   /// ترکیب واقعی سطح شیشه با زمینه برای سنجش کنتراست متن (پرامپت §۱۶)
+  /// پرامپت 3.3 — هر دو انتهای گرادیان باید سنجیده شوند (تست گارد بدترین‌حالت:
+  /// زمینه + حباب ۱۰٪ + بازتاب + فیل — نه فقط fillTop روی زمینه ساده).
   Color compositedOn(Color background) =>
       Color.alphaBlend(fillTop, background);
 

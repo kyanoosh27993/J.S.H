@@ -1,6 +1,10 @@
-/// فاز E (پرامپت 3.1 §۷) — پس‌زمینه انباشته برای دیده‌شدن Blur
+/// فاز E (پرامپت 3.1 §۷) + پرامپت 3.3 فاز B — پس‌زمینه انباشته برای دیده‌شدن شیشه
 /// حباب‌های رنگی محو زیر محتوا؛ فقط تم‌های شیشه‌ای فعال می‌شوند.
-/// رنگ‌ها از توکن‌ها (accentGlow/highlight) + گرادیان زمینه هر روشنایی.
+///
+/// پرامپت 3.3 — آلفای حباب‌ها از ۲۰٪/۱۸٪ به ۱۰٪/۸٪ کاهش یافت (مشورت طراح +
+/// مهندس دسترس‌پذیری: متن هرگز نباید روی حباب درهم بریزد — بدترین‌حالت
+/// کنتراست در گارد v3_3 با حباب ۱۰٪ قفل شده) و با `glassBackdrop` قابل
+/// خاموش‌شدن است.
 library;
 
 import 'dart:ui';
@@ -28,8 +32,8 @@ class GlassBackdrop extends StatelessWidget {
     }
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    // پرامپت §۷: Glass White آبی/سفید؛ Glass Black سرمه‌ای/فیروزه‌ای؛
-    // Royal Glass کرم/سفید/نور طلایی — رنگ از پالت تم واقعی
+    // پرامپت §۷ + پرامپت 3.3: رنگ پس‌زمینه از هویت واقعی هر تم —
+    // Glass White آبی/سفید؛ Glass Black سرمه‌ای/فیروزه‌ای؛ Royal Glass کرم/نور طلایی
     final royal = cfg.presetEnum == ThemePreset.royalGlass;
     final colors = royal
         ? const [
@@ -62,45 +66,47 @@ class GlassBackdrop extends StatelessWidget {
           ),
         ),
 
-        // حباب تاکیدی بالا — با بلور تصویری
-        Positioned(
-          top: -90,
-          right: -70,
-          child: ImageFiltered(
-            imageFilter: ImageFilter.blur(
-              sigmaX: 48,
-              sigmaY: 48,
-            ),
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: royal ? tokens.accentGlow : tokens.accentGlow,
+        // حباب تاکیدی بالا — آلفا ≤ ۱۰٪ (پرامپت 3.3) + کلید کاربر
+        if (cfg.glassBackdrop)
+          Positioned(
+            top: -90,
+            right: -70,
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 48,
+                sigmaY: 48,
+              ),
+              child: Container(
+                width: 280,
+                height: 280,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: tokens.accentGlow.withValues(alpha: 0.10),
+                ),
               ),
             ),
           ),
-        ),
 
-        // حباب نور پایین
-        Positioned(
-          bottom: -100,
-          left: -70,
-          child: ImageFiltered(
-            imageFilter: ImageFilter.blur(
-              sigmaX: 55,
-              sigmaY: 55,
-            ),
-            child: Container(
-              width: 320,
-              height: 320,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: tokens.highlight.withValues(alpha: 0.18),
+        // حباب نور پایین — آلفا ≤ ۸٪
+        if (cfg.glassBackdrop)
+          Positioned(
+            bottom: -100,
+            left: -70,
+            child: ImageFiltered(
+              imageFilter: ImageFilter.blur(
+                sigmaX: 55,
+                sigmaY: 55,
+              ),
+              child: Container(
+                width: 320,
+                height: 320,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: tokens.highlight.withValues(alpha: 0.08),
+                ),
               ),
             ),
           ),
-        ),
 
         child,
       ],
