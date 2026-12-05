@@ -968,7 +968,8 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  /// نسخه ۰.۱۵ — باز کردن زیرمنوی یک گروه (یا پرش مستقیم اگر تک‌مورد)  void _openGroup(String name) {
+  /// نسخه ۰.۱۵ — باز کردن زیرمنوی یک گروه (یا پرش مستقیم اگر تک‌مورد)
+  void _openGroup(String name) {
     final me = widget.session.currentUser;
     final visible = [
       for (final i in _groupIdx(name))
@@ -1083,7 +1084,6 @@ class _MainShellState extends State<MainShell> {
         ),
       ),
         ),
-      ),
     );
   }
 
@@ -1134,7 +1134,6 @@ class _MainShellState extends State<MainShell> {
         ),
       ),
         ),
-      ),
     );
   }
 

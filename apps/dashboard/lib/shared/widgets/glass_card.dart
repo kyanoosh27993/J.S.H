@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/theme_config.dart';
 import '../motion/motion_widgets.dart';
+import 'glass_surface.dart';
 
 class GlassCard extends StatelessWidget {
   final Widget child;
