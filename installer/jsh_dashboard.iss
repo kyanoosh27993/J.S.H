@@ -28,7 +28,7 @@
 #define MyAppName "J.S.H Service Dashboard"
 #define MyAppNameFa "داشبورد تعمیرات و خدمات"
 ; هم‌گام با version در apps/dashboard/pubspec.yaml و AppInfo.version
-#define MyAppVersion "3.2.1"
+#define MyAppVersion "3.3.0"
 #define MyAppPublisher "آورین سگال بی همتا"
 #define MyAppExeName "jsh_service_dashboard.exe"
 #define MyAppDbName "jsh_dashboard.db"

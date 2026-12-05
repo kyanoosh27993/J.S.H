@@ -36,3 +36,4 @@
 - graphify: ✓ نقشه بازتولید شد — ۷۴ فایل / ۲۵,۷۱۰ خط / ۳۴۰ لبه (اجزای جدید فرم‌ها و چاپ: lfield/pattern/checklist/workshop_table + buildForTicket + showPrintMenu)
 - تغییرات نسخه: فرم‌های پیش‌فرض ورد در PrintFormService، رفع جابجایی منو ۱۷/۱۸ شل، حذف سازنده از activityReport/employeeKpis/displayNameOf، فونت نشانه DejaVu، مبلغ به حروف (utils)، منوی چاپ سفارش
 - تست‌ها: flutter test در CI اجرا می‌شود (۱۳۴ مورد انتظار) — فایل جدید test/phase10_print_forms_test.dart
+2026-12-05T19:16:01+00:00 — prompt-3.3: graphify بازتولید شد (توکن‌ها/سواچ/تنظیمات شیشه) + analyze 0 خطا + ۴۲۸ تست سبز (بدون golden) با Flutter 3.35.0

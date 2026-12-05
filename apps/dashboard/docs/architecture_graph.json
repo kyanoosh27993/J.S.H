@@ -1,783 +1,1543 @@
 {
- "generated_at": "2026-11-28T16:28:15",
+ "generated_at": "2026-12-05T19:16:01",
  "stats": {
-  "files": 74,
-  "loc": 25710,
-  "edges": 340
+  "files": 131,
+  "loc": 53661,
+  "edges": 198
  },
  "modules": {
   "files": {
-   "core/services": 24,
-   "shared/widgets": 10,
-   "features/settings": 3,
-   "features/home": 1,
-   "features/intake": 1,
-   "core/repos": 1,
-   "features/users": 2,
-   "features/dbmanager": 2,
-   "features/orders": 2,
-   "shared/charts": 1,
-   "features/tickets": 1,
-   "features/board": 1,
-   "features/shell": 1,
-   "features/warranty": 1,
-   "features/cashbox": 1,
-   "features/invoices": 1,
-   "features/calendar": 1,
-   "core/models": 1,
+   "": 2,
+   "core/constants": 1,
    "core/db": 1,
-   "core/theme": 1,
-   "features/activation": 2,
-   "features/activity": 1,
-   "features/reminders": 1,
-   "features/onboarding": 1,
-   "features/mobile_link": 2,
-   "features/support": 2,
-   "features/customers": 1,
-   "root": 2,
-   "features/assistant": 1,
+   "core/models": 1,
+   "core/repos": 1,
+   "core/repos_accounting": 1,
+   "core/repos_returns": 1,
+   "core/services": 47,
+   "core/services/thermal_printer": 4,
+   "core/theme": 2,
    "core/utils": 1,
    "core/warranty": 1,
-   "core/constants": 1,
-   "shared/data": 1
+   "features/accounting": 7,
+   "features/activation": 2,
+   "features/activity": 1,
+   "features/assistant": 1,
+   "features/attachments": 1,
+   "features/board": 1,
+   "features/calendar": 1,
+   "features/cashbox": 1,
+   "features/customers": 1,
+   "features/dbmanager": 2,
+   "features/home": 2,
+   "features/intake": 2,
+   "features/invoices": 4,
+   "features/mobile_link": 2,
+   "features/onboarding": 1,
+   "features/orders": 2,
+   "features/reminders": 1,
+   "features/reports": 2,
+   "features/settings": 4,
+   "features/shell": 1,
+   "features/support": 2,
+   "features/tickets": 1,
+   "features/users": 2,
+   "features/warranty": 1,
+   "shared/charts": 1,
+   "shared/data": 1,
+   "shared/widgets": 21
   },
   "loc": {
-   "core/services": 6576,
-   "shared/widgets": 1952,
-   "features/settings": 1861,
-   "features/home": 1107,
-   "features/intake": 1073,
-   "core/repos": 1011,
-   "features/users": 873,
-   "features/dbmanager": 767,
-   "features/orders": 740,
-   "shared/charts": 715,
-   "features/tickets": 712,
-   "features/board": 696,
-   "features/shell": 669,
-   "features/warranty": 645,
-   "features/cashbox": 566,
-   "features/invoices": 523,
-   "features/calendar": 517,
-   "core/models": 470,
-   "core/db": 466,
-   "core/theme": 465,
-   "features/activation": 451,
-   "features/activity": 418,
-   "features/reminders": 385,
-   "features/onboarding": 356,
-   "features/mobile_link": 346,
-   "features/support": 270,
-   "features/customers": 264,
-   "root": 242,
-   "features/assistant": 184,
+   "": 296,
+   "core/constants": 62,
+   "core/db": 894,
+   "core/models": 491,
+   "core/repos": 1229,
+   "core/repos_accounting": 1009,
+   "core/repos_returns": 867,
+   "core/services": 15313,
+   "core/services/thermal_printer": 1210,
+   "core/theme": 932,
    "core/utils": 150,
    "core/warranty": 125,
-   "core/constants": 62,
-   "shared/data": 53
+   "features/accounting": 5087,
+   "features/activation": 451,
+   "features/activity": 418,
+   "features/assistant": 291,
+   "features/attachments": 225,
+   "features/board": 745,
+   "features/calendar": 517,
+   "features/cashbox": 1069,
+   "features/customers": 268,
+   "features/dbmanager": 811,
+   "features/home": 1452,
+   "features/intake": 1592,
+   "features/invoices": 3016,
+   "features/mobile_link": 663,
+   "features/onboarding": 361,
+   "features/orders": 851,
+   "features/reminders": 385,
+   "features/reports": 1076,
+   "features/settings": 2633,
+   "features/shell": 1407,
+   "features/support": 312,
+   "features/tickets": 1029,
+   "features/users": 980,
+   "features/warranty": 907,
+   "shared/charts": 726,
+   "shared/data": 53,
+   "shared/widgets": 3758
   }
  },
- "files": {
-  "lib/app.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/services/activation_service.dart",
-    "core/services/app_session.dart",
-    "core/services/backup_service.dart",
-    "core/services/install_report_service.dart",
-    "core/services/reminder_service.dart",
-    "features/activation/activation_page.dart",
-    "features/activation/pair_page.dart",
-    "features/onboarding/onboarding.dart",
-    "features/shell/shell.dart",
-    "features/users/login_page.dart",
-    "features/mobile_link/mobile_link_page.dart",
-    "core/theme/theme_config.dart",
-    "features/support/blocked.dart"
-   ],
-   "loc": 211
+ "files": [
+  {
+   "path": "lib/app.dart",
+   "module": "",
+   "loc": 216
   },
-  "lib/core/constants.dart": {
-   "imports": [],
+  {
+   "path": "lib/core/constants.dart",
+   "module": "core/constants",
    "loc": 62
   },
-  "lib/core/db/db.dart": {
-   "imports": [
-    "core/services/install_paths.dart",
-    "core/services/auth_service.dart"
-   ],
-   "loc": 466
+  {
+   "path": "lib/core/db/db.dart",
+   "module": "core/db",
+   "loc": 894
   },
-  "lib/core/models.dart": {
-   "imports": [],
-   "loc": 470
+  {
+   "path": "lib/core/models.dart",
+   "module": "core/models",
+   "loc": 491
   },
-  "lib/core/repos.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/models.dart",
-    "core/services/auth_service.dart",
-    "core/services/supervisor_service.dart",
-    "core/utils.dart"
-   ],
-   "loc": 1011
+  {
+   "path": "lib/core/repos.dart",
+   "module": "core/repos",
+   "loc": 1229
   },
-  "lib/core/services/a5_receipt_service.dart": {
-   "imports": [
-    "core/models.dart",
-    "core/utils.dart",
-    "core/services/pdf_service.dart",
-    "core/services/shop_settings_service.dart"
-   ],
-   "loc": 678
+  {
+   "path": "lib/core/repos_accounting.dart",
+   "module": "core/repos_accounting",
+   "loc": 1009
   },
-  "lib/core/services/activation_service.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/utils.dart",
-    "core/services/license_service.dart",
-    "core/services/supervisor_service.dart"
-   ],
-   "loc": 221
+  {
+   "path": "lib/core/repos_returns.dart",
+   "module": "core/repos_returns",
+   "loc": 867
   },
-  "lib/core/services/app_session.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/activation_service.dart",
-    "core/services/auth_service.dart",
-    "core/services/install_report_service.dart",
-    "core/services/license_service.dart",
-    "core/services/backup_service.dart",
-    "core/services/reminder_service.dart",
-    "core/services/supervisor_service.dart"
-   ],
-   "loc": 194
+  {
+   "path": "lib/core/services/a5_receipt_service.dart",
+   "module": "core/services",
+   "loc": 690
   },
-  "lib/core/services/assistant_service.dart": {
-   "imports": [
-    "core/models.dart",
-    "core/repos.dart",
-    "core/utils.dart",
-    "core/db/db.dart",
-    "core/services/app_session.dart",
-    "core/services/auth_service.dart",
-    "core/services/backup_service.dart",
-    "core/services/daily_report_service.dart",
-    "core/services/home_stats_service.dart",
-    "core/services/pdf_service.dart",
-    "core/services/forecast_service.dart",
-    "core/services/reminder_service.dart",
-    "core/warranty.dart"
-   ],
-   "loc": 913
+  {
+   "path": "lib/core/services/activation_service.dart",
+   "module": "core/services",
+   "loc": 227
   },
-  "lib/core/services/attach_service.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/services/license_gate_service.dart",
-    "core/services/supervisor_service.dart"
-   ],
-   "loc": 376
+  {
+   "path": "lib/core/services/app_session.dart",
+   "module": "core/services",
+   "loc": 205
   },
-  "lib/core/services/auth_service.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/repos.dart",
-    "core/services/supervisor_service.dart"
-   ],
-   "loc": 247
+  {
+   "path": "lib/core/services/assistant_commands_v23.dart",
+   "module": "core/services",
+   "loc": 838
   },
-  "lib/core/services/backup_service.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/repos.dart"
-   ],
-   "loc": 354
+  {
+   "path": "lib/core/services/assistant_commands_v3.dart",
+   "module": "core/services",
+   "loc": 142
   },
-  "lib/core/services/calendar_export_service.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/repos.dart",
-    "core/utils.dart"
-   ],
+  {
+   "path": "lib/core/services/assistant_registry.dart",
+   "module": "core/services",
+   "loc": 637
+  },
+  {
+   "path": "lib/core/services/assistant_service.dart",
+   "module": "core/services",
+   "loc": 980
+  },
+  {
+   "path": "lib/core/services/attach_service.dart",
+   "module": "core/services",
+   "loc": 406
+  },
+  {
+   "path": "lib/core/services/auth_service.dart",
+   "module": "core/services",
+   "loc": 443
+  },
+  {
+   "path": "lib/core/services/backup_service.dart",
+   "module": "core/services",
+   "loc": 486
+  },
+  {
+   "path": "lib/core/services/calendar_export_service.dart",
+   "module": "core/services",
    "loc": 118
   },
-  "lib/core/services/daily_report_service.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/utils.dart"
-   ],
+  {
+   "path": "lib/core/services/daily_report_service.dart",
+   "module": "core/services",
    "loc": 262
   },
-  "lib/core/services/delivery_service.dart": {
-   "imports": [
-    "core/models.dart",
-    "core/repos.dart",
-    "core/warranty.dart",
-    "core/services/app_session.dart",
-    "core/services/supervisor_service.dart"
-   ],
-   "loc": 102
+  {
+   "path": "lib/core/services/delivery_service.dart",
+   "module": "core/services",
+   "loc": 146
   },
-  "lib/core/services/font_service.dart": {
-   "imports": [],
+  {
+   "path": "lib/core/services/device_service.dart",
+   "module": "core/services",
+   "loc": 228
+  },
+  {
+   "path": "lib/core/services/doc_print_service.dart",
+   "module": "core/services",
+   "loc": 368
+  },
+  {
+   "path": "lib/core/services/doc_registry.dart",
+   "module": "core/services",
+   "loc": 137
+  },
+  {
+   "path": "lib/core/services/export_saver.dart",
+   "module": "core/services",
+   "loc": 127
+  },
+  {
+   "path": "lib/core/services/file_guard.dart",
+   "module": "core/services",
+   "loc": 75
+  },
+  {
+   "path": "lib/core/services/font_service.dart",
+   "module": "core/services",
    "loc": 107
   },
-  "lib/core/services/forecast_service.dart": {
-   "imports": [
-    "core/models.dart",
-    "core/repos.dart",
-    "core/warranty.dart"
-   ],
+  {
+   "path": "lib/core/services/forecast_service.dart",
+   "module": "core/services",
    "loc": 154
   },
-  "lib/core/services/home_stats_service.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/services/auth_service.dart"
-   ],
-   "loc": 153
+  {
+   "path": "lib/core/services/home_stats_service.dart",
+   "module": "core/services",
+   "loc": 157
   },
-  "lib/core/services/install_paths.dart": {
-   "imports": [],
+  {
+   "path": "lib/core/services/install_paths.dart",
+   "module": "core/services",
    "loc": 113
   },
-  "lib/core/services/install_report_service.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/services/license_service.dart"
-   ],
+  {
+   "path": "lib/core/services/install_report_service.dart",
+   "module": "core/services",
    "loc": 110
   },
-  "lib/core/services/license_gate_service.dart": {
-   "imports": [],
+  {
+   "path": "lib/core/services/license_gate_service.dart",
+   "module": "core/services",
    "loc": 121
   },
-  "lib/core/services/license_service.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/repos.dart",
-    "core/utils.dart"
-   ],
-   "loc": 189
+  {
+   "path": "lib/core/services/license_service.dart",
+   "module": "core/services",
+   "loc": 224
   },
-  "lib/core/services/mobile_link_service.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/constants.dart",
-    "core/services/activation_service.dart",
-    "core/services/app_session.dart"
-   ],
-   "loc": 320
+  {
+   "path": "lib/core/services/license_v2_service.dart",
+   "module": "core/services",
+   "loc": 96
   },
-  "lib/core/services/pair_service.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/repos.dart"
-   ],
-   "loc": 190
+  {
+   "path": "lib/core/services/manager_stats_service.dart",
+   "module": "core/services",
+   "loc": 313
   },
-  "lib/core/services/pdf_service.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/models.dart",
-    "core/utils.dart"
-   ],
-   "loc": 237
+  {
+   "path": "lib/core/services/menu_order.dart",
+   "module": "core/services",
+   "loc": 64
   },
-  "lib/core/services/print_form_service.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/utils.dart",
-    "core/services/pdf_service.dart",
-    "core/services/shop_settings_service.dart"
-   ],
-   "loc": 976
+  {
+   "path": "lib/core/services/mobile_link_service.dart",
+   "module": "core/services",
+   "loc": 1102
   },
-  "lib/core/services/reminder_service.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/db/db.dart",
-    "core/models.dart",
-    "core/repos.dart"
-   ],
+  {
+   "path": "lib/core/services/pair_service.dart",
+   "module": "core/services",
+   "loc": 350
+  },
+  {
+   "path": "lib/core/services/pdf_service.dart",
+   "module": "core/services",
+   "loc": 464
+  },
+  {
+   "path": "lib/core/services/print_form_service.dart",
+   "module": "core/services",
+   "loc": 1746
+  },
+  {
+   "path": "lib/core/services/print_targets.dart",
+   "module": "core/services",
+   "loc": 58
+  },
+  {
+   "path": "lib/core/services/receipt_print_service.dart",
+   "module": "core/services",
+   "loc": 393
+  },
+  {
+   "path": "lib/core/services/reminder_service.dart",
+   "module": "core/services",
    "loc": 166
   },
-  "lib/core/services/shop_settings_service.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/repos.dart"
-   ],
-   "loc": 124
-  },
-  "lib/core/services/supervisor_service.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/repos.dart",
-    "core/services/auth_service.dart"
-   ],
-   "loc": 151
-  },
-  "lib/core/theme/theme_config.dart": {
-   "imports": [
-    "core/repos.dart"
-   ],
-   "loc": 465
-  },
-  "lib/core/utils.dart": {
-   "imports": [],
-   "loc": 150
-  },
-  "lib/core/warranty.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/repos.dart"
-   ],
+  {
+   "path": "lib/core/services/report_template_seed.dart",
+   "module": "core/services",
    "loc": 125
   },
-  "lib/features/activation/activation_page.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/services/activation_service.dart",
-    "core/services/app_session.dart",
-    "core/utils.dart"
-   ],
+  {
+   "path": "lib/core/services/return_print_service.dart",
+   "module": "core/services",
+   "loc": 588
+  },
+  {
+   "path": "lib/core/services/secure_link.dart",
+   "module": "core/services",
+   "loc": 274
+  },
+  {
+   "path": "lib/core/services/sensitive_op_pin.dart",
+   "module": "core/services",
+   "loc": 54
+  },
+  {
+   "path": "lib/core/services/service_guard.dart",
+   "module": "core/services",
+   "loc": 51
+  },
+  {
+   "path": "lib/core/services/shop_settings_service.dart",
+   "module": "core/services",
+   "loc": 146
+  },
+  {
+   "path": "lib/core/services/supervisor_service.dart",
+   "module": "core/services",
+   "loc": 210
+  },
+  {
+   "path": "lib/core/services/sync_service.dart",
+   "module": "core/services",
+   "loc": 315
+  },
+  {
+   "path": "lib/core/services/thermal_printer/escpos_doc_service.dart",
+   "module": "core/services/thermal_printer",
+   "loc": 313
+  },
+  {
+   "path": "lib/core/services/thermal_printer/escpos_engine.dart",
+   "module": "core/services/thermal_printer",
+   "loc": 561
+  },
+  {
+   "path": "lib/core/services/thermal_printer/thermal_device_dialog.dart",
+   "module": "core/services/thermal_printer",
+   "loc": 207
+  },
+  {
+   "path": "lib/core/services/thermal_printer/thermal_send_service.dart",
+   "module": "core/services/thermal_printer",
+   "loc": 129
+  },
+  {
+   "path": "lib/core/services/thermal_template_render.dart",
+   "module": "core/services",
+   "loc": 295
+  },
+  {
+   "path": "lib/core/services/warehouse_report_service.dart",
+   "module": "core/services",
+   "loc": 802
+  },
+  {
+   "path": "lib/core/services/warranty_guard_service.dart",
+   "module": "core/services",
+   "loc": 72
+  },
+  {
+   "path": "lib/core/services/xlsx_export_service.dart",
+   "module": "core/services",
+   "loc": 128
+  },
+  {
+   "path": "lib/core/theme/glass_tokens.dart",
+   "module": "core/theme",
+   "loc": 195
+  },
+  {
+   "path": "lib/core/theme/theme_config.dart",
+   "module": "core/theme",
+   "loc": 737
+  },
+  {
+   "path": "lib/core/utils.dart",
+   "module": "core/utils",
+   "loc": 150
+  },
+  {
+   "path": "lib/core/warranty.dart",
+   "module": "core/warranty",
+   "loc": 125
+  },
+  {
+   "path": "lib/features/accounting/cash_ops_page.dart",
+   "module": "features/accounting",
+   "loc": 565
+  },
+  {
+   "path": "lib/features/accounting/definitions_page.dart",
+   "module": "features/accounting",
+   "loc": 489
+  },
+  {
+   "path": "lib/features/accounting/parts_page.dart",
+   "module": "features/accounting",
+   "loc": 429
+  },
+  {
+   "path": "lib/features/accounting/pending_pages.dart",
+   "module": "features/accounting",
+   "loc": 70
+  },
+  {
+   "path": "lib/features/accounting/purchase_page.dart",
+   "module": "features/accounting",
+   "loc": 1007
+  },
+  {
+   "path": "lib/features/accounting/reports_page.dart",
+   "module": "features/accounting",
+   "loc": 1185
+  },
+  {
+   "path": "lib/features/accounting/warehouse_reports_page.dart",
+   "module": "features/accounting",
+   "loc": 1342
+  },
+  {
+   "path": "lib/features/activation/activation_page.dart",
+   "module": "features/activation",
    "loc": 218
   },
-  "lib/features/activation/pair_page.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/services/app_session.dart",
-    "core/services/pair_service.dart",
-    "features/users/login_page.dart",
-    "features/shell/shell.dart"
-   ],
+  {
+   "path": "lib/features/activation/pair_page.dart",
+   "module": "features/activation",
    "loc": 233
   },
-  "lib/features/activity/activity_page.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/services/supervisor_service.dart",
-    "core/repos.dart",
-    "core/theme/theme_config.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart",
-    "shared/widgets/shamsi_date_field.dart"
-   ],
+  {
+   "path": "lib/features/activity/activity_page.dart",
+   "module": "features/activity",
    "loc": 418
   },
-  "lib/features/assistant/assistant_page.dart": {
-   "imports": [
-    "core/services/assistant_service.dart"
-   ],
-   "loc": 184
+  {
+   "path": "lib/features/assistant/assistant_page.dart",
+   "module": "features/assistant",
+   "loc": 291
   },
-  "lib/features/board/board.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/app_session.dart",
-    "core/services/auth_service.dart",
-    "core/services/delivery_service.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart",
-    "features/tickets/ticket_detail.dart"
-   ],
-   "loc": 696
+  {
+   "path": "lib/features/attachments/desktop_camera_page.dart",
+   "module": "features/attachments",
+   "loc": 225
   },
-  "lib/features/calendar/calendar_page.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/calendar_export_service.dart",
-    "core/utils.dart",
-    "shared/data/holidays.dart",
-    "features/tickets/ticket_detail.dart"
-   ],
+  {
+   "path": "lib/features/board/board.dart",
+   "module": "features/board",
+   "loc": 745
+  },
+  {
+   "path": "lib/features/calendar/calendar_page.dart",
+   "module": "features/calendar",
    "loc": 517
   },
-  "lib/features/cashbox/cashbox_page.dart": {
-   "imports": [
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/app_session.dart",
-    "core/utils.dart",
-    "shared/widgets/data_table_pro.dart",
-    "shared/widgets/persian_number_field.dart",
-    "features/orders/orders_page.dart"
-   ],
-   "loc": 566
+  {
+   "path": "lib/features/cashbox/cashbox_page.dart",
+   "module": "features/cashbox",
+   "loc": 1069
   },
-  "lib/features/customers/customers.dart": {
-   "imports": [
-    "core/models.dart",
-    "core/repos.dart",
-    "core/utils.dart",
-    "shared/widgets/data_table_pro.dart",
-    "features/tickets/ticket_detail.dart"
-   ],
-   "loc": 264
+  {
+   "path": "lib/features/customers/customers.dart",
+   "module": "features/customers",
+   "loc": 268
   },
-  "lib/features/dbmanager/db_manager_page.dart": {
-   "imports": [
-    "core/services/backup_service.dart",
-    "core/services/supervisor_service.dart",
-    "core/utils.dart",
-    "shared/widgets/data_table_pro.dart",
-    "features/dbmanager/supervisor_gate.dart"
-   ],
+  {
+   "path": "lib/features/dbmanager/db_manager_page.dart",
+   "module": "features/dbmanager",
    "loc": 661
   },
-  "lib/features/dbmanager/supervisor_gate.dart": {
-   "imports": [
-    "core/services/supervisor_service.dart",
-    "core/utils.dart"
-   ],
-   "loc": 106
+  {
+   "path": "lib/features/dbmanager/supervisor_gate.dart",
+   "module": "features/dbmanager",
+   "loc": 150
   },
-  "lib/features/home/dashboard.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/repos.dart",
-    "core/models.dart",
-    "core/services/app_session.dart",
-    "core/services/auth_service.dart",
-    "core/services/forecast_service.dart",
-    "core/services/home_stats_service.dart",
-    "core/theme/theme_config.dart",
-    "core/utils.dart",
-    "core/constants.dart",
-    "features/tickets/ticket_detail.dart",
-    "shared/charts/modern_charts.dart",
-    "shared/widgets/app_text.dart",
-    "shared/widgets/shamsi_date_field.dart"
-   ],
-   "loc": 1107
+  {
+   "path": "lib/features/home/dashboard.dart",
+   "module": "features/home",
+   "loc": 1108
   },
-  "lib/features/intake/intake.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/a5_receipt_service.dart",
-    "core/services/app_session.dart",
-    "core/services/attach_service.dart",
-    "core/services/reminder_service.dart",
-    "core/services/shop_settings_service.dart",
-    "core/utils.dart",
-    "shared/widgets/lock_pattern_field.dart",
-    "shared/widgets/persian_number_field.dart",
-    "shared/widgets/shamsi_date_field.dart"
-   ],
-   "loc": 1073
-  },
-  "lib/features/invoices/invoices.dart": {
-   "imports": [
-    "core/db/db.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/app_session.dart",
-    "core/services/attach_service.dart",
-    "core/services/print_form_service.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart",
-    "shared/widgets/data_table_pro.dart",
-    "shared/widgets/qr_box.dart",
-    "features/orders/orders_page.dart",
-    "features/tickets/ticket_detail.dart"
-   ],
-   "loc": 523
-  },
-  "lib/features/mobile_link/mobile_link_page.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/services/mobile_link_service.dart"
-   ],
-   "loc": 148
-  },
-  "lib/features/mobile_link/scanner_page.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/services/pair_service.dart"
-   ],
-   "loc": 198
-  },
-  "lib/features/onboarding/onboarding.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/repos.dart",
-    "core/services/app_session.dart",
-    "core/services/install_report_service.dart",
-    "core/services/license_service.dart",
-    "core/utils.dart"
-   ],
-   "loc": 356
-  },
-  "lib/features/orders/barcode_scanner.dart": {
-   "imports": [],
-   "loc": 164
-  },
-  "lib/features/orders/orders_page.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/services/mobile_link_service.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/a5_receipt_service.dart",
-    "core/services/app_session.dart",
-    "core/services/attach_service.dart",
-    "core/services/print_form_service.dart",
-    "core/services/auth_service.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart",
-    "shared/widgets/data_table_pro.dart",
-    "shared/widgets/persian_number_field.dart",
-    "shared/widgets/qr_box.dart",
-    "features/tickets/ticket_detail.dart",
-    "features/orders/barcode_scanner.dart"
-   ],
-   "loc": 576
-  },
-  "lib/features/reminders/reminders.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/daily_report_service.dart",
-    "core/services/reminder_service.dart",
-    "core/utils.dart",
-    "shared/widgets/shamsi_date_field.dart",
-    "features/tickets/ticket_detail.dart"
-   ],
-   "loc": 385
-  },
-  "lib/features/settings/print_forms.dart": {
-   "imports": [
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/print_form_service.dart",
-    "core/services/pdf_service.dart",
-    "core/services/attach_service.dart",
-    "core/theme/theme_config.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart"
-   ],
-   "loc": 970
-  },
-  "lib/features/settings/settings.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/repos.dart",
-    "core/services/app_session.dart",
-    "core/services/shop_settings_service.dart",
-    "core/utils.dart"
-   ],
+  {
+   "path": "lib/features/home/manager_stats_card.dart",
+   "module": "features/home",
    "loc": 344
   },
-  "lib/features/settings/theme_settings.dart": {
-   "imports": [
-    "core/services/font_service.dart",
-    "core/theme/theme_config.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart",
-    "shared/widgets/hover_tile.dart",
-    "shared/charts/modern_charts.dart"
-   ],
-   "loc": 547
+  {
+   "path": "lib/features/intake/intake.dart",
+   "module": "features/intake",
+   "loc": 1328
   },
-  "lib/features/shell/shell.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/theme/theme_config.dart",
-    "core/services/activation_service.dart",
-    "core/services/license_service.dart",
-    "core/services/app_session.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart",
-    "shared/widgets/hover_tile.dart",
-    "features/assistant/assistant_page.dart",
-    "features/activity/activity_page.dart",
-    "features/mobile_link/mobile_link_page.dart",
-    "features/mobile_link/scanner_page.dart",
-    "features/board/board.dart",
-    "features/calendar/calendar_page.dart",
-    "features/cashbox/cashbox_page.dart",
-    "features/customers/customers.dart",
-    "features/dbmanager/db_manager_page.dart",
-    "features/home/dashboard.dart",
-    "features/invoices/invoices.dart",
-    "features/intake/intake.dart",
-    "features/orders/orders_page.dart",
-    "features/reminders/reminders.dart",
-    "features/settings/print_forms.dart",
-    "features/settings/settings.dart",
-    "features/settings/theme_settings.dart",
-    "features/support/support.dart",
-    "features/users/users_page.dart",
-    "features/warranty/warranty_page.dart"
-   ],
-   "loc": 669
+  {
+   "path": "lib/features/intake/intake_list.dart",
+   "module": "features/intake",
+   "loc": 264
   },
-  "lib/features/support/blocked.dart": {
-   "imports": [
-    "core/constants.dart"
-   ],
+  {
+   "path": "lib/features/invoices/invoices.dart",
+   "module": "features/invoices",
+   "loc": 638
+  },
+  {
+   "path": "lib/features/invoices/purchase_tabs.dart",
+   "module": "features/invoices",
+   "loc": 753
+  },
+  {
+   "path": "lib/features/invoices/return_forms.dart",
+   "module": "features/invoices",
+   "loc": 1155
+  },
+  {
+   "path": "lib/features/invoices/return_tabs.dart",
+   "module": "features/invoices",
+   "loc": 470
+  },
+  {
+   "path": "lib/features/mobile_link/mobile_link_page.dart",
+   "module": "features/mobile_link",
+   "loc": 243
+  },
+  {
+   "path": "lib/features/mobile_link/scanner_page.dart",
+   "module": "features/mobile_link",
+   "loc": 420
+  },
+  {
+   "path": "lib/features/onboarding/onboarding.dart",
+   "module": "features/onboarding",
+   "loc": 361
+  },
+  {
+   "path": "lib/features/orders/barcode_scanner.dart",
+   "module": "features/orders",
+   "loc": 164
+  },
+  {
+   "path": "lib/features/orders/orders_page.dart",
+   "module": "features/orders",
+   "loc": 687
+  },
+  {
+   "path": "lib/features/reminders/reminders.dart",
+   "module": "features/reminders",
+   "loc": 385
+  },
+  {
+   "path": "lib/features/reports/logfile_page.dart",
+   "module": "features/reports",
+   "loc": 295
+  },
+  {
+   "path": "lib/features/reports/report_builder_page.dart",
+   "module": "features/reports",
+   "loc": 781
+  },
+  {
+   "path": "lib/features/settings/devices_page.dart",
+   "module": "features/settings",
+   "loc": 402
+  },
+  {
+   "path": "lib/features/settings/print_forms.dart",
+   "module": "features/settings",
+   "loc": 1028
+  },
+  {
+   "path": "lib/features/settings/settings.dart",
+   "module": "features/settings",
+   "loc": 369
+  },
+  {
+   "path": "lib/features/settings/theme_settings.dart",
+   "module": "features/settings",
+   "loc": 834
+  },
+  {
+   "path": "lib/features/shell/shell.dart",
+   "module": "features/shell",
+   "loc": 1407
+  },
+  {
+   "path": "lib/features/support/blocked.dart",
+   "module": "features/support",
    "loc": 110
   },
-  "lib/features/support/support.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/services/activation_service.dart",
-    "core/services/app_session.dart",
-    "core/utils.dart"
-   ],
-   "loc": 160
+  {
+   "path": "lib/features/support/support.dart",
+   "module": "features/support",
+   "loc": 202
   },
-  "lib/features/tickets/ticket_detail.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/app_session.dart",
-    "core/services/attach_service.dart",
-    "core/services/supervisor_service.dart",
-    "core/services/delivery_service.dart",
-    "core/services/reminder_service.dart",
-    "core/utils.dart",
-    "shared/widgets/attachment_viewer.dart",
-    "shared/widgets/qr_box.dart",
-    "features/orders/barcode_scanner.dart"
-   ],
-   "loc": 712
+  {
+   "path": "lib/features/tickets/ticket_detail.dart",
+   "module": "features/tickets",
+   "loc": 1029
   },
-  "lib/features/users/login_page.dart": {
-   "imports": [
-    "core/constants.dart",
-    "core/services/app_session.dart",
-    "shared/widgets/app_text.dart"
-   ],
-   "loc": 166
+  {
+   "path": "lib/features/users/login_page.dart",
+   "module": "features/users",
+   "loc": 271
   },
-  "lib/features/users/users_page.dart": {
-   "imports": [
-    "core/services/app_session.dart",
-    "core/services/auth_service.dart",
-    "core/repos.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart",
-    "shared/widgets/shamsi_date_field.dart",
-    "shared/widgets/smart_data_table.dart"
-   ],
-   "loc": 707
+  {
+   "path": "lib/features/users/users_page.dart",
+   "module": "features/users",
+   "loc": 709
   },
-  "lib/features/warranty/warranty_page.dart": {
-   "imports": [
-    "core/models.dart",
-    "core/repos.dart",
-    "core/services/app_session.dart",
-    "core/theme/theme_config.dart",
-    "core/utils.dart",
-    "core/warranty.dart",
-    "shared/widgets/app_text.dart",
-    "shared/widgets/shamsi_date_field.dart",
-    "features/tickets/ticket_detail.dart"
-   ],
-   "loc": 645
+  {
+   "path": "lib/features/warranty/warranty_page.dart",
+   "module": "features/warranty",
+   "loc": 907
   },
-  "lib/main.dart": {
-   "imports": [
-    "app.dart",
-    "core/services/app_session.dart",
-    "core/services/font_service.dart",
-    "core/theme/theme_config.dart"
-   ],
-   "loc": 31
+  {
+   "path": "lib/main.dart",
+   "module": "",
+   "loc": 80
   },
-  "lib/shared/charts/modern_charts.dart": {
-   "imports": [
-    "core/theme/theme_config.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart"
-   ],
-   "loc": 715
+  {
+   "path": "lib/shared/charts/modern_charts.dart",
+   "module": "shared/charts",
+   "loc": 726
   },
-  "lib/shared/data/holidays.dart": {
-   "imports": [],
+  {
+   "path": "lib/shared/data/holidays.dart",
+   "module": "shared/data",
    "loc": 53
   },
-  "lib/shared/widgets/app_text.dart": {
-   "imports": [
-    "core/theme/theme_config.dart"
-   ],
-   "loc": 78
+  {
+   "path": "lib/shared/widgets/app_text.dart",
+   "module": "shared/widgets",
+   "loc": 83
   },
-  "lib/shared/widgets/attachment_viewer.dart": {
-   "imports": [
-    "core/services/attach_service.dart",
-    "core/utils.dart"
-   ],
+  {
+   "path": "lib/shared/widgets/attachment_viewer.dart",
+   "module": "shared/widgets",
    "loc": 189
   },
-  "lib/shared/widgets/data_table_pro.dart": {
-   "imports": [
-    "core/repos.dart",
-    "core/theme/theme_config.dart",
-    "core/utils.dart",
-    "shared/widgets/app_text.dart"
-   ],
-   "loc": 544
+  {
+   "path": "lib/shared/widgets/data_table_pro.dart",
+   "module": "shared/widgets",
+   "loc": 577
   },
-  "lib/shared/widgets/hover_tile.dart": {
-   "imports": [],
+  {
+   "path": "lib/shared/widgets/glass_backdrop.dart",
+   "module": "shared/widgets",
+   "loc": 115
+  },
+  {
+   "path": "lib/shared/widgets/glass_card.dart",
+   "module": "shared/widgets",
+   "loc": 29
+  },
+  {
+   "path": "lib/shared/widgets/glass_dialog.dart",
+   "module": "shared/widgets",
+   "loc": 114
+  },
+  {
+   "path": "lib/shared/widgets/glass_surface.dart",
+   "module": "shared/widgets",
+   "loc": 185
+  },
+  {
+   "path": "lib/shared/widgets/hover_tile.dart",
+   "module": "shared/widgets",
    "loc": 73
   },
-  "lib/shared/widgets/lock_pattern_field.dart": {
-   "imports": [
-    "core/utils.dart"
-   ],
+  {
+   "path": "lib/shared/widgets/list_page_pro.dart",
+   "module": "shared/widgets",
+   "loc": 205
+  },
+  {
+   "path": "lib/shared/widgets/lock_pattern_field.dart",
+   "module": "shared/widgets",
    "loc": 196
   },
-  "lib/shared/widgets/persian_number_field.dart": {
-   "imports": [
-    "core/utils.dart"
-   ],
-   "loc": 122
+  {
+   "path": "lib/shared/widgets/perm.dart",
+   "module": "shared/widgets",
+   "loc": 45
   },
-  "lib/shared/widgets/qr_box.dart": {
-   "imports": [
-    "core/utils.dart"
-   ],
+  {
+   "path": "lib/shared/widgets/persian_number_field.dart",
+   "module": "shared/widgets",
+   "loc": 126
+  },
+  {
+   "path": "lib/shared/widgets/print_target_dialog.dart",
+   "module": "shared/widgets",
+   "loc": 267
+  },
+  {
+   "path": "lib/shared/widgets/qr_box.dart",
+   "module": "shared/widgets",
    "loc": 37
   },
-  "lib/shared/widgets/shamsi_calendar.dart": {
-   "imports": [
-    "core/utils.dart",
-    "shared/data/holidays.dart"
-   ],
-   "loc": 262
+  {
+   "path": "lib/shared/widgets/receive_money_dialog.dart",
+   "module": "shared/widgets",
+   "loc": 196
   },
-  "lib/shared/widgets/shamsi_date_field.dart": {
-   "imports": [
-    "core/utils.dart",
-    "shared/widgets/shamsi_calendar.dart"
-   ],
+  {
+   "path": "lib/shared/widgets/searchable_pick.dart",
+   "module": "shared/widgets",
+   "loc": 187
+  },
+  {
+   "path": "lib/shared/widgets/shamsi_calendar.dart",
+   "module": "shared/widgets",
+   "loc": 271
+  },
+  {
+   "path": "lib/shared/widgets/shamsi_date_field.dart",
+   "module": "shared/widgets",
    "loc": 152
   },
-  "lib/shared/widgets/smart_data_table.dart": {
-   "imports": [
-    "core/utils.dart"
-   ],
+  {
+   "path": "lib/shared/widgets/smart_data_table.dart",
+   "module": "shared/widgets",
    "loc": 299
+  },
+  {
+   "path": "lib/shared/widgets/theme_swatch_icon.dart",
+   "module": "shared/widgets",
+   "loc": 82
+  },
+  {
+   "path": "lib/shared/widgets/warehouse_item_picker.dart",
+   "module": "shared/widgets",
+   "loc": 330
   }
- }
+ ],
+ "edges": [
+  {
+   "from": "core/db",
+   "to": "core/services"
+  },
+  {
+   "from": "core/services",
+   "to": "core/constants"
+  },
+  {
+   "from": "core/services",
+   "to": "core/db"
+  },
+  {
+   "from": "core/services",
+   "to": "core/models"
+  },
+  {
+   "from": "core/services",
+   "to": "core/repos"
+  },
+  {
+   "from": "core/services",
+   "to": "core/repos_accounting"
+  },
+  {
+   "from": "core/services",
+   "to": "core/utils"
+  },
+  {
+   "from": "core/services",
+   "to": "core/warranty"
+  },
+  {
+   "from": "core/services",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "core/services/thermal_printer",
+   "to": "core/models"
+  },
+  {
+   "from": "core/services/thermal_printer",
+   "to": "core/repos"
+  },
+  {
+   "from": "core/services/thermal_printer",
+   "to": "core/services"
+  },
+  {
+   "from": "core/services/thermal_printer",
+   "to": "core/utils"
+  },
+  {
+   "from": "core/theme",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/accounting",
+   "to": "core/db"
+  },
+  {
+   "from": "features/accounting",
+   "to": "core/models"
+  },
+  {
+   "from": "features/accounting",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/accounting",
+   "to": "core/repos_accounting"
+  },
+  {
+   "from": "features/accounting",
+   "to": "core/services"
+  },
+  {
+   "from": "features/accounting",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/accounting",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/activation",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/activation",
+   "to": "core/services"
+  },
+  {
+   "from": "features/activation",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/activation",
+   "to": "features/shell"
+  },
+  {
+   "from": "features/activation",
+   "to": "features/users"
+  },
+  {
+   "from": "features/activity",
+   "to": "core/db"
+  },
+  {
+   "from": "features/activity",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/activity",
+   "to": "core/services"
+  },
+  {
+   "from": "features/activity",
+   "to": "core/theme"
+  },
+  {
+   "from": "features/activity",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/activity",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/assistant",
+   "to": "core/services"
+  },
+  {
+   "from": "features/assistant",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/board",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/board",
+   "to": "core/models"
+  },
+  {
+   "from": "features/board",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/board",
+   "to": "core/services"
+  },
+  {
+   "from": "features/board",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/board",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/board",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/calendar",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/calendar",
+   "to": "core/models"
+  },
+  {
+   "from": "features/calendar",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/calendar",
+   "to": "core/services"
+  },
+  {
+   "from": "features/calendar",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/calendar",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/calendar",
+   "to": "shared/data"
+  },
+  {
+   "from": "features/cashbox",
+   "to": "core/db"
+  },
+  {
+   "from": "features/cashbox",
+   "to": "core/models"
+  },
+  {
+   "from": "features/cashbox",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/cashbox",
+   "to": "core/repos_accounting"
+  },
+  {
+   "from": "features/cashbox",
+   "to": "core/services"
+  },
+  {
+   "from": "features/cashbox",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/cashbox",
+   "to": "features/orders"
+  },
+  {
+   "from": "features/cashbox",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/customers",
+   "to": "core/models"
+  },
+  {
+   "from": "features/customers",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/customers",
+   "to": "core/services"
+  },
+  {
+   "from": "features/customers",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/customers",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/customers",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/dbmanager",
+   "to": "core/services"
+  },
+  {
+   "from": "features/dbmanager",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/dbmanager",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/home",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/home",
+   "to": "core/db"
+  },
+  {
+   "from": "features/home",
+   "to": "core/models"
+  },
+  {
+   "from": "features/home",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/home",
+   "to": "core/services"
+  },
+  {
+   "from": "features/home",
+   "to": "core/theme"
+  },
+  {
+   "from": "features/home",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/home",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/home",
+   "to": "shared/charts"
+  },
+  {
+   "from": "features/home",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/intake",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/intake",
+   "to": "core/db"
+  },
+  {
+   "from": "features/intake",
+   "to": "core/models"
+  },
+  {
+   "from": "features/intake",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/intake",
+   "to": "core/services"
+  },
+  {
+   "from": "features/intake",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/intake",
+   "to": "features/intake"
+  },
+  {
+   "from": "features/intake",
+   "to": "features/orders"
+  },
+  {
+   "from": "features/intake",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/intake",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/invoices",
+   "to": "core/db"
+  },
+  {
+   "from": "features/invoices",
+   "to": "core/models"
+  },
+  {
+   "from": "features/invoices",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/invoices",
+   "to": "core/repos_accounting"
+  },
+  {
+   "from": "features/invoices",
+   "to": "core/repos_returns"
+  },
+  {
+   "from": "features/invoices",
+   "to": "core/services"
+  },
+  {
+   "from": "features/invoices",
+   "to": "core/services/thermal_printer"
+  },
+  {
+   "from": "features/invoices",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/invoices",
+   "to": "features/accounting"
+  },
+  {
+   "from": "features/invoices",
+   "to": "features/orders"
+  },
+  {
+   "from": "features/invoices",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/invoices",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/mobile_link",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/mobile_link",
+   "to": "core/db"
+  },
+  {
+   "from": "features/mobile_link",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/mobile_link",
+   "to": "core/services"
+  },
+  {
+   "from": "features/mobile_link",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/mobile_link",
+   "to": "features/accounting"
+  },
+  {
+   "from": "features/mobile_link",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/mobile_link",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/onboarding",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/onboarding",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/onboarding",
+   "to": "core/services"
+  },
+  {
+   "from": "features/onboarding",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/orders",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/orders",
+   "to": "core/db"
+  },
+  {
+   "from": "features/orders",
+   "to": "core/models"
+  },
+  {
+   "from": "features/orders",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/orders",
+   "to": "core/services"
+  },
+  {
+   "from": "features/orders",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/orders",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/orders",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/reminders",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/reminders",
+   "to": "core/models"
+  },
+  {
+   "from": "features/reminders",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/reminders",
+   "to": "core/services"
+  },
+  {
+   "from": "features/reminders",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/reminders",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/reminders",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/reports",
+   "to": "core/db"
+  },
+  {
+   "from": "features/reports",
+   "to": "core/models"
+  },
+  {
+   "from": "features/reports",
+   "to": "core/services"
+  },
+  {
+   "from": "features/reports",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/reports",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/settings",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/settings",
+   "to": "core/models"
+  },
+  {
+   "from": "features/settings",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/settings",
+   "to": "core/services"
+  },
+  {
+   "from": "features/settings",
+   "to": "core/theme"
+  },
+  {
+   "from": "features/settings",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/settings",
+   "to": "features/attachments"
+  },
+  {
+   "from": "features/settings",
+   "to": "shared/charts"
+  },
+  {
+   "from": "features/settings",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/shell",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/shell",
+   "to": "core/services"
+  },
+  {
+   "from": "features/shell",
+   "to": "core/theme"
+  },
+  {
+   "from": "features/shell",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/accounting"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/activity"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/assistant"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/board"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/calendar"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/cashbox"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/customers"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/dbmanager"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/home"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/intake"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/invoices"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/mobile_link"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/orders"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/reminders"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/reports"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/settings"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/support"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/users"
+  },
+  {
+   "from": "features/shell",
+   "to": "features/warranty"
+  },
+  {
+   "from": "features/shell",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/support",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/support",
+   "to": "core/services"
+  },
+  {
+   "from": "features/support",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/tickets",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/tickets",
+   "to": "core/models"
+  },
+  {
+   "from": "features/tickets",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/tickets",
+   "to": "core/repos_accounting"
+  },
+  {
+   "from": "features/tickets",
+   "to": "core/services"
+  },
+  {
+   "from": "features/tickets",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/tickets",
+   "to": "features/attachments"
+  },
+  {
+   "from": "features/tickets",
+   "to": "features/orders"
+  },
+  {
+   "from": "features/tickets",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/users",
+   "to": "core/constants"
+  },
+  {
+   "from": "features/users",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/users",
+   "to": "core/services"
+  },
+  {
+   "from": "features/users",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/users",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "features/warranty",
+   "to": "core/db"
+  },
+  {
+   "from": "features/warranty",
+   "to": "core/models"
+  },
+  {
+   "from": "features/warranty",
+   "to": "core/repos"
+  },
+  {
+   "from": "features/warranty",
+   "to": "core/services"
+  },
+  {
+   "from": "features/warranty",
+   "to": "core/theme"
+  },
+  {
+   "from": "features/warranty",
+   "to": "core/utils"
+  },
+  {
+   "from": "features/warranty",
+   "to": "core/warranty"
+  },
+  {
+   "from": "features/warranty",
+   "to": "features/tickets"
+  },
+  {
+   "from": "features/warranty",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "shared/charts",
+   "to": "core/theme"
+  },
+  {
+   "from": "shared/charts",
+   "to": "core/utils"
+  },
+  {
+   "from": "shared/charts",
+   "to": "shared/widgets"
+  },
+  {
+   "from": "shared/widgets",
+   "to": "core/db"
+  },
+  {
+   "from": "shared/widgets",
+   "to": "core/repos"
+  },
+  {
+   "from": "shared/widgets",
+   "to": "core/repos_accounting"
+  },
+  {
+   "from": "shared/widgets",
+   "to": "core/services"
+  },
+  {
+   "from": "shared/widgets",
+   "to": "core/theme"
+  },
+  {
+   "from": "shared/widgets",
+   "to": "core/utils"
+  },
+  {
+   "from": "shared/widgets",
+   "to": "shared/data"
+  }
+ ]
 }
