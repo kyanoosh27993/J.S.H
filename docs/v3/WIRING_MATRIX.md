@@ -51,3 +51,14 @@
   `lib/core/theme/glass_tokens.dart`، گارد: `test/v3_3_glass_guard_test.dart`.
 - سایر ردیف‌ها بدون تغییر سیم‌کشی — تغییرات v3.3 ظاهری/توکن‌محور است و به
   permKey ها دست نمی‌زند.
+
+## به‌روزرسانی v3.4.0 — سیم‌کشی حرکت
+
+- ردیف ۱۵ («تم و ظاهر») اکنون بخش «حرکت و انیمیشن» هم دارد: کلید مرجع + ۵
+  کلید تفکیکی (hover/کلیک/گذار/ورود/نور) با پیش‌نمایش زنده — فایل:
+  `theme_settings.dart`، توکن‌ها: `core/theme/motion_tokens.dart`، ویجت‌ها:
+  `shared/motion/motion_widgets.dart`، گارد: `test/v3_4_motion_test.dart`.
+- MotionHover روی GlassCard (همه کارت‌ها) و HoverTile (آیتم‌های سایدبار)
+  سیم‌کشی شده؛ MotionPress روی دکمه‌های اصلی داشبورد/تم و نقطه‌های تم؛
+  گذار تعویض بخش و MotionPageTransitionsBuilder زیر کلید motionTransitions.
+- سایر ردیف‌ها بدون تغییر سیم‌کشی — هیچ permKey جدیدی اضافه نشده است.

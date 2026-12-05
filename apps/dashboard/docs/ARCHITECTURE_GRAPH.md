@@ -1,7 +1,7 @@
 # نقشه گراف معماری برنامه (Graphify)
 
-**آخرین به‌روزرسانی:** 2026-12-05T19:16:01
-**فایل‌های Dart:** 131 — **خطوط کد:** 53661 — **لبه‌های وابستگی داخلی:** 198
+**آخرین به‌روزرسانی:** 2026-12-05T20:23:04
+**فایل‌های Dart:** 133 — **خطوط کد:** 54442 — **لبه‌های وابستگی داخلی:** 204
 
 ## چطور استفاده کنم؟
 قبل از هر اصلاح، فایل هدف را در گراف پیدا کن؛ مسیر وابستگی‌هایش نشان می‌دهد چه چیزهایی تحت‌تأثیر قرار می‌گیرد. بعد از اصلاح، دوباره graphify اجرا کن (اسکیل واچر).
@@ -12,27 +12,27 @@
 |---|---|---|
 | core/services | 47 | 15313 |
 | features/accounting | 7 | 5087 |
-| shared/widgets | 21 | 3758 |
+| shared/widgets | 21 | 3792 |
 | features/invoices | 4 | 3016 |
-| features/settings | 4 | 2633 |
+| features/settings | 4 | 2719 |
 | features/intake | 2 | 1592 |
-| features/home | 2 | 1452 |
-| features/shell | 1 | 1407 |
+| features/home | 2 | 1487 |
+| features/shell | 1 | 1424 |
 | core/repos | 1 | 1229 |
+| core/theme | 3 | 1228 |
 | core/services/thermal_printer | 4 | 1210 |
 | features/reports | 2 | 1076 |
 | features/cashbox | 1 | 1069 |
 | features/tickets | 1 | 1029 |
 | core/repos_accounting | 1 | 1009 |
 | features/users | 2 | 980 |
-| core/theme | 2 | 932 |
 | features/warranty | 1 | 907 |
 | core/db | 1 | 894 |
 | core/repos_returns | 1 | 867 |
 | features/orders | 2 | 851 |
 | features/dbmanager | 2 | 811 |
+| shared/charts | 1 | 776 |
 | features/board | 1 | 745 |
-| shared/charts | 1 | 726 |
 | features/mobile_link | 2 | 663 |
 | features/calendar | 1 | 517 |
 | core/models | 1 | 491 |
@@ -44,6 +44,7 @@
 |  | 2 | 296 |
 | features/assistant | 1 | 291 |
 | features/customers | 1 | 268 |
+| shared/motion | 1 | 263 |
 | features/attachments | 1 | 225 |
 | core/utils | 1 | 150 |
 | core/warranty | 1 | 125 |
@@ -92,7 +93,8 @@ flowchart TD
   N35["features/warranty"]:::feat
   N36["shared/charts"]:::shared
   N37["shared/data"]:::shared
-  N38["shared/widgets"]:::shared
+  N38["shared/motion"]:::shared
+  N39["shared/widgets"]:::shared
 
   N2 --> N7
   N7 --> N1
@@ -102,19 +104,20 @@ flowchart TD
   N7 --> N5
   N7 --> N10
   N7 --> N11
-  N7 --> N38
+  N7 --> N39
   N8 --> N3
   N8 --> N4
   N8 --> N7
   N8 --> N10
   N9 --> N4
+  N9 --> N38
   N12 --> N2
   N12 --> N3
   N12 --> N4
   N12 --> N5
   N12 --> N7
   N12 --> N10
-  N12 --> N38
+  N12 --> N39
   N13 --> N1
   N13 --> N7
   N13 --> N10
@@ -125,7 +128,7 @@ flowchart TD
   N14 --> N7
   N14 --> N9
   N14 --> N10
-  N14 --> N38
+  N14 --> N39
   N15 --> N7
   N15 --> N10
   N17 --> N1
@@ -134,7 +137,7 @@ flowchart TD
   N17 --> N7
   N17 --> N10
   N17 --> N33
-  N17 --> N38
+  N17 --> N39
   N18 --> N1
   N18 --> N3
   N18 --> N4
@@ -149,16 +152,16 @@ flowchart TD
   N19 --> N7
   N19 --> N10
   N19 --> N27
-  N19 --> N38
+  N19 --> N39
   N20 --> N3
   N20 --> N4
   N20 --> N7
   N20 --> N10
   N20 --> N33
-  N20 --> N38
+  N20 --> N39
   N21 --> N7
   N21 --> N10
-  N21 --> N38
+  N21 --> N39
   N22 --> N1
   N22 --> N2
   N22 --> N3
@@ -169,6 +172,7 @@ flowchart TD
   N22 --> N33
   N22 --> N36
   N22 --> N38
+  N22 --> N39
   N23 --> N1
   N23 --> N2
   N23 --> N3
@@ -178,7 +182,7 @@ flowchart TD
   N23 --> N23
   N23 --> N27
   N23 --> N33
-  N23 --> N38
+  N23 --> N39
   N24 --> N2
   N24 --> N3
   N24 --> N4
@@ -190,7 +194,7 @@ flowchart TD
   N24 --> N12
   N24 --> N27
   N24 --> N33
-  N24 --> N38
+  N24 --> N39
   N25 --> N1
   N25 --> N2
   N25 --> N4
@@ -198,7 +202,7 @@ flowchart TD
   N25 --> N10
   N25 --> N12
   N25 --> N33
-  N25 --> N38
+  N25 --> N39
   N26 --> N1
   N26 --> N4
   N26 --> N7
@@ -210,19 +214,19 @@ flowchart TD
   N27 --> N7
   N27 --> N10
   N27 --> N33
-  N27 --> N38
+  N27 --> N39
   N28 --> N1
   N28 --> N3
   N28 --> N4
   N28 --> N7
   N28 --> N10
   N28 --> N33
-  N28 --> N38
+  N28 --> N39
   N29 --> N2
   N29 --> N3
   N29 --> N7
   N29 --> N10
-  N29 --> N38
+  N29 --> N39
   N30 --> N1
   N30 --> N3
   N30 --> N4
@@ -232,6 +236,7 @@ flowchart TD
   N30 --> N16
   N30 --> N36
   N30 --> N38
+  N30 --> N39
   N31 --> N1
   N31 --> N7
   N31 --> N9
@@ -256,6 +261,7 @@ flowchart TD
   N31 --> N34
   N31 --> N35
   N31 --> N38
+  N31 --> N39
   N32 --> N1
   N32 --> N7
   N32 --> N10
@@ -267,12 +273,12 @@ flowchart TD
   N33 --> N10
   N33 --> N16
   N33 --> N27
-  N33 --> N38
+  N33 --> N39
   N34 --> N1
   N34 --> N4
   N34 --> N7
   N34 --> N10
-  N34 --> N38
+  N34 --> N39
   N35 --> N2
   N35 --> N3
   N35 --> N4
@@ -281,17 +287,19 @@ flowchart TD
   N35 --> N10
   N35 --> N11
   N35 --> N33
-  N35 --> N38
+  N35 --> N39
   N36 --> N9
   N36 --> N10
-  N36 --> N38
-  N38 --> N2
-  N38 --> N4
-  N38 --> N5
-  N38 --> N7
+  N36 --> N39
   N38 --> N9
-  N38 --> N10
-  N38 --> N37
+  N39 --> N2
+  N39 --> N4
+  N39 --> N5
+  N39 --> N7
+  N39 --> N9
+  N39 --> N10
+  N39 --> N37
+  N39 --> N38
 ```
 
 ## فایل‌ها
@@ -357,7 +365,8 @@ flowchart TD
 | lib/core/services/warranty_guard_service.dart | core/services | 72 |
 | lib/core/services/xlsx_export_service.dart | core/services | 128 |
 | lib/core/theme/glass_tokens.dart | core/theme | 195 |
-| lib/core/theme/theme_config.dart | core/theme | 737 |
+| lib/core/theme/motion_tokens.dart | core/theme | 239 |
+| lib/core/theme/theme_config.dart | core/theme | 794 |
 | lib/core/utils.dart | core/utils | 150 |
 | lib/core/warranty.dart | core/warranty | 125 |
 | lib/features/accounting/cash_ops_page.dart | features/accounting | 565 |
@@ -378,7 +387,7 @@ flowchart TD
 | lib/features/customers/customers.dart | features/customers | 268 |
 | lib/features/dbmanager/db_manager_page.dart | features/dbmanager | 661 |
 | lib/features/dbmanager/supervisor_gate.dart | features/dbmanager | 150 |
-| lib/features/home/dashboard.dart | features/home | 1108 |
+| lib/features/home/dashboard.dart | features/home | 1143 |
 | lib/features/home/manager_stats_card.dart | features/home | 344 |
 | lib/features/intake/intake.dart | features/intake | 1328 |
 | lib/features/intake/intake_list.dart | features/intake | 264 |
@@ -397,8 +406,8 @@ flowchart TD
 | lib/features/settings/devices_page.dart | features/settings | 402 |
 | lib/features/settings/print_forms.dart | features/settings | 1028 |
 | lib/features/settings/settings.dart | features/settings | 369 |
-| lib/features/settings/theme_settings.dart | features/settings | 834 |
-| lib/features/shell/shell.dart | features/shell | 1407 |
+| lib/features/settings/theme_settings.dart | features/settings | 920 |
+| lib/features/shell/shell.dart | features/shell | 1424 |
 | lib/features/support/blocked.dart | features/support | 110 |
 | lib/features/support/support.dart | features/support | 202 |
 | lib/features/tickets/ticket_detail.dart | features/tickets | 1029 |
@@ -406,16 +415,17 @@ flowchart TD
 | lib/features/users/users_page.dart | features/users | 709 |
 | lib/features/warranty/warranty_page.dart | features/warranty | 907 |
 | lib/main.dart |  | 80 |
-| lib/shared/charts/modern_charts.dart | shared/charts | 726 |
+| lib/shared/charts/modern_charts.dart | shared/charts | 776 |
 | lib/shared/data/holidays.dart | shared/data | 53 |
+| lib/shared/motion/motion_widgets.dart | shared/motion | 263 |
 | lib/shared/widgets/app_text.dart | shared/widgets | 83 |
 | lib/shared/widgets/attachment_viewer.dart | shared/widgets | 189 |
 | lib/shared/widgets/data_table_pro.dart | shared/widgets | 577 |
 | lib/shared/widgets/glass_backdrop.dart | shared/widgets | 115 |
-| lib/shared/widgets/glass_card.dart | shared/widgets | 29 |
+| lib/shared/widgets/glass_card.dart | shared/widgets | 39 |
 | lib/shared/widgets/glass_dialog.dart | shared/widgets | 114 |
 | lib/shared/widgets/glass_surface.dart | shared/widgets | 185 |
-| lib/shared/widgets/hover_tile.dart | shared/widgets | 73 |
+| lib/shared/widgets/hover_tile.dart | shared/widgets | 97 |
 | lib/shared/widgets/list_page_pro.dart | shared/widgets | 205 |
 | lib/shared/widgets/lock_pattern_field.dart | shared/widgets | 196 |
 | lib/shared/widgets/perm.dart | shared/widgets | 45 |

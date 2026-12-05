@@ -1,9 +1,9 @@
 {
- "generated_at": "2026-12-05T19:16:01",
+ "generated_at": "2026-12-05T20:23:04",
  "stats": {
-  "files": 131,
-  "loc": 53661,
-  "edges": 198
+  "files": 133,
+  "loc": 54442,
+  "edges": 204
  },
  "modules": {
   "files": {
@@ -16,7 +16,7 @@
    "core/repos_returns": 1,
    "core/services": 47,
    "core/services/thermal_printer": 4,
-   "core/theme": 2,
+   "core/theme": 3,
    "core/utils": 1,
    "core/warranty": 1,
    "features/accounting": 7,
@@ -45,6 +45,7 @@
    "features/warranty": 1,
    "shared/charts": 1,
    "shared/data": 1,
+   "shared/motion": 1,
    "shared/widgets": 21
   },
   "loc": {
@@ -57,7 +58,7 @@
    "core/repos_returns": 867,
    "core/services": 15313,
    "core/services/thermal_printer": 1210,
-   "core/theme": 932,
+   "core/theme": 1228,
    "core/utils": 150,
    "core/warranty": 125,
    "features/accounting": 5087,
@@ -70,7 +71,7 @@
    "features/cashbox": 1069,
    "features/customers": 268,
    "features/dbmanager": 811,
-   "features/home": 1452,
+   "features/home": 1487,
    "features/intake": 1592,
    "features/invoices": 3016,
    "features/mobile_link": 663,
@@ -78,15 +79,16 @@
    "features/orders": 851,
    "features/reminders": 385,
    "features/reports": 1076,
-   "features/settings": 2633,
-   "features/shell": 1407,
+   "features/settings": 2719,
+   "features/shell": 1424,
    "features/support": 312,
    "features/tickets": 1029,
    "features/users": 980,
    "features/warranty": 907,
-   "shared/charts": 726,
+   "shared/charts": 776,
    "shared/data": 53,
-   "shared/widgets": 3758
+   "shared/motion": 263,
+   "shared/widgets": 3792
   }
  },
  "files": [
@@ -386,9 +388,14 @@
    "loc": 195
   },
   {
+   "path": "lib/core/theme/motion_tokens.dart",
+   "module": "core/theme",
+   "loc": 239
+  },
+  {
    "path": "lib/core/theme/theme_config.dart",
    "module": "core/theme",
-   "loc": 737
+   "loc": 794
   },
   {
    "path": "lib/core/utils.dart",
@@ -493,7 +500,7 @@
   {
    "path": "lib/features/home/dashboard.dart",
    "module": "features/home",
-   "loc": 1108
+   "loc": 1143
   },
   {
    "path": "lib/features/home/manager_stats_card.dart",
@@ -588,12 +595,12 @@
   {
    "path": "lib/features/settings/theme_settings.dart",
    "module": "features/settings",
-   "loc": 834
+   "loc": 920
   },
   {
    "path": "lib/features/shell/shell.dart",
    "module": "features/shell",
-   "loc": 1407
+   "loc": 1424
   },
   {
    "path": "lib/features/support/blocked.dart",
@@ -633,12 +640,17 @@
   {
    "path": "lib/shared/charts/modern_charts.dart",
    "module": "shared/charts",
-   "loc": 726
+   "loc": 776
   },
   {
    "path": "lib/shared/data/holidays.dart",
    "module": "shared/data",
    "loc": 53
+  },
+  {
+   "path": "lib/shared/motion/motion_widgets.dart",
+   "module": "shared/motion",
+   "loc": 263
   },
   {
    "path": "lib/shared/widgets/app_text.dart",
@@ -663,7 +675,7 @@
   {
    "path": "lib/shared/widgets/glass_card.dart",
    "module": "shared/widgets",
-   "loc": 29
+   "loc": 39
   },
   {
    "path": "lib/shared/widgets/glass_dialog.dart",
@@ -678,7 +690,7 @@
   {
    "path": "lib/shared/widgets/hover_tile.dart",
    "module": "shared/widgets",
-   "loc": 73
+   "loc": 97
   },
   {
    "path": "lib/shared/widgets/list_page_pro.dart",
@@ -802,6 +814,10 @@
   {
    "from": "core/theme",
    "to": "core/repos"
+  },
+  {
+   "from": "core/theme",
+   "to": "shared/motion"
   },
   {
    "from": "features/accounting",
@@ -1042,6 +1058,10 @@
   {
    "from": "features/home",
    "to": "shared/charts"
+  },
+  {
+   "from": "features/home",
+   "to": "shared/motion"
   },
   {
    "from": "features/home",
@@ -1297,6 +1317,10 @@
   },
   {
    "from": "features/settings",
+   "to": "shared/motion"
+  },
+  {
+   "from": "features/settings",
    "to": "shared/widgets"
   },
   {
@@ -1390,6 +1414,10 @@
   {
    "from": "features/shell",
    "to": "features/warranty"
+  },
+  {
+   "from": "features/shell",
+   "to": "shared/motion"
   },
   {
    "from": "features/shell",
@@ -1512,6 +1540,10 @@
    "to": "shared/widgets"
   },
   {
+   "from": "shared/motion",
+   "to": "core/theme"
+  },
+  {
    "from": "shared/widgets",
    "to": "core/db"
   },
@@ -1538,6 +1570,10 @@
   {
    "from": "shared/widgets",
    "to": "shared/data"
+  },
+  {
+   "from": "shared/widgets",
+   "to": "shared/motion"
   }
  ]
 }
