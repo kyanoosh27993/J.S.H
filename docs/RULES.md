@@ -59,4 +59,20 @@
     گارد: تست‌های چاپ فاز ۴/۵ (`test/v4_phase4_forms_print_test.dart`،
     `test/v4_phase5_thermal_registry_test.dart`) و سناریوی کاربر اول
     (`test/manual_first_user_flow_test.dart`).
+21. **قانون تکمیل انتشار (۱۴۰۵/۰۹/۱۴ — دستور صاحب برنامه؛ الزامی برای همه
+    مشارکت‌کنندگان برای همیشه):** هیچ کارِ تمام‌شده‌ای بدون انتشار در گیت‌هاب
+    «تمام‌شده» حساب نمی‌شود:
+    - هر تغییر سورس باید مجموعه «همراهِ سورس» را همان لحظه به‌روز کند:
+      `docs/dashboard/STATE.md` (لنگر ادامه‌کار)، `docs/dashboard/CHANGELOG.md`،
+      `apps/dashboard/docs/ARCHITECTURE_GRAPH.md` + `architecture_graph.json`
+      (نقشه اجزا)، `docs/v3/WIRING_MATRIX.md` (سیم‌کشی — اگر منو/صفحه/مجوز
+      عوض شده)، `docs/v3/VERSION_ALIGNMENT.md` (اگر نسخه عوض شده) — و
+      بلافاصله `git push`؛ کامیت‌های عقب‌مانده از مخزن یعنی کار ناتمام.
+    - هر ریلیز (تگ `v*`) علاوه بر نصاب ویندوز و APK اندروید باید **سورس کامل
+      زیپ‌شده `JSH-source-vX.Y.Z.zip`** را هم پیوست داشته باشد (ساخته از
+      `git archive` همان تگ؛ از v3.3.0 به بعد این پیوست خودکار توسط CI انجام
+      می‌شود).
+    - بلوک «وضعیت پروژه» README با هر push توسط `status-sync.yml` بازنویسی
+      می‌شود؛ سبز نبودن آن یعنی وضعیت گیت‌هاب عقب است.
+    گارد: چک‌لیست ریلیز (`docs/v3/RELEASE_CHECKLIST.md`) و خودِ CI ریلیز.
 

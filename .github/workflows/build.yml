@@ -88,13 +88,18 @@ jobs:
         run: |
           Compress-Archive -Path build/windows/x64/runner/Release/* `
             -DestinationPath $env:GITHUB_WORKSPACE\jsh-windows-x64.zip -Force
+      # قانون ۲۱ (تکمیل انتشار) — سورس کامل زیپ‌شدهٔ همان تگ در هر ریلیز پیوست می‌شود
+      - name: بسته‌بندی سورس کامل زیپ‌شده (قانون ۲۱)
+        shell: pwsh
+        run: git archive --format=zip --output="$env:GITHUB_WORKSPACE\JSH-source-$env:GITHUB_REF_NAME.zip" HEAD
       - name: انتشار در Release
         uses: softprops/action-gh-release@v2
         with:
-          # فاز ۸ — نصب‌کننده در همان Release انتشار می‌یابد
+          # فاز ۸ — نصب‌کننده در همان Release انتشار می‌یابد؛ قانون ۲۱ — سورس کامل
           files: |
             jsh-windows-x64.zip
             jsh-dashboard-setup-*.exe
+            JSH-source-*.zip
           fail_on_unmatched_files: true
 
   # ═══ فاز ۲ Commercial 3.0 — امنیت لایسنس ═══
