@@ -157,27 +157,40 @@ void main() {
 
   // ═══ Widget (§۱۶) ═══
 
-  testWidgets('W1 — GlassSurface در تم شیشه‌ای BackdropFilter واقعی + ClipRRect دارد', (tester) async {
+  testWidgets('W1 — کارت بدون بلور؛ سطح blur:true بلور واقعی + ClipRRect دارد (پرامپت 3.3)', (tester) async {
     await tester.pumpWidget(_host(ThemeConfig(preset: 'glassLight')));
     await tester.pump();
+    expect(find.byType(BackdropFilter), findsNothing,
+        reason: 'پرامپت 3.3 — هر کارت لایه بلور جدا ندارد (سقف لایه‌ها، قاعده ۱۱)');
+    // سطح بلوردار فقط با پرچم صریح (سایدبار/دیالوگ)
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.build(ThemeConfig(preset: 'glassLight')),
+      home: const Scaffold(
+          body: Center(child: GlassSurface(blur: true, child: SizedBox()))),
+    ));
+    await tester.pump();
     final bf = find.byType(BackdropFilter);
-    expect(bf, findsOneWidget, reason: 'شیشه فعال → BackdropFilter لازم');
+    expect(bf, findsOneWidget, reason: 'شیشه با پرچم blur → BackdropFilter واقعی');
     expect(find.byType(ClipRRect), findsOneWidget);
     expect(find.byType(RepaintBoundary), findsWidgets);
   });
 
-  testWidgets('W2 — کیفیت off: بدون ImageFilter.blur و سطح مات زیبا', (tester) async {
+  testWidgets('W2 — کیفیت off: بدون هیچ BackdropFilter و سطح مات زیبا', (tester) async {
     await tester.pumpWidget(
         _host(ThemeConfig(preset: 'darkGlass', glassQuality: 'off')));
     await tester.pump();
-    // BackdropFilter با matrix identity (بدون محو) — سطح ماتِ زیبا (پرامپت §۱۵)
-    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing,
+        reason: 'پرامپت 3.3 — فیلتر identity هم هزینه دارد؛ ماتِ آگاهانه = بدون فیلتر');
     expect(find.byType(DecoratedBox), findsWidgets);
-    // بلور تصویری واقعی فقط در کیفیت > off
-    await tester.pumpWidget(
-        _host(ThemeConfig(preset: 'darkGlass', glassQuality: 'high')));
+    // حتی با پرچم blur واقعی هم در کیفیت off فیلتری ساخته نمی‌شود
+    await tester.pumpWidget(MaterialApp(
+      theme: AppTheme.build(
+          ThemeConfig(preset: 'darkGlass', glassQuality: 'off')),
+      home: const Scaffold(
+          body: Center(child: GlassSurface(blur: true, child: SizedBox()))),
+    ));
     await tester.pump();
-    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(find.byType(BackdropFilter), findsNothing);
   });
 
   testWidgets('W3 — در تم استاندارد (dark) خطا نمی‌دهد و DecoratedBox مات', (tester) async {
@@ -195,16 +208,18 @@ void main() {
     expect(find.byType(GlassSurface), findsOneWidget);
   });
 
-  testWidgets('W5 — تغییر تم، extension ظاهر ویجت را تغییر می‌دهد', (tester) async {
+  testWidgets('W5 — تغییر تم: کارت شیشه‌ای در تم‌های مات و شیشه‌ای رندر می‌شود', (tester) async {
     await tester.pumpWidget(_host(ThemeConfig(preset: 'dark', animations: false)));
     await tester.pump();
+    expect(find.byType(GlassCard), findsOneWidget);
     expect(find.byType(BackdropFilter), findsNothing);
     await tester.pumpWidget(
         _host(ThemeConfig(preset: 'royalGlass', animations: false)));
-    await tester.pump(const Duration(milliseconds: 50));
-    // ممکن فریم اول در حین ترنزیشن تم باشد؛ چند فریم جلو می‌رویم
     await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(BackdropFilter), findsOneWidget);
+    expect(find.byType(GlassCard), findsOneWidget);
+    // توکن تم عوض شده: فیل کارت اکنون شیشه‌ای است
+    final theme = AppTheme.build(ThemeConfig(preset: 'royalGlass'));
+    expect(theme.extension<GlassTokens>()!.enabled, isTrue);
   });
 
 // ═══ پرامپت §۱۳ — دیالوگ شیشه‌ای ═══
