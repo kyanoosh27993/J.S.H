@@ -8,7 +8,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'glass_tokens.dart';
+import 'motion_tokens.dart';
 import '../repos.dart';
+import '../../shared/motion/motion_widgets.dart';
 
 /// پیش‌فرض‌های تم — فاز ۱۲: + شیشه‌ای تاریک (Glassmorphism)
 enum ThemePreset {
@@ -256,6 +258,13 @@ class ThemeConfig {
   double glassIntensity; // 0.7..1.3 — شدت شیشه‌ای بودن (آلفای فیل/بازتاب)
   bool glassBackdrop; // حباب‌های رنگی پس‌زمینه
   bool glassOnDialogs; // دیالوگ‌های شیشه‌ای (خاموش = دیالوگ استاندارد)
+  // پرامپت 3.4 فاز B — کلیدهای تفکیکی حرکت (سند MOTION_SYSTEM_34 §۳)
+  // معادله مؤثر هر دسته: animations && motionX && !reducedMotion
+  bool motionHover; // تأکید hover سایدبار/تب‌ها/کارت‌ها/نمودارها
+  bool motionClick; // انیمه فشار دکمه + درخشش لحظه کلیک
+  bool motionTransitions; // گذار باز شدن صفحه/محتوا
+  bool motionEntrance; // ورود پله‌ای اجزای فرم/دیالوگ جدید
+  bool motionLighting; // نورپردازی تم‌آگاه (لبه و درخشش BoxShadow)
 
   ThemeConfig({
     this.preset = 'dark',
@@ -279,6 +288,11 @@ class ThemeConfig {
     this.glassIntensity = 1.0,
     this.glassBackdrop = true,
     this.glassOnDialogs = true,
+    this.motionHover = true,
+    this.motionClick = true,
+    this.motionTransitions = true,
+    this.motionEntrance = true,
+    this.motionLighting = true,
   });
 
   ThemePreset get presetEnum => ThemePresetX.fromKey(preset);
@@ -291,6 +305,15 @@ class ThemeConfig {
 
   /// فاز ۱۲ — انیمیشن فقط وقتی هم تنظیم کاربر و هم سیستم reduced-motion نخواهد
   bool get animsEnabled => animations && !MotionConfig.reducedMotion.value;
+
+  /// پرامپت 3.4 — معادله مؤثر هر دسته حرکت: مرجع × دسته × سیستم
+  bool _motionOn(bool flag) =>
+      animations && flag && !MotionConfig.reducedMotion.value;
+  bool get hoverMotionEnabled => _motionOn(motionHover);
+  bool get clickMotionEnabled => _motionOn(motionClick);
+  bool get transitionsEnabled => _motionOn(motionTransitions);
+  bool get entranceEnabled => _motionOn(motionEntrance);
+  bool get lightingEnabled => _motionOn(motionLighting);
 
   /// نسبت کنتراست WCAG بین دو رنگ (برای تایید توکن‌های AA در تست)
   static double contrastRatio(Color a, Color b) {
@@ -416,6 +439,11 @@ class ThemeConfig {
         'glassIntensity': glassIntensity,
         'glassBackdrop': glassBackdrop,
         'glassOnDialogs': glassOnDialogs,
+        'motionHover': motionHover,
+        'motionClick': motionClick,
+        'motionTransitions': motionTransitions,
+        'motionEntrance': motionEntrance,
+        'motionLighting': motionLighting,
       };
 
   factory ThemeConfig.fromJson(Map<String, dynamic> j) => ThemeConfig(
@@ -440,6 +468,11 @@ class ThemeConfig {
         glassIntensity: (j['glassIntensity'] ?? 1.0) as double,
         glassBackdrop: (j['glassBackdrop'] ?? true) as bool,
         glassOnDialogs: (j['glassOnDialogs'] ?? true) as bool,
+        motionHover: (j['motionHover'] ?? true) as bool,
+        motionClick: (j['motionClick'] ?? true) as bool,
+        motionTransitions: (j['motionTransitions'] ?? true) as bool,
+        motionEntrance: (j['motionEntrance'] ?? true) as bool,
+        motionLighting: (j['motionLighting'] ?? true) as bool,
       );
 
   ThemeConfig copyWith({
@@ -464,6 +497,11 @@ class ThemeConfig {
     double? glassIntensity,
     bool? glassBackdrop,
     bool? glassOnDialogs,
+    bool? motionHover,
+    bool? motionClick,
+    bool? motionTransitions,
+    bool? motionEntrance,
+    bool? motionLighting,
   }) =>
       ThemeConfig(
         preset: preset ?? this.preset,
@@ -488,6 +526,11 @@ class ThemeConfig {
         glassIntensity: glassIntensity ?? this.glassIntensity,
         glassBackdrop: glassBackdrop ?? this.glassBackdrop,
         glassOnDialogs: glassOnDialogs ?? this.glassOnDialogs,
+        motionHover: motionHover ?? this.motionHover,
+        motionClick: motionClick ?? this.motionClick,
+        motionTransitions: motionTransitions ?? this.motionTransitions,
+        motionEntrance: motionEntrance ?? this.motionEntrance,
+        motionLighting: motionLighting ?? this.motionLighting,
       );
 
   // ── پایدارسازی ──
@@ -580,7 +623,11 @@ class AppTheme {
     return ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
-      extensions: <ThemeExtension<dynamic>>[glass],
+      extensions: <ThemeExtension<dynamic>>[
+        glass,
+        // پرامپت 3.4 فاز B — توکن‌های حرکت تم‌آگاه (سند MOTION_SYSTEM_34 §۲)
+        MotionTokens.forConfig(cfg),
+      ],
       scaffoldBackgroundColor: p.background,
       fontFamily: cfg.effectiveTextFont,
       textTheme: baseText.apply(
@@ -699,6 +746,16 @@ class AppTheme {
         thumbColor: WidgetStatePropertyAll(p.primary.withValues(alpha: 0.45)),
         radius: const Radius.circular(8),
         thickness: WidgetStatePropertyAll(6.0),
+      ),
+      // پرامپت 3.4 فاز C — گذار باز شدن صفحه: fade ۲۲۰ms + لغزش ظریف
+      // RTL-آگاه با کلید کاربر (motionTransitions — خاموش = فوری)
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.windows: MotionPageTransitionsBuilder(),
+          TargetPlatform.android: MotionPageTransitionsBuilder(),
+          TargetPlatform.linux: MotionPageTransitionsBuilder(),
+          TargetPlatform.macOS: MotionPageTransitionsBuilder(),
+        },
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: surfaceAltColor,
