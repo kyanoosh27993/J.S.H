@@ -19,6 +19,7 @@ import '../../core/utils.dart';
 import '../../core/constants.dart';
 import '../../features/tickets/ticket_detail.dart';
 import '../../shared/charts/modern_charts.dart';
+import '../../shared/motion/motion_widgets.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/glass_card.dart';
 import '../../shared/widgets/shamsi_date_field.dart';
@@ -355,20 +356,30 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
           const SizedBox(height: 12),
           Wrap(spacing: 10, children: [
-            FilledButton.icon(
-              onPressed: () => widget.onGo(1),
-              icon: const Icon(Icons.add_box),
-              label: const Text('پذیرش دستگاه جدید'),
+            // پرامپت 3.4 — انیمه فشار دکمه‌های اصلی زیر کلید motionClick
+            MotionPress(
+              enabled: AppThemeScope.of(context).clickMotionEnabled,
+              child: FilledButton.icon(
+                onPressed: () => widget.onGo(1),
+                icon: const Icon(Icons.add_box),
+                label: const Text('پذیرش دستگاه جدید'),
+              ),
             ),
-            OutlinedButton.icon(
-              onPressed: () => widget.onGo(7),
-              icon: const Icon(Icons.calendar_month),
-              label: const Text('تقویم سفارشات'),
+            MotionPress(
+              enabled: AppThemeScope.of(context).clickMotionEnabled,
+              child: OutlinedButton.icon(
+                onPressed: () => widget.onGo(7),
+                icon: const Icon(Icons.calendar_month),
+                label: const Text('تقویم سفارشات'),
+              ),
             ),
-            OutlinedButton.icon(
-              onPressed: () => widget.onGo(9),
-              icon: const Icon(Icons.auto_awesome),
-              label: const Text('دستیار هوشمند'),
+            MotionPress(
+              enabled: AppThemeScope.of(context).clickMotionEnabled,
+              child: OutlinedButton.icon(
+                onPressed: () => widget.onGo(9),
+                icon: const Icon(Icons.auto_awesome),
+                label: const Text('دستیار هوشمند'),
+              ),
             ),
           ]),
         ],

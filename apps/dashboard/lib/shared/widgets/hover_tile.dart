@@ -1,7 +1,13 @@
 /// کاشی تعاملی — بازخورد بصری حرکت موس روی آیکن‌ها و کارت‌ها (طراحی پویا)
+/// پرامپت 3.4 فاز D — تأکید hover زیر کلید `hoverMotionEnabled` و نور
+/// تم‌آگاه زیر کلید `lightingEnabled`؛ خاموش = فقط رنگ حالت فعال (اطلاعاتی).
 library;
 
 import 'package:flutter/material.dart';
+
+import '../../core/theme/motion_tokens.dart';
+import '../../core/theme/theme_config.dart';
+import '../motion/motion_widgets.dart' show motionOf;
 
 /// هاور: بزرگ‌شدگی ملایم + پس‌زمینه pill + فعال‌سازی با رنگ تاکیدی تم
 class HoverTile extends StatefulWidget {
@@ -35,6 +41,11 @@ class _HoverTileState extends State<HoverTile> {
 
   @override
   Widget build(BuildContext context) {
+    // پرامپت 3.4 — کلید تفکیکی hover + نور تم‌آگاه از توکن‌های حرکت
+    final cfg = AppThemeScope.of(context);
+    final tokens = motionOf(context);
+    final hoverOn = widget.animate && cfg.hoverMotionEnabled;
+    final glowOn = hoverOn && cfg.lightingEnabled;
     return MouseRegion(
       onEnter: (_) => setState(() => hovering = true),
       onExit: (_) => setState(() => hovering = false),
@@ -44,16 +55,16 @@ class _HoverTileState extends State<HoverTile> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: AnimatedScale(
-          scale: hovering && widget.animate ? widget.hoverScale : 1.0,
-          duration: const Duration(milliseconds: 130),
-          curve: Curves.easeOut,
+          scale: hovering && hoverOn ? widget.hoverScale : 1.0,
+          duration: Duration(milliseconds: tokens.navMs),
+          curve: tokens.hoverCurve,
           child: AnimatedContainer(
-            duration: const Duration(milliseconds: 160),
-            curve: Curves.easeOut,
+            duration: Duration(milliseconds: tokens.navMs),
+            curve: tokens.hoverCurve,
             decoration: BoxDecoration(
               color: widget.active
                   ? widget.activeColor
-                  : hovering
+                  : hovering && hoverOn
                       ? widget.hoverColor
                       : Colors.transparent,
               borderRadius: BorderRadius.circular(widget.radius),
@@ -63,6 +74,19 @@ class _HoverTileState extends State<HoverTile> {
                           ? widget.hoverColor
                           : Colors.transparent)
                   : null,
+              // نور تم‌آگاه — BoxShadow ارزان از توکن تم (قاعده ۱۱)
+              boxShadow: [
+                BoxShadow(
+                  color: tokens.glowColor.withValues(
+                      alpha: glowOn && hovering
+                          ? tokens.glowAlphaHover
+                          : 0),
+                  blurRadius: glowOn && hovering ? tokens.glowBlur : 0,
+                  spreadRadius: glowOn && hovering
+                      ? tokens.glowSpread
+                      : 0,
+                ),
+              ],
             ),
             child: widget.child,
           ),

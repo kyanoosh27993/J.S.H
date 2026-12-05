@@ -85,17 +85,30 @@ class _DonutChartState extends State<DonutChart> {
             builder: (_, t, __) => SizedBox(
               width: widget.size,
               height: widget.size,
-              child: CustomPaint(
-                painter: _DonutPainter(
-                  points: widget.points,
-                  colors: colors,
-                  progress: t,
-                  hovered: hovered,
-                  border: p.border,
-                  textPrimary: p.textPrimary,
-                  textSecondary: p.textSecondary,
-                  numberFont: cfg.effectiveNumberFont,
-                  centerLabel: widget.centerLabel,
+              // پرامپت 3.4 — تأکید نرم قطاع hover زیر کلید hoverMotionEnabled
+              // (خاموش = تأکید فوری کامل مثل قبل)
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(
+                    begin: 0,
+                    end: cfg.hoverMotionEnabled
+                        ? (hovered >= 0 ? 1.0 : 0.0)
+                        : 1.0),
+                duration:
+                    Duration(milliseconds: cfg.hoverMotionEnabled ? 150 : 0),
+                curve: Curves.easeOutCubic,
+                builder: (_, e, __) => CustomPaint(
+                  painter: _DonutPainter(
+                    points: widget.points,
+                    colors: colors,
+                    progress: t,
+                    hovered: hovered,
+                    emphasis: e,
+                    border: p.border,
+                    textPrimary: p.textPrimary,
+                    textSecondary: p.textSecondary,
+                    numberFont: cfg.effectiveNumberFont,
+                    centerLabel: widget.centerLabel,
+                  ),
                 ),
               ),
             ),
@@ -206,6 +219,7 @@ class _DonutPainter extends CustomPainter {
   final List<Color> colors;
   final double progress;
   final int hovered;
+  final double emphasis; // پرامپت 3.4 — ضریب نرم تأکید hover (۰..۱)
   final Color border;
   final Color textPrimary;
   final Color textSecondary;
@@ -217,6 +231,7 @@ class _DonutPainter extends CustomPainter {
     required this.colors,
     required this.progress,
     required this.hovered,
+    required this.emphasis,
     required this.border,
     required this.textPrimary,
     required this.textSecondary,
@@ -238,10 +253,12 @@ class _DonutPainter extends CustomPainter {
       final isHover = hovered == i;
       final paint = Paint()
         ..style = PaintingStyle.stroke
-        ..strokeWidth = isHover ? stroke + 7 : stroke
+        ..strokeWidth = isHover ? stroke + 7 * emphasis : stroke
         ..strokeCap = StrokeCap.butt
         ..color = colors[i % colors.length].withValues(
-            alpha: hovered == -1 || isHover ? 1.0 : 0.42);
+            alpha: hovered == -1 || isHover
+                ? 1.0
+                : 1.0 - (1.0 - 0.42) * emphasis);
       canvas.drawArc(Rect.fromCircle(center: c, radius: radius), start, sweep,
           false, paint);
       start += sweep;
@@ -279,6 +296,7 @@ class _DonutPainter extends CustomPainter {
   bool shouldRepaint(covariant _DonutPainter old) =>
       old.progress != progress ||
       old.hovered != hovered ||
+      old.emphasis != emphasis ||
       old.points != points;
 }
 
@@ -319,18 +337,30 @@ class _LineChartState extends State<LineChart> {
         curve: Curves.easeOutCubic,
         builder: (_, t, __) => SizedBox(
           height: widget.height,
-          child: CustomPaint(
-            painter: _LinePainter(
-              points: widget.points,
-              color: p.primary,
-              accent: p.accent,
-              grid: p.border,
-              textPrimary: p.textPrimary,
-              textSecondary: p.textSecondary,
-              numberFont: cfg.effectiveNumberFont,
-              progress: t,
-              dashedFrom: widget.dashedFutureFrom,
-              hoverLocal: hoverLocal,
+          // پرامپت 3.4 — تأکید نرم نقطه hover زیر کلید hoverMotionEnabled
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(
+                begin: 0,
+                end: cfg.hoverMotionEnabled
+                    ? (hoverLocal != null ? 1.0 : 0.0)
+                    : 1.0),
+            duration:
+                Duration(milliseconds: cfg.hoverMotionEnabled ? 150 : 0),
+            curve: Curves.easeOutCubic,
+            builder: (_, e, __) => CustomPaint(
+              painter: _LinePainter(
+                points: widget.points,
+                color: p.primary,
+                accent: p.accent,
+                grid: p.border,
+                textPrimary: p.textPrimary,
+                textSecondary: p.textSecondary,
+                numberFont: cfg.effectiveNumberFont,
+                progress: t,
+                dashedFrom: widget.dashedFutureFrom,
+                hoverLocal: hoverLocal,
+                emphasis: e,
+              ),
             ),
           ),
         ),
@@ -350,6 +380,7 @@ class _LinePainter extends CustomPainter {
   final double progress;
   final int dashedFrom;
   final Offset? hoverLocal;
+  final double emphasis; // پرامپت 3.4 — ضریب نرم تأکید hover (۰..۱)
 
   _LinePainter({
     required this.points,
@@ -362,6 +393,7 @@ class _LinePainter extends CustomPainter {
     required this.progress,
     required this.dashedFrom,
     required this.hoverLocal,
+    required this.emphasis,
   });
 
   late final double maxValue;
@@ -482,9 +514,9 @@ class _LinePainter extends CustomPainter {
             Offset(pt.dx, padT),
             Offset(pt.dx, padT + h),
             Paint()
-              ..color = accent.withValues(alpha: 0.5)
+              ..color = accent.withValues(alpha: 0.5 * emphasis)
               ..strokeWidth = 1);
-        canvas.drawCircle(pt, 5, Paint()..color = accent);
+        canvas.drawCircle(pt, 5 + 3 * emphasis, Paint()..color = accent);
         final text =
             '${points[best].label}: ${money(points[best].value.round())}';
         _tooltip(canvas, text, pt - const Offset(0, 22), textPrimary,
@@ -549,7 +581,9 @@ class _LinePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LinePainter old) =>
-      old.progress != progress || old.hoverLocal != hoverLocal;
+      old.progress != progress ||
+      old.hoverLocal != hoverLocal ||
+      old.emphasis != emphasis;
 }
 
 /// ── نمودار میله‌ای ──
@@ -601,17 +635,29 @@ class _BarChartState extends State<BarChart> {
                       if (idx < 0 || idx >= n) return;
                       widget.onBarTap!(widget.bars[idx].label);
                     },
-              child: CustomPaint(
-                painter: _BarPainter(
-                  bars: widget.bars,
-                  colors: p.chartColors,
-                  border: p.border,
-                  textPrimary: p.textPrimary,
-                  textSecondary: p.textSecondary,
-                  numberFont: cfg.effectiveNumberFont,
-                  progress: t,
-                  hovered: hovered,
-                  onHover: (i) => setState(() => hovered = i),
+              // پرامپت 3.4 — تأکید نرم میله hover زیر کلید hoverMotionEnabled
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(
+                    begin: 0,
+                    end: cfg.hoverMotionEnabled
+                        ? (hovered >= 0 ? 1.0 : 0.0)
+                        : 1.0),
+                duration:
+                    Duration(milliseconds: cfg.hoverMotionEnabled ? 150 : 0),
+                curve: Curves.easeOutCubic,
+                builder: (_, e, __) => CustomPaint(
+                  painter: _BarPainter(
+                    bars: widget.bars,
+                    colors: p.chartColors,
+                    border: p.border,
+                    textPrimary: p.textPrimary,
+                    textSecondary: p.textSecondary,
+                    numberFont: cfg.effectiveNumberFont,
+                    progress: t,
+                    hovered: hovered,
+                    emphasis: e,
+                    onHover: (i) => setState(() => hovered = i),
+                  ),
                 ),
               ),
             );
@@ -631,6 +677,7 @@ class _BarPainter extends CustomPainter {
   final String numberFont;
   final double progress;
   final int hovered;
+  final double emphasis; // پرامپت 3.4 — ضریب نرم تأکید hover (۰..۱)
   final ValueChanged<int> onHover;
 
   _BarPainter({
@@ -642,6 +689,7 @@ class _BarPainter extends CustomPainter {
     required this.numberFont,
     required this.progress,
     required this.hovered,
+    required this.emphasis,
     required this.onHover,
   });
 
@@ -678,7 +726,7 @@ class _BarPainter extends CustomPainter {
             end: Alignment.bottomCenter,
             colors: [
               hovered == i
-                  ? Color.lerp(color, Colors.white, 0.35)!
+                  ? Color.lerp(color, Colors.white, 0.35 * emphasis)!
                   : color,
               color.withValues(alpha: 0.55),
             ],
@@ -722,5 +770,7 @@ class _BarPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _BarPainter old) =>
-      old.progress != progress || old.hovered != hovered;
+      old.progress != progress ||
+      old.hovered != hovered ||
+      old.emphasis != emphasis;
 }

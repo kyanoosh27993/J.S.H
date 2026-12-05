@@ -23,6 +23,7 @@ import '../../core/theme/glass_tokens.dart';
 import '../../shared/widgets/glass_backdrop.dart';
 import '../../shared/widgets/theme_swatch_icon.dart';
 import '../../shared/widgets/hover_tile.dart';
+import '../../shared/motion/motion_widgets.dart';
 import '../assistant/assistant_page.dart';
 import '../activity/activity_page.dart';
 import '../mobile_link/mobile_link_page.dart';
@@ -752,7 +753,9 @@ class _MainShellState extends State<MainShell> {
             if (!isNarrow) _floatingRail(cfg),
             Expanded(
               child: AnimatedSwitcher(
-                duration: Duration(milliseconds: cfg.animsEnabled ? 220 : 0),
+                // پرامپت 3.4 — گذار تعویض بخش زیر کلید motionTransitions کاربر
+                duration:
+                    Duration(milliseconds: cfg.transitionsEnabled ? 220 : 0),
                 switchInCurve: Curves.easeOut,
                 transitionBuilder: (child, anim) => FadeTransition(
                   opacity: anim,
@@ -920,7 +923,9 @@ class _MainShellState extends State<MainShell> {
     final active = cfg.preset == preset.key;
     return Tooltip(
       message: preset.labelFa,
-      child: GestureDetector(
+      // پرامپت 3.4 — انیمه فشار نقطه تم زیر کلید motionClick
+      child: MotionPress(
+        enabled: cfg.clickMotionEnabled,
         onTap: () => ThemeConfig.save(
             ThemeConfig.notifier.value.copyWith(preset: preset.key)),
         child: AnimatedContainer(
@@ -963,8 +968,7 @@ class _MainShellState extends State<MainShell> {
     );
   }
 
-  /// نسخه ۰.۱۵ — باز کردن زیرمنوی یک گروه (یا پرش مستقیم اگر تک‌مورد)
-  void _openGroup(String name) {
+  /// نسخه ۰.۱۵ — باز کردن زیرمنوی یک گروه (یا پرش مستقیم اگر تک‌مورد)  void _openGroup(String name) {
     final me = widget.session.currentUser;
     final visible = [
       for (final i in _groupIdx(name))
@@ -1024,7 +1028,12 @@ class _MainShellState extends State<MainShell> {
         : cfg.palette.textSecondary;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Material(
+      // پرامپت 3.4 — تأکید hover گروه‌ها زیر کلید motionHover (۱۸۰ms)
+      child: MotionHover(
+        enabled: cfg.hoverMotionEnabled,
+        duration: const Duration(milliseconds: 180),
+        radius: BorderRadius.circular(10),
+        child: Material(
         color: active
             ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.10)
             : Colors.transparent,
@@ -1073,6 +1082,8 @@ class _MainShellState extends State<MainShell> {
           ),
         ),
       ),
+        ),
+      ),
     );
   }
 
@@ -1086,6 +1097,11 @@ class _MainShellState extends State<MainShell> {
       padding: const EdgeInsets.only(right: 22),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 1),
+        // پرامپت 3.4 — تأکید hover زیرمنو زیر کلید motionHover
+        child: MotionHover(
+        enabled: cfg.hoverMotionEnabled,
+        duration: const Duration(milliseconds: 150),
+        radius: BorderRadius.circular(8),
         child: Material(
           color: active
               ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.12)
@@ -1115,6 +1131,8 @@ class _MainShellState extends State<MainShell> {
               ]),
             ),
           ),
+        ),
+      ),
         ),
       ),
     );
