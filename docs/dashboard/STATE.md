@@ -30,7 +30,14 @@
       MainShell.menuRegistrySnapshot برای گارد ممیزی دائمی |
       گارد: test/v3_6_1_phase3_rbac_test.dart ۱۸ تست — هم‌ترازی قرارداد: v35_d_rbac +
       v35_e_repair به نشست ادمین | رگرسیون کامل ۸۰۲ سبز)
-- [ ] فاز ۴ DB/Restore — DB-003 finally + DB-004/005/009 + DB-011 schema_migrations
+- [x] فاز ۴ DB/Restore — DB-003 finally + DB-004 دو مرحله‌ای + DB-005 سازگاری + DB-009 abort + DB-011 schema_migrations
+      (DB-003: هر PRAGMA foreign_keys=OFF در sync_service/mobile_link_service داخل try/finally با
+      بازگشت تضمینی ON | DB-004: بازیابی دو مرحله‌ای rename + خودترمیمی Db.instance (کرش بین دو
+      rename بازگردانی می‌شود) + حذف restore_old پس از باز شدن سالم | DB-005: رد صریح فایل غیر-JSH
+      و بک‌آپ شماتیک جدیدتر (user_version > kDbSchemaVersion) + هشدار شماتیک قدیمی‌تر |
+      DB-009: شکست بک‌آپ اضطراری قبل از پاک‌سازی کامل = abort با لاگ audit | DB-011: جدول
+      schema_migrations + hasMigration/recordMigration |
+      گارد: test/v3_6_1_phase4_db_test.dart ۹ تست — رگرسیون کامل ۸۱۱ سبز — commit 3e0eca7)
 - [ ] فاز ۵ UX/چاپ — UX-102..109
 - [ ] فاز ۶ دستیار — AI-001..008
 - [ ] فاز ۷ کارایی — PERF-001..008 (ایندکس‌ها اول)
