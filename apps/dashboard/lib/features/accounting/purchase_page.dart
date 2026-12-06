@@ -408,6 +408,13 @@ class _PurchasePageState extends State<PurchasePage> {
 
   @override
   Widget build(BuildContext context) {
+    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
+    final _me = AppSession.I.currentUser;
+    final _denied = _me != null &&
+        !(_me.isAdmin || _me.canView('purchase') || _me.can('page.purchase'));
+    if (_denied) {
+      return const DeniedAccessPage(label: 'فاکتور خرید');
+    }
     if (loading) {
       return const Center(child: CircularProgressIndicator());
     }

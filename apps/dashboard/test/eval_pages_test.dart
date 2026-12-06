@@ -209,7 +209,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     // فرم از قبل با admin/admin پر است (بند ۸) — کاربر فقط دکمه ورود می‌زند
-    print('DBG uf=${find.widgetWithText(TextField, 'نام کاربری').evaluate().length} pf=${find.widgetWithText(TextField, 'رمز عبور').evaluate().length} btn=${find.byType(FilledButton).evaluate().length} all=${find.byType(TextField).evaluate().length}');
     expect(find.widgetWithText(TextField, 'نام کاربری'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'رمز عبور'), findsOneWidget);
     final userField =
@@ -222,6 +221,22 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 120));
       });
       await tester.pump(const Duration(milliseconds: 40));
+    }
+    // v3.5 — تغییر رمز اجباری پس از ورود با رمز پیش‌فرض (فاز ۱ Commercial 3.0):
+    // کاربر واقعی باید رمز جدید بگذارد تا ادامه دهد — تست هم همان مسیر را می‌رود
+    final dlgTitle = find.text('تغییر رمز اجباری');
+    if (dlgTitle.evaluate().isNotEmpty) {
+      final p1 = find.widgetWithText(TextField, 'رمز جدید (حداقل ۶ نویسه)');
+      final p2 = find.widgetWithText(TextField, 'تکرار رمز جدید');
+      await tester.enterText(p1, 'admin123');
+      await tester.enterText(p2, 'admin123');
+      await tester.tap(find.text('تغییر رمز و ادامه'));
+      for (var i = 0; i < 8; i++) {
+        await tester.runAsync(() async {
+          await Future<void>.delayed(const Duration(milliseconds: 120));
+        });
+        await tester.pump(const Duration(milliseconds: 40));
+      }
     }
     expect(logged, isTrue, reason: 'ورود admin/admin باید موفق شود');
     final u = AppSession.I.currentUser;

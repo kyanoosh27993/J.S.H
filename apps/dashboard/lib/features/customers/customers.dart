@@ -50,6 +50,13 @@ class _CustomersPageState extends State<CustomersPage> {
 
   @override
   Widget build(BuildContext context) {
+    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
+    final _me = AppSession.I.currentUser;
+    final _denied = _me != null &&
+        !(_me.isAdmin || _me.canView('customers') || _me.can('page.customers'));
+    if (_denied) {
+      return const DeniedAccessPage(label: 'مشتریان');
+    }
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
@@ -157,6 +164,13 @@ class _CustomerDialogState extends State<_CustomerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
+    final _me = AppSession.I.currentUser;
+    final _denied = _me != null &&
+        !(_me.isAdmin || _me.canView('customers') || _me.can('page.customers'));
+    if (_denied) {
+      return const DeniedAccessPage(label: 'تاریخچه مشتری');
+    }
     return AlertDialog(
       title: Text(widget.customer == null ? 'مشتری جدید' : 'ویرایش مشتری'),
       content: SizedBox(

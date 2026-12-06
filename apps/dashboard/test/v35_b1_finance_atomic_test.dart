@@ -212,10 +212,12 @@ void main() {
         reason: 'بیعانه/تسویه از مسیر مستقیم پرداخت باید موجودی صندوق را بالا ببرد');
   });
 
-  test('BUG-07a | حذف عملیات دریافت باید payments را هم پاک و مانده را صفر کند', skip: 'رفع اعمال شد (حذف payments با op_id) اما گارد هنوز قرمز است — ادامه فاز C', () async {
+  test('BUG-07a | حذف عملیات دریافت باید payments را هم پاک و مانده را صفر کند', () async {
     final tid = await _mkTicket(estimate: 600000);
     final invId = await _mkFinalInvoice(tid);
-    await AccountingService.receiveFromCustomer(
+    // v3.5 — receiveFromCustomer حالا opId برمی‌گرداند؛ مستقیم همان ردیف را می‌گیریم
+    // (جستجوی ref_id بین‌جدولی ناامن است: ticket.id و invoice.id می‌توانند عددی برابر شوند)
+    final opId = await AccountingService.receiveFromCustomer(
       customerId: _custId,
       customerName: 'مشتری B1',
       amount: 400000,
@@ -229,8 +231,8 @@ void main() {
     expect(await PaymentRepo.paidSum(tid), 400000);
     final db = await Db.instance();
     final op = (await db.query('account_ops',
-        where: "kind='receive' AND ref_kind='sale' AND ref_id=?",
-        whereArgs: [invId],
+        where: 'id=?',
+        whereArgs: [opId],
         limit: 1))
         .first;
     await AccountingService.reverseOp(op);

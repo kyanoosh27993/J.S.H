@@ -15,6 +15,8 @@ import 'core/services/app_session.dart';
 import 'core/services/backup_service.dart';
 import 'core/services/install_report_service.dart';
 import 'core/services/reminder_service.dart';
+import 'core/services/repair_service.dart';
+import 'features/dbmanager/repair_page.dart';
 import 'features/activation/activation_page.dart';
 import 'features/activation/pair_page.dart';
 import 'features/onboarding/onboarding.dart';
@@ -109,6 +111,8 @@ class _RootGate extends StatefulWidget {
 }
 
 class _RootGateState extends State<_RootGate> {
+  // v3.5 (فاز E) — حالت repair پس از بازیابی (null = هنوز چک نشده)
+  bool? _repairMode;
   Timer? _retry;
   int tick = 0;
 
@@ -199,10 +203,23 @@ class _RootGateState extends State<_RootGate> {
     if (s.currentUser == null) {
       return LoginPage(session: s, onLoggedIn: () => setState(() {}));
     }
-    return MainShell(
-      session: s,
-      expiryNoticeDays: _expiryNoticeDays(),
-      onLogout: () => setState(() {}),
+    // v3.5 (فاز E) — repair-mode: تا پاکسازی لیست اطلاعات ناقص، فقط همین صفحه
+    if (_repairMode == true) {
+      return RepairPage(onDone: () => setState(() => _repairMode = null));
+    }
+    return FutureBuilder<bool>(
+      future: RepairService.isRepairMode(),
+      builder: (context, snap) {
+        if (snap.data == true) {
+          if (_repairMode == null) _repairMode = true;
+          return RepairPage(onDone: () => setState(() => _repairMode = null));
+        }
+        return MainShell(
+          session: s,
+          expiryNoticeDays: _expiryNoticeDays(),
+          onLogout: () => setState(() {}),
+        );
+      },
     );
   }
 }

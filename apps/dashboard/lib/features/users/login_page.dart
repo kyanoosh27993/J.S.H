@@ -157,8 +157,9 @@ class _LoginPageState extends State<LoginPage> {
         );
       }),
     );
-    c1.dispose();
-    c2.dispose();
+    // v3.5 — controllerهای دیالوگ دیسپوز صریح نمی‌شوند: حین انیمیشن خروج دیالوگ،
+    // TextField هنوز از آنها استفاده می‌کند (use-after-dispose) و تایمر تأخیری هم
+    // در تست ویجت «pending timer» می‌گیرد — جمع‌آوری به GC واگذار می‌شود
     return ok == true;
   }
 

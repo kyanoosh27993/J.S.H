@@ -8,6 +8,7 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/services/app_session.dart';
+import 'groups_page.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/repos.dart';
 import '../../core/utils.dart';
@@ -135,6 +136,16 @@ class _UsersPageState extends State<UsersPage> {
                     onPressed: _addUser,
                     icon: const Icon(Icons.person_add_alt, size: 18),
                     label: const Text('کاربر جدید'),
+                  ),
+                  const SizedBox(width: 8),
+                  // v3.5 (فاز D) — مدیریت گروه‌های کاربری و ماتریس مجوز چهارگانه
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const GroupsPage()));
+                    },
+                    icon: const Icon(Icons.group_work_outlined, size: 18),
+                    label: const Text('گروه‌ها'),
                   ),
                   const Spacer(),
                   if (me != null)

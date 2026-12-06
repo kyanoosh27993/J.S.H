@@ -248,13 +248,25 @@ class BackupService {
   static Future<String> _make(String tag) async {
     final dir = await backupDir();
     final now = DateTime.now();
-    final stamp = '${now.year}'
+    // v3.5 (فاز E) — نام یکتا با میلی‌ثانیه: دو بک‌آپ در یک ثانیه (مثلا بک‌آپ
+    // اضطراری درست قبل از بازیابی) نباید فایل هم را بازنویسی کنند
+    var stamp = '${now.year}'
         '${now.month.toString().padLeft(2, '0')}'
         '${now.day.toString().padLeft(2, '0')}_'
         '${now.hour.toString().padLeft(2, '0')}'
         '${now.minute.toString().padLeft(2, '0')}'
         '${now.second.toString().padLeft(2, '0')}';
-    final target = p.join(dir, 'JSH_backup_${tag}_$stamp.db');
+    if (now.millisecond > 0 || now.microsecond > 0) {
+      stamp += '_${now.millisecond.toString().padLeft(3, '0')}';
+    }
+    var target = p.join(dir, 'JSH_backup_${tag}_$stamp.db');
+    // اگر حتی همین نام موجود بود (تکرار دقیق)، پسوند شمارشی
+    var seq = 0;
+    while (await File(target).exists()) {
+      seq++;
+      target = p.join(dir, 'JSH_backup_${tag}_${stamp}_x$seq.db');
+      if (seq > 50) break;
+    }
     String created;
     try {
       created = await Db.backupTo(target);
@@ -399,6 +411,11 @@ class BackupService {
       throw Exception(
           'فایل بک‌آپ سالم نیست (integrity_check ناموفق) — بازیابی انجام نشد');
     }
+    // v3.5 (فاز E) — بک‌آپ اضطراری از وضعیت فعلی قبل از تعویض بانک؛
+    // اگر بازیابی ناموفق بود یا پشیمان شد، راه بازگشت همیشه موجود است
+    try {
+      await manualBackup();
+    } catch (_) {}
     await Db.reset();
     final target = await Db.dbPath();
     final tmp = File('$target.restore_tmp');

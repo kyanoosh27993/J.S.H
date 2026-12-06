@@ -913,18 +913,7 @@ class InvoiceRepo {
     required String customerName,
     required int total,
   }) async {
-    final db = await Db.instance();
-    final existing = await db.query('ledger',
-        where: "ref_kind='sale' AND ref_id=? AND debit>0",
-        whereArgs: [invoiceId],
-        limit: 1);
-    if (existing.isNotEmpty) {
-      if (((existing.first['debit'] ?? 0) as num).toInt() != total) {
-        await db.update('ledger', {'debit': total},
-            where: 'id = ?', whereArgs: [existing.first['id'] as int]);
-      }
-      return;
-    }
+    // v3.5 — dedup داخل خود postSaleInvoice است (تک‌منبع)؛ مستقیم صدا زده می‌شود
     await AccountingService.postSaleInvoice(
       customerId: customerId,
       customerName: customerName,

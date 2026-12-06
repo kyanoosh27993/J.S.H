@@ -59,9 +59,12 @@ class _NavItem {
   final IconData icon;
   final String label;
   final String permKey;
+  // v3.5 (فاز D) — کلید RBAC چهارگانه per-فرم (view/edit/delete/create.<rbacKey>)
+  // خالی = از permKey مشتق می‌شود (page.X → X)
+  final String rbacKey;
   final List<String> sections;
   const _NavItem(this.icon, this.label,
-      {required this.permKey, this.sections = const []});
+      {required this.permKey, this.rbacKey = '', this.sections = const []});
 }
 
 class MainShell extends StatefulWidget {
@@ -430,12 +433,15 @@ class _MainShellState extends State<MainShell> {
   static final List<_NavItem> _restItems = <_NavItem>[
     _NavItem(Icons.shopping_cart_rounded, 'فاکتور خرید',
         permKey: 'page.orders',
+        rbacKey: 'purchase',
         sections: ['لیست فاکتورها', 'ثبت فاکتور جدید', 'هزینه سربار']),
     _NavItem(Icons.account_balance_wallet_rounded, 'عملیات صندوق',
         permKey: 'page.cashbox',
+        rbacKey: 'cashops',
         sections: ['فاکتورهای باز خرید', 'فاکتورهای باز فروش', 'ثبت عملیات مالی']),
     _NavItem(Icons.inventory_2_rounded, 'عملیات انبار',
         permKey: 'page.orders',
+        rbacKey: 'whreports',
         sections: [
           'موجودی تعدادی/ریالی',
           'کارتکس کالا',
@@ -448,14 +454,17 @@ class _MainShellState extends State<MainShell> {
         ]),
     _NavItem(Icons.category_rounded, 'تعاریف پایه',
         permKey: 'page.settings',
+        rbacKey: 'definitions',
         sections: ['انبارها', 'صندوق‌ها', 'حساب‌های بانکی', 'واحدها', 'فروشندگان']),
     // v2.3 — تعریف کالا از داخل برنامه (مورد ۱۵ گزارش کاربر)
     _NavItem(Icons.inventory_rounded, 'کالاها',
         permKey: 'page.orders',
+        rbacKey: 'parts',
         sections: ['تعریف کالا', 'موجودی به تفکیک انبار', 'خروجی اکسل']),
     // v2.3 — گزارش‌ساز (قابلیت‌های سبک Crystal Reports — مورد ۳)
     _NavItem(Icons.query_stats_rounded, 'گزارش‌ساز',
         permKey: 'page.invoices',
+        rbacKey: 'reportbuilder',
         sections: ['۱۲ منبع داده', 'فیلد/فیلتر/گروه‌بندی', 'قالب‌ها', 'خروجی PDF/اکسل']),
     // v2.3 — گزارش LOGFILE با گیت مجوز (مورد ۵)
     _NavItem(Icons.fact_check_rounded, 'LOGFILE',
@@ -463,12 +472,15 @@ class _MainShellState extends State<MainShell> {
         sections: ['انتخاب کاربر', 'بازه شمسی', 'خروجی PDF/اکسل']),
     _NavItem(Icons.menu_book_rounded, 'دفتر حساب',
         permKey: 'page.invoices',
+        rbacKey: 'ledger',
         sections: ['جستجوی شخص', 'ریز اقلام حساب', 'چاپ PDF', 'اکسل']),
     _NavItem(Icons.swap_vert_rounded, 'بدهکاران و بستانکاران',
         permKey: 'page.invoices',
+        rbacKey: 'debtors',
         sections: ['بدهکاران', 'بستانکاران', 'مانده‌ها']),
     _NavItem(Icons.trending_up_rounded, 'سود و زیان',
         permKey: 'page.settings',
+        rbacKey: 'pnl',
         sections: ['بازه‌های زمانی', 'سهم کاربران', 'مقایسه دوره‌ها', 'نمودار']),
   ];
 
@@ -528,12 +540,23 @@ class _MainShellState extends State<MainShell> {
     return names;
   }
 
+  // ═══ v3.5 (فاز D) — RBAC چهارگانه: view = نمایش در منو و مشاهده اطلاعات ═══
+  /// سازگاری کامل با مجوزهای قدیمی page.X — دارنده page.X همچنان می‌بیند
+  bool _canSee(_NavItem it) {
+    final me = widget.session.currentUser;
+    if (me == null) return false;
+    if (me.isAdmin) return true;
+    final rk = it.rbacKey.isEmpty
+        ? it.permKey.replaceFirst('page.', '')
+        : it.rbacKey;
+    return me.canView(rk) || me.can(it.permKey);
+  }
+
   /// ایندکس‌های نمایان گروه با ترتیب درختی ذخیره‌شده (صفحات داخل گروه)
   List<int> _groupVisibleIdx(String name) {
-    final me = widget.session.currentUser;
     final idx = [
       for (final i in _groupIdx(name))
-        if (me?.can(_items[i].permKey) ?? false) i
+        if (_canSee(_items[i])) i
     ];
     // ترتیب صفحات داخل گروه با ترتیب عمومی منوها هماهنگ است (applyTo)
     return idx;
@@ -541,10 +564,9 @@ class _MainShellState extends State<MainShell> {
 
   /// فهرست نمایان برای کاربر جاری — فاز ۲ (دسترسی تفکیکی، بند ۸)
   List<int> get _visibleIndexes {
-    final me = widget.session.currentUser;
     final out = <int>[];
     for (var i = 0; i < _items.length; i++) {
-      if (me?.can(_items[i].permKey) ?? false) out.add(i);
+      if (_canSee(_items[i])) out.add(i);
     }
     return out.isEmpty ? const [0] : out;
   }
@@ -973,7 +995,7 @@ class _MainShellState extends State<MainShell> {
     final me = widget.session.currentUser;
     final visible = [
       for (final i in _groupIdx(name))
-        if (me?.can(_items[i].permKey) ?? false) i
+        if (_canSee(_items[i])) i
     ];
     if (visible.isEmpty) return;
     if (visible.length == 1) {
@@ -1020,7 +1042,7 @@ class _MainShellState extends State<MainShell> {
     final me = widget.session.currentUser;
     final visible = [
       for (final i in _groupIdx(name))
-        if (me?.can(_items[i].permKey) ?? false) i
+        if (_canSee(_items[i])) i
     ];
     if (visible.isEmpty) return const SizedBox.shrink();
     final active = visible.contains(index);
@@ -1340,7 +1362,8 @@ class _MainShellState extends State<MainShell> {
       return IntakePage(onClose: () => setState(() => _intakeFormOpen = false));
     }
     // v0.15.1 — نگهبان منو: ارجاع از هر فرمی به بخشِ بدون اجازه → صفحه انکار
-    if (i >= 0 && i < _items.length && !widget.session.can(_items[i].permKey)) {
+    // v3.5 (فاز D) — گارد عمق مسیر: ورود مستقیم به صفحه بدون view مجاز نیست
+    if (i >= 0 && i < _items.length && !_canSee(_items[i])) {
       return const DeniedPage();
     }
     // v0.15.1 — سوییچ با «برچسب آیتم» به‌جای ایندکس: آیتم ۱۸ شرطی پلتفرم

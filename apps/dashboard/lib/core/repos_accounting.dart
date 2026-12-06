@@ -843,6 +843,19 @@ class AccountingService {
     int? userId,
   }) async {
     final db = await Db.instance();
+    // v3.5 — ایده‌مپوتنت: ردیف بدهکاری همین فاکتور موجود است؟ فقط مبلغ sync می‌شود
+    // (مسیرهای قدیمی که خودشان پست می‌کردند دوباره بی‌اثر می‌شوند — پست دوبله ممنوع)
+    final existing = await db.query('ledger',
+        where: "ref_kind='sale' AND ref_id=? AND debit>0",
+        whereArgs: [invoiceId],
+        limit: 1);
+    if (existing.isNotEmpty) {
+      if (((existing.first['debit'] ?? 0) as num).toInt() != netAmount) {
+        await db.update('ledger', {'debit': netAmount},
+            where: 'id=?', whereArgs: [existing.first['id'] as int]);
+      }
+      return;
+    }
     await _post(
       db: db,
       partyType: 'customer',

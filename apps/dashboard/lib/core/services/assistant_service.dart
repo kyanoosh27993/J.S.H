@@ -20,6 +20,7 @@ import 'backup_service.dart';
 import 'daily_report_service.dart';
 import 'home_stats_service.dart';
 import 'assistant_registry.dart';
+import 'assistant_resolve.dart';
 import 'pdf_service.dart';
 import 'forecast_service.dart';
 import 'reminder_service.dart';
@@ -56,6 +57,47 @@ class AssistantService {
   /// حافظه کوتاه‌مدت گزینه‌ها — «شماره ۲» گزینه دوم آخرین سوال را اجرا می‌کند
   static List<_Opt> _lastOptions = const [];
   static String _lastNorm = '';
+
+  // ═══ v3.5 (فاز F) — موتور «نزدیک‌ترین شماره» و چاپ/PDF مستقیم ═══
+  /// صفحه دستیار این هوک را ست می‌کند؛ سرویس با آن چاپ/PDF را مستقیم باز می‌کند
+  static void Function(DocCandidate c)? onDirectDoc;
+
+  static Future<AssistantReply?> _resolveStep(String norm) async {
+    final q = AssistantResolver.extractNumberQuery(norm);
+    if (q.isEmpty) return null;
+    final cands = await AssistantResolver.resolve(q);
+    final decision = AssistantResolver.decide(cands);
+    if (decision.mode == 'suggest') {
+      return AssistantReply(
+          'سندی با شماره «$q» پیدا نشد. شماره دقیق‌تر بدهید یا از کارتابل چک کنید.');
+    }
+    if (decision.mode == 'direct') {
+      final c = decision.candidates.single;
+      final sub = c.subtitle.isEmpty ? '' : '\n${c.subtitle}';
+      try {
+        onDirectDoc?.call(c);
+      } catch (_) {}
+      return AssistantReply(
+          '✅ ${c.type.labelFa} «${c.number}» پیدا شد — صفحه چاپ/PDF باز شد.$sub');
+    }
+    final opts = <_Opt>[];
+    final buf =
+        StringBuffer('چند سند نزدیک پیدا شد؛ شماره‌اش را بگویید:\n');
+    for (var i = 0; i < decision.candidates.length; i++) {
+      final c = decision.candidates[i];
+      final sub = c.subtitle.isEmpty ? '' : ' — ${c.subtitle}';
+      buf.writeln('${i + 1}) ${c.type.labelFa} ${c.number}$sub');
+      opts.add(_Opt('${c.type.labelFa} ${c.number}', () async {
+        try {
+          onDirectDoc?.call(c);
+        } catch (_) {}
+        return AssistantReply(
+            '✅ ${c.type.labelFa} «${c.number}» — صفحه چاپ/PDF باز شد.');
+      }));
+    }
+    _lastOptions = opts;
+    return AssistantReply(buf.toString());
+  }
 
   // ─────────────────────────────────────────────────────────────────────────
   // کاتالوگ نیت‌ها (بند ۱۶) — ترتیب فهرست، اولویت تساوی امتیاز را تعیین می‌کند
@@ -128,6 +170,13 @@ class AssistantService {
       final res = await AssistantRegistry.run(a, params);
       return AssistantReply(res.message);
     }
+
+    // ═══ v3.5 (فاز F) — موتور «نزدیک‌ترین شماره»: فرمان ناقص با عدد ═══
+    // قبل از موتور نیت قدیمی؛ چاپ/PDF مستقیم برای تک تطبیق قوی، لیست نزدیک‌ترین‌ها برای چند تطبیق
+    try {
+      final resolved = await _resolveStep(norm);
+      if (resolved != null) return resolved;
+    } catch (_) {}
 
     final code = _codeIn(norm);
     final range = extractDateRange(norm);

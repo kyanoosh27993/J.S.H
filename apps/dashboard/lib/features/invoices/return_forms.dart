@@ -15,6 +15,7 @@ import '../../core/repos.dart';
 import '../../core/repos_accounting.dart';
 import '../../core/repos_returns.dart';
 import '../../core/services/app_session.dart';
+import '../../shared/widgets/perm.dart';
 import '../../core/services/doc_print_service.dart';
 import '../../core/services/return_print_service.dart';
 import '../../core/services/thermal_printer/escpos_doc_service.dart';
@@ -552,6 +553,13 @@ class _SalesReturnFormPageState extends State<SalesReturnFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
+    final _me = AppSession.I.currentUser;
+    final _denied = _me != null &&
+        !(_me.isAdmin || _me.canView('invoices') || _me.can('page.invoices'));
+    if (_denied) {
+      return const DeniedAccessPage(label: 'فرم برگشت از فروش');
+    }
     final refundCap = _goodsValue < _netPaid ? _goodsValue : _netPaid;
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -913,6 +921,13 @@ class _PurchaseReturnFormPageState extends State<PurchaseReturnFormPage> {
 
   @override
   Widget build(BuildContext context) {
+    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
+    final _me = AppSession.I.currentUser;
+    final _denied = _me != null &&
+        !(_me.isAdmin || _me.canView('invoices') || _me.can('page.invoices'));
+    if (_denied) {
+      return const DeniedAccessPage(label: 'فرم برگشت از خرید');
+    }
     final refundCap = _goodsValue < _netPaid ? _goodsValue : _netPaid;
     return Directionality(
       textDirection: TextDirection.rtl,

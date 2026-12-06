@@ -9,6 +9,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 // فاز ۸ — بند ۰: مسیر پایه داده‌ها با حالت پرتابل نصب‌کننده (portable.marker)
 import '../services/install_paths.dart';
 import '../services/auth_service.dart' show AuthSeed;
+import '../services/rbac_service.dart' show RbacService;
 import '../services/report_template_seed.dart' show ReportTemplateSeed;
 
 /// v0.14.2 — استثنای روشن برای خطای باز کردن بانک:
@@ -507,6 +508,10 @@ class Db {
     await AuthSeed.ensure();
     // نسخه ۳ — فاز ۸ (بند ۱۵): بذر قالب‌های پیش‌فرض گزارش‌ساز (فقط بار اول)
     await ReportTemplateSeed.ensure(db);
+    // v3.5 (فاز D) — بذر گروه‌های کاربری و ماتریس مجوز چهارگانه
+    try {
+      await RbacService.ensureSeeded();
+    } catch (_) {}
     return db;
   }
 

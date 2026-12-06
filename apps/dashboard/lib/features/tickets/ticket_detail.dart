@@ -10,6 +10,7 @@ import '../../core/constants.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
+import '../../shared/widgets/perm.dart';
 import '../../core/services/attach_service.dart';
 import '../../core/services/device_service.dart';
 import '../attachments/desktop_camera_page.dart';
@@ -575,6 +576,13 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
 
   @override
   Widget build(BuildContext context) {
+    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
+    final _me = AppSession.I.currentUser;
+    final _denied = _me != null &&
+        !(_me.isAdmin || _me.canView('orders') || _me.can('page.orders'));
+    if (_denied) {
+      return const DeniedAccessPage(label: 'جزئیات سفارش کار');
+    }
     final ticket = t;
     if (ticket == null) {
       return const Directionality(

@@ -119,6 +119,16 @@ void main() {
       expect(find.text('مشتری B2'), findsOneWidget);
     });
 
+    testWidgets('BUG-20 | دفتر حساب در عرض ۸۰۰px سرریز افقی ندارد',
+        (tester) async {
+      // سطح پیش‌فرض تست ۸۰۰×۶۰۰ است — سربرگ باید واکنش‌گرا باشد
+      await tester.pumpWidget(
+          const MaterialApp(home: Scaffold(body: LedgerPage())));
+      await settle(tester, steps: 6);
+      expect(find.text('دفتر حساب'), findsWidgets);
+      expect(find.text('دفتر حساب مشتری / فروشنده'), findsOneWidget);
+    });
+
     testWidgets(
         'BUG-02UI | مشتری با فروش+برگشت کامل نباید «طلبکار» خوانده شود',
         (tester) async {

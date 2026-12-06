@@ -3,6 +3,13 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/db/db.dart';
+import '../../core/repos.dart';
+import '../../core/repos_accounting.dart';
+import '../../core/services/assistant_resolve.dart';
+import '../../core/services/doc_print_service.dart';
+import '../../core/services/return_print_service.dart';
+import '../../core/services/return_print_service.dart' show SalesReturnDoc, PurchaseReturnDoc;
 import '../../core/services/assistant_registry.dart';
 import '../../core/services/assistant_service.dart';
 import '../../core/utils.dart';
@@ -29,6 +36,84 @@ class _AssistantPageState extends State<AssistantPage> {
   // v2.3 (مورد ۱۲) — فهرست سریع دستورها با جستجو
   bool _commandsOpen = false;
   String _cmdQuery = '';
+
+  @override
+  void initState() {
+    super.initState();
+    // v3.5 (فاز F) — چاپ/PDF مستقیم از دستیار برای تک تطبیق قوی
+    AssistantService.onDirectDoc = (c) async {
+      try {
+        final ctx = context;
+        switch (c.type) {
+          case DocType.ticket:
+          case DocType.warranty:
+            final t = await TicketRepo.byId(c.id);
+            if (t != null && ctx.mounted) {
+              await DocPrintService.printIntakeReceipt(ctx, t);
+            }
+            break;
+          case DocType.saleInvoice:
+          case DocType.preInvoice:
+            final db = await Db.instance();
+            final inv = (await db.query('invoices',
+                    where: 'id=?', whereArgs: [c.id], limit: 1))
+                .first;
+            final tid = inv['ticket_id'] as int?;
+            final t = tid == null ? null : await TicketRepo.byId(tid);
+            if (t != null && ctx.mounted) {
+              await DocPrintService.printSalesInvoice(ctx,
+                  inv: inv,
+                  t: t,
+                  formKey: c.type == DocType.preInvoice
+                      ? 'invoice_pre'
+                      : 'invoice_final');
+            }
+            break;
+          case DocType.purchaseInvoice:
+            final db = await Db.instance();
+            final inv = (await db.query('purchase_invoices',
+                    where: 'id=?', whereArgs: [c.id], limit: 1))
+                .first;
+            final items = await AccountingRepo.purchaseItems(c.id);
+            final paid = ((inv['paid'] ?? 0) as num).toInt();
+            final total = ((inv['total'] ?? 0) as num).toInt();
+            final disc = ((inv['discount'] ?? 0) as num).toInt();
+            final ret = ((inv['returned'] ?? 0) as num).toInt();
+            if (ctx.mounted) {
+              await DocPrintService.printPurchaseInvoice(ctx,
+                  inv: inv,
+                  items: items,
+                  settled: (total - disc - ret) - paid <= 0);
+            }
+            break;
+          case DocType.salesReturn:
+          case DocType.purchaseReturn:
+            final isSales = c.type == DocType.salesReturn;
+            if (ctx.mounted) {
+              await DocPrintService.printDoc(
+                ctx,
+                docKey: isSales ? 'sales_return' : 'purchase_return',
+                docLabel: c.type.labelFa,
+                suggestedName: '${c.number}.pdf',
+                build: (format, template) async {
+                  final bytes = isSales
+                      ? await ReturnPrintService.buildSalesBytes(
+                          doc: await SalesReturnDoc.load(
+                              c.id),
+                          format: format)
+                      : await ReturnPrintService.buildPurchaseBytes(
+                          doc: await PurchaseReturnDoc.load(
+                              c.id),
+                          format: format);
+                  return DocPrintResult(bytes: bytes);
+                },
+              );
+            }
+            break;
+        }
+      } catch (_) {}
+    };
+  }
 
   List<AssistantRegistryAction> get _allCommands {
     AssistantRegistry.ensureSeeded();

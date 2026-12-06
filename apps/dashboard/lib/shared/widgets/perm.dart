@@ -5,6 +5,8 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/services/app_session.dart';
+import '../../core/services/auth_service.dart' show AuthUser;
+import '../../core/services/rbac_service.dart' show RbacPages;
 
 class PermGuard {
   /// اجازه ویرایش/ثبت در بخش؟ در صورت انکار، پیام نمایش داده می‌شود.
@@ -30,6 +32,43 @@ class PermGuard {
     return false;
   }
 
+  // ═══ v3.5 (فاز D) — RBAC چهارگانه per-فرم ═══
+  /// اجازه ثبت/ایجاد در بخش؟ (کلید create.<page>)
+  static bool create(BuildContext context, AppSession session, String pageKey,
+      {String? sectionLabel}) {
+    if (session.canCreate(pageKey)) return true;
+    _deny(context, sectionLabel);
+    return false;
+  }
+
+  /// اجازه مشاهده فرم؟ (کلید view.<page>) — برای گارد عمق مسیر
+  static bool view(BuildContext context, AppSession session, String pageKey,
+      {String? sectionLabel}) {
+    if (session.canView(pageKey) || session.can('page.$pageKey')) return true;
+    _deny(context, sectionLabel ?? 'مشاهده این بخش');
+    return false;
+  }
+
+  /// صفحه انکار برای گارد عمق مسیر
+  static Widget deniedPage({required String label}) =>
+      DeniedAccessPage(label: label);
+
+  /// ویجت گارد عمق مسیر — پوش مستقیم از میان‌برها هم همین‌جا می‌ایستد:
+  /// بدون view → صفحه «حق دسترسی ندارید» با نام دقیق فرم و راهنما
+  static Widget gate({
+    required AuthUser? user,
+    required String pageKey,
+    String? sectionLabel,
+    required Widget child,
+  }) {
+    final allowed = user != null &&
+        (user.isAdmin ||
+            user.canView(pageKey) ||
+            user.can('page.$pageKey'));
+    if (allowed) return child;
+    return DeniedAccessPage(label: sectionLabel ?? RbacPages.labelOf(pageKey));
+  }
+
   static void _deny(BuildContext context, String? sectionLabel) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       backgroundColor: Colors.red.shade700,
@@ -41,5 +80,43 @@ class PermGuard {
         style: const TextStyle(fontSize: 13),
       ),
     ));
+  }
+}
+
+
+/// صفحه «حق دسترسی ندارید» برای ورود عمق مسیر (فاز D — بند K4 مالک):
+/// نام دقیق فرم/منو + گروه کاربری + راهنمای تماس با مدیر
+class DeniedAccessPage extends StatelessWidget {
+  final String label;
+  const DeniedAccessPage({super.key, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    final me = AppSession.I.currentUser;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.lock_outline_rounded,
+                  size: 48, color: Colors.red.shade400),
+              const SizedBox(height: 12),
+              Text('دسترسی غیرمجاز',
+                  style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 6),
+              Text('شما حق دسترسی به فرم «$label» را ندارید.',
+                  style: const TextStyle(fontSize: 14)),
+              Text('گروه فعلی شما: ${me?.bestName ?? '—'}',
+                  style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600)),
+              const SizedBox(height: 6),
+              Text('برای دریافت مجوز با مدیر سیستم تماس بگیرید.',
+                  style: TextStyle(fontSize: 12.5, color: Colors.grey.shade600)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

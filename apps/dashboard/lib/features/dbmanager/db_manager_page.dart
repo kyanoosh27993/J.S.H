@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/services/backup_service.dart';
+import '../../core/services/repair_service.dart';
+import 'repair_page.dart';
 import '../../core/services/supervisor_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/data_table_pro.dart';
@@ -71,15 +73,69 @@ class _DbManagerPageState extends State<DbManagerPage> {
     }
   }
 
-  Future<void> _restore(BackupInfo b) async {
-    final ok1 = await _confirm(
-      'بازیابی بک‌آپ',
-      'همه اطلاعات فعلی با محتوای «${b.name}» جایگزین می‌شود.\n'
-          'داده‌های بعد از این بک‌آپ از بین می‌روند. ادامه؟',
+  /// v3.5 (فاز E) — هشدار غنی قبل از بازیابی اطلاعات قدیمی
+  Future<bool> _warnOldRestore(String sourceName) async {
+    final result = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('⚠️ هشدار بازیابی اطلاعات قدیمی'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('بک‌آپ انتخابی: «$sourceName»', style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 8),
+              const Text('اطلاعات این بک‌آپ قدیمی است و ممکن است:',
+                  style: TextStyle(fontSize: 13)),
+              const Text('• برخی فیلدهای اجباری فعلی در آن خالی یا ناقص باشد',
+                  style: TextStyle(fontSize: 12.5)),
+              const Text('• مثلا کد ملی یا شماره تماس مشتری‌ها را باید بعدا دستی تکمیل کنید',
+                  style: TextStyle(fontSize: 12.5)),
+              const SizedBox(height: 8),
+              const Text('پیش از ادامه، برنامه خودش از وضعیت فعلی بک‌آپ اضطراری می‌گیرد '
+                  'تا هر زمان بتوانید برگردید.', style: TextStyle(fontSize: 12.5)),
+              const SizedBox(height: 8),
+              const Text('بعد از بازیابی، فهرست اطلاعات ناقص نمایش داده می‌شود؛ '
+                  'با کلیک روی هر سطر و تکمیل فیلدها، آن سطر از فهرست خارج می‌شود. '
+                  'تا پاکسازی کامل فهرست، فقط همین بخش در دسترس است.',
+                  style: TextStyle(fontSize: 12.5)),
+            ],
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('ادامه با احتیاط')),
+          ],
+        ),
+      ),
     );
-    if (!ok1) return;
-    final ok2 = await _confirm('تایید نهایی بازیابی', 'مطمئن هستید؟ این عملیات بازگشت‌ناپذیر است.');
-    if (!ok2) return;
+    return result == true;
+  }
+
+  /// v3.5 (فاز E) — پس از بازیابی: اسکن ناقص‌ها و ورود به repair-mode
+  Future<void> _afterRestoreHandoff(String sourceName) async {
+    final incomplete = await RepairService.scanIncomplete();
+    await RepairService.setRepairMode(incomplete.isNotEmpty,
+        source: sourceName);
+    if (!mounted) return;
+    if (incomplete.isNotEmpty) {
+      Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => RepairPage()),
+        (r) => false,
+      );
+    }
+  }
+
+  Future<void> _restore(BackupInfo b) async {
+    // v3.5 (فاز E) — هشدار غنی به‌جای دو تایید ساده
+    final ok = await _warnOldRestore(b.name);
+    if (!ok) return;
     setState(() => busy = true);
     try {
       final report = await BackupService.restoreBackup(b.path);
@@ -89,6 +145,7 @@ class _DbManagerPageState extends State<DbManagerPage> {
           message = 'بازیابی کامل انجام شد — گزارش در پنجره نمایش داده شد.');
       await _showReport('گزارش بازیابی — ${b.name}', report,
           remindRestart: true);
+      await _afterRestoreHandoff(b.name);
     } catch (e) {
       if (mounted) setState(() => message = 'خطا: $e');
     } finally {
@@ -223,14 +280,9 @@ class _DbManagerPageState extends State<DbManagerPage> {
           'فایل انتخاب‌شده بک‌آپ بانک نیست (پسوند .db انتظار می‌رود)');
       return;
     }
-    final ok1 = await _confirm(
-      'بازیابی از فایل دلخواه',
-      'همه اطلاعات فعلی با محتوای «${p.basename(opened.path)}» جایگزین می‌شود. ادامه؟',
-    );
-    if (!ok1) return;
-    final ok2 = await _confirm(
-        'تایید نهایی بازیابی', 'مطمئن هستید؟ این عملیات بازگشت‌ناپذیر است.');
-    if (!ok2) return;
+    // v3.5 (فاز E) — هشدار غنی به‌جای دو تایید ساده
+    final ok = await _warnOldRestore(p.basename(opened.path));
+    if (!ok) return;
     setState(() => busy = true);
     try {
       final report = await BackupService.restoreBackup(opened.path);
@@ -240,6 +292,7 @@ class _DbManagerPageState extends State<DbManagerPage> {
       await _showReport(
           'گزارش بازیابی — ${p.basename(opened.path)}', report,
           remindRestart: true);
+      await _afterRestoreHandoff(p.basename(opened.path));
     } catch (e) {
       if (mounted) setState(() => message = 'خطا: $e');
     } finally {

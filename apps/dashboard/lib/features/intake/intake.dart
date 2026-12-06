@@ -30,6 +30,7 @@ import '../../core/services/print_targets.dart'; // نسخه ۴ — فاز ۱
 import '../../core/services/receipt_print_service.dart'; // نسخه ۴ — فاز ۱
 import '../../core/services/sync_service.dart';
 import '../../core/services/app_session.dart';
+import '../../shared/widgets/perm.dart';
 import '../../core/services/attach_service.dart';
 import '../../core/services/reminder_service.dart';
 import '../../core/services/shop_settings_service.dart';
@@ -586,6 +587,13 @@ class _IntakePageState extends State<IntakePage> {
 
   @override
   Widget build(BuildContext context) {
+    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
+    final _me = AppSession.I.currentUser;
+    final _denied = _me != null &&
+        !(_me.isAdmin || _me.canView('intake') || _me.can('page.intake'));
+    if (_denied) {
+      return const DeniedAccessPage(label: 'فرم پذیرش');
+    }
     final cs = Theme.of(context).colorScheme;
     return Directionality(
       textDirection: TextDirection.rtl,

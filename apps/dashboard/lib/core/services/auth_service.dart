@@ -15,6 +15,7 @@ import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 
 import '../db/db.dart';
+import 'rbac_service.dart';
 import '../repos.dart';
 import 'supervisor_service.dart' show AuditRepo;
 
@@ -136,6 +137,13 @@ class AuthUser {
   /// v0.15.1 — اجازه حذف در بخش — مدیر و سازنده همیشه مجاز
   bool canDelete(String pageKey) =>
       isAdmin || perms.contains('delete.$pageKey');
+
+  /// v3.5 (فاز D) — RBAC چهارگانه per-فرم:
+  /// view = نمایش فرم در منو و مشاهده اطلاعات | create = ثبت اطلاعات و اقلام جدید
+  bool canView(String pageKey) => isAdmin || perms.contains('view.$pageKey');
+
+  bool canCreate(String pageKey) =>
+      isAdmin || perms.contains('create.$pageKey');
 
   String get bestName => displayName.isEmpty ? username : displayName;
 }
@@ -418,13 +426,15 @@ class AuthService {
         // مهاجرت هرگز مانع ورود نمی‌شود
       }
     }
+    // v3.5 (فاز D) — مجوز مؤثر = مجوزهای خود کاربر ∪ مجوز همه گروه‌های او
+    final ownPerms = (await UserRepo.permsOf(row['id'] as int)).toSet();
     final user = AuthUser(
       id: row['id'] as int,
       username: (row['username'] ?? '') as String,
       displayName: (row['display_name'] ?? '') as String,
       role: (row['role'] ?? kRoleUser) as String,
       isActive: true,
-      perms: (await UserRepo.permsOf(row['id'] as int)).toSet(),
+      perms: await RbacService.effectivePerms(row['id'] as int, ownPerms),
     );
     await AuditRepo.log('login', 'ورود موفق: ${user.username} (${user.roleLabelFa})');
     return (user, '');

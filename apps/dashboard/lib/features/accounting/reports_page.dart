@@ -497,29 +497,16 @@ class _LedgerPageState extends State<LedgerPage> {
     return Padding(
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // v3.5 (BUG-20) — سربرگ واکنش‌گرا: عنوان+مانده در یک ردیف، سربرگ‌ها در Wrap
+        // تا در عرض‌های کم (مثلا ۸۰۰px) سرریز افقی نگیرد
         Row(children: [
           const Icon(Icons.menu_book_rounded, size: 20),
           const SizedBox(width: 8),
-          AppText('دفتر حساب', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(width: 14),
-          // v2.3 (مورد ۶) — دو سربرگ: اشخاص / صندوق و بانک
-          ChoiceChip(
-              label: const Text('دفتر حساب مشتری / فروشنده'),
-              selected: ledgerMode == 0,
-              onSelected: (_) => setState(() {
-                    ledgerMode = 0;
-                    person = null;
-                  })),
-          const SizedBox(width: 6),
-          ChoiceChip(
-              label: const Text('دفتر حساب صندوق و بانک'),
-              selected: ledgerMode == 1,
-              onSelected: (_) {
-                setState(() => ledgerMode = 1);
-                _openCashLedger();
-              }),
-          if (person != null) ...[
-            const Spacer(),
+          Expanded(
+            child: AppText('دفتر حساب',
+                style: Theme.of(context).textTheme.titleLarge),
+          ),
+          if (person != null)
             Text('مانده: ${balance > 0 ? 'بدهکار ' : balance < 0 ? 'طلبکار ' : ''}${moneyToman(balance.abs())}',
                 style: TextStyle(
                     fontSize: 13,
@@ -529,8 +516,29 @@ class _LedgerPageState extends State<LedgerPage> {
                         : balance < 0
                             ? Colors.teal
                             : null)),
-          ],
         ]),
+        const SizedBox(height: 6),
+        Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              // v2.3 (مورد ۶) — دو سربرگ: اشخاص / صندوق و بانک
+              ChoiceChip(
+                  label: const Text('دفتر حساب مشتری / فروشنده'),
+                  selected: ledgerMode == 0,
+                  onSelected: (_) => setState(() {
+                        ledgerMode = 0;
+                        person = null;
+                      })),
+              ChoiceChip(
+                  label: const Text('دفتر حساب صندوق و بانک'),
+                  selected: ledgerMode == 1,
+                  onSelected: (_) {
+                    setState(() => ledgerMode = 1);
+                    _openCashLedger();
+                  }),
+            ]),
         const SizedBox(height: 8),
         if (ledgerMode == 1) ...[
           // ── دفتر حساب صندوق و بانک (مورد ۶) ──

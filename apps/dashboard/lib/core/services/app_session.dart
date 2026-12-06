@@ -48,6 +48,11 @@ class AppSession {
   /// فاز ۱ — تغییر رمز اجباری پس از ورود با رمز پیش‌فرض (admin/admin)
   bool mustChangePassword = false;
 
+  // ═══ v3.5 (فاز D) — RBAC چهارگانه: واگذاری به کاربر جاری ═══
+  bool get isAdmin => currentUser?.isAdmin ?? false;
+  bool canView(String pageKey) => currentUser?.canView(pageKey) ?? false;
+  bool canCreate(String pageKey) => currentUser?.canCreate(pageKey) ?? false;
+
   /// خروج کاربر جاری
   Future<void> logout() async {
     final u = currentUser;
