@@ -436,11 +436,21 @@ class MobileLinkService {
   /// GET /api/sync/pull — کل جداول مرجع برای گوشی
   static Future<void> _syncPull(HttpRequest req) async {
     try {
-      _json(req, 200, await syncPullPayload());
+      final payload = await syncPullPayload();
+      // PERF-003 (v3.6.1) — رمزگذاری JSON دامپ کامل روی isolate جدا؛
+      // قبلاً jsonEncode دامپ کامل روی isolate اصلی (UI) اجرا می‌شد
+      final encoded = await compute(_encodeJson, payload);
+      req.response.statusCode = 200;
+      req.response.headers.contentType = ContentType.json;
+      req.response.write(encoded);
+      req.response.close();
     } catch (e) {
       _json(req, 500, {'ok': false, 'error': '$e'});
     }
   }
+
+  /// PERF-003 — تابع خالص isolate برای رمزگذاری
+  static String _encodeJson(Object? o) => jsonEncode(o);
 
   /// SEC-001 (v3.6.1) — ساخت payload pull با فیلتر امن — تک‌منبع مسیر
   /// قدیمی و کانال امن:
@@ -1062,27 +1072,32 @@ class MobileLinkService {
   static Future<void> _search(HttpRequest req) async {
     final q = (req.uri.queryParameters['q'] ?? '').trim();
     if (q.isEmpty) return _json(req, 400, {'ok': false, 'error': 'عبارت جستجو خالی است'});
-    final all = await TicketRepo.all();
-    final nameMap = await CustomerRepo.nameMap();
-    final dbq = await Db.instance();
-    final devices = {
-      for (final row in await dbq.query('devices'))
-        (row['id'] as int): Device.fromMap(row)
-    };
-    final hits = all.where((t) {
-      final cust = nameMap[t.customerId] ?? '';
-      final dev = devices[t.deviceId];
-      return t.code.contains(q) ||
-          (dev?.serial ?? '').contains(q) ||
-          cust.contains(q);
-    }).take(10).map((t) => <String, Object?>{
-          'id': t.id,
-          'code': t.code,
-          'customer': nameMap[t.customerId] ?? '',
-          'model': devices[t.deviceId]?.model ?? '',
-          'serial': devices[t.deviceId]?.serial ?? '',
-          'status': t.status,
-        }).toList();
+    // PERF-008 (v3.6.1) — جستجو با یک کوئری SQL و LIMIT؛ قبلاً کل جدول
+    // tickets + devices + customers به حافظه می‌آمد و در حافظه فیلتر می‌شد.
+    final db = await Db.instance();
+    final like = '%$q%';
+    final rows = await db.rawQuery('''
+      SELECT t.id AS id, t.code AS code, t.status AS status,
+             COALESCE(c.name, '') AS customer,
+             COALESCE(d.model, '') AS model,
+             COALESCE(d.serial, '') AS serial
+      FROM tickets t
+      LEFT JOIN customers c ON c.id = t.customer_id
+      LEFT JOIN devices d ON d.id = t.device_id
+      WHERE t.code LIKE ? OR COALESCE(d.serial, '') LIKE ? OR COALESCE(c.name, '') LIKE ?
+      ORDER BY t.id DESC
+      LIMIT 10''', [like, like, like]);
+    final hits = [
+      for (final r in rows)
+        {
+          'id': r['id'],
+          'code': r['code'] ?? '',
+          'customer': r['customer'] ?? '',
+          'model': r['model'] ?? '',
+          'serial': r['serial'] ?? '',
+          'status': r['status'] ?? '',
+        }
+    ];
     _json(req, 200, {'ok': true, 'results': hits});
   }
 
@@ -1095,6 +1110,10 @@ class MobileLinkService {
   }
 
   /// آپلود عکس/سند برای اتچ سفارش — بدنه خام فایل با هدرهای نام و شناسه
+  /// PERF-005 (v3.6.1) — آپلود مستقیماً به دیسک استریم می‌شود با سقف ۳۰MB؛
+  /// قبلاً کل بدنه در حافظه جمع می‌شد (بدنه بی‌سقف = توقف برنامه با فایل بزرگ).
+  static const int kMaxAttachBytes = 30 * 1024 * 1024;
+
   static Future<void> _attach(HttpRequest req) async {
     final ticketId = int.tryParse(req.uri.queryParameters['ticket'] ?? '');
     final note = (req.uri.queryParameters['note'] ?? '').trim();
@@ -1103,13 +1122,6 @@ class MobileLinkService {
         .replaceAll(RegExp(r'[^\w\.\-ا-ی ]'), '_');
     if (ticketId == null) {
       return _json(req, 400, {'ok': false, 'error': 'شناسه سفارش نامعتبر است'});
-    }
-    final bytes = <int>[];
-    await for (final chunk in req) {
-      bytes.addAll(chunk);
-    }
-    if (bytes.isEmpty) {
-      return _json(req, 400, {'ok': false, 'error': 'فایل خالی است'});
     }
     final dir = await _uploadDir();
     final f = File('${dir.path}$platformSep$filename');
@@ -1120,7 +1132,48 @@ class MobileLinkService {
           '${RegExp(r'\.\w+$').firstMatch(filename)?.group(0) ?? '.jpg'}';
       i++;
     }
-    await File(path).writeAsBytes(bytes);
+    var total = 0;
+    IOSink? cleanup;
+    try {
+      final s = File(path).openWrite();
+      cleanup = s;
+      await for (final chunk in req) {
+        total += chunk.length;
+        if (total > kMaxAttachBytes) {
+          // سقف فایل — فایل ناقص حذف و خطای 413 برمی‌گردد
+          await s.flush();
+          await s.close();
+          cleanup = null;
+          try {
+            await File(path).delete();
+          } catch (_) {}
+          _addLog('اتچ بیش‌حجم از گوشی رد شد (${total ~/ 1024}KB) — سفارش #$ticketId');
+          return _json(req, 413, {
+            'ok': false,
+            'error': 'حجم فایل بیش از ۳۰ مگابایت است'
+          });
+        }
+        s.add(chunk);
+      }
+      await s.flush();
+      await s.close();
+      cleanup = null;
+    } catch (e) {
+      try {
+        await cleanup?.flush();
+        await cleanup?.close();
+      } catch (_) {}
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      return _json(req, 500, {'ok': false, 'error': 'ذخیره فایل ناموفق بود: $e'});
+    }
+    if (total == 0) {
+      try {
+        await File(path).delete();
+      } catch (_) {}
+      return _json(req, 400, {'ok': false, 'error': 'فایل خالی است'});
+    }
     final db = await Db.instance();
     await db.insert('attachments', {
       'ticket_id': ticketId,

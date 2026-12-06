@@ -317,7 +317,7 @@ Future<void> exportOrdersExcelFull(BuildContext context, List<Ticket> tickets) a
       ]);
       i++;
     }
-    final bytes = XlsxExportService.build(
+    final bytes = await XlsxExportService.buildAsync(
       'خروجی کامل سفارش‌ها — ${toPersianDigits(shamsiDate(DateTime.now()))}',
       header,
       rows,

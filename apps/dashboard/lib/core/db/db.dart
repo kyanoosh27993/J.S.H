@@ -806,6 +806,20 @@ class Db {
           'CREATE INDEX IF NOT EXISTS idx_ptickets_date ON purchase_invoices(date, status)');
     } catch (_) {}
 
+    // ═══ PERF-001 (v3.6.1) — ایندکس‌های مسیر داغ مالی/سفارش/یادآوری ═══
+    // paidSum/sumsForAllTickets/forTicket/برگشت‌های ref_id در هر بارگذاری
+    // صفحه و هر گزارش اجرا می‌شوند؛ بدون ایندکس = full scan روی جداول بزرگ.
+    try {
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_payments_ticket ON payments(ticket_id)');
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_ticket_items_ticket ON ticket_items(ticket_id)');
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_ops_ref ON account_ops(ref_kind, ref_id)');
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_reminders_ticket ON reminders(ticket_id)');
+    } catch (_) {}
+
     // ═══ نسخه ۰.۱۵ — داده‌های پیش‌فرض حسابداری/انبار ═══
     // v2.5.2 — حسابرسی عمیق: این بلوک در هر اجرای برنامه اجرا می‌شد اما
     // warehouses/cashboxes شاخص UNIQUE نداشتند؛ «INSERT OR IGNORE» بدون

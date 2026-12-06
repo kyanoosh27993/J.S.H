@@ -147,7 +147,7 @@ class _LogfilePageState extends State<LogfilePage> {
   }
 
   Future<void> _exportExcel() async {
-    final bytes = XlsxExportService.build('گزارش LOGFILE',
+    final bytes = await XlsxExportService.buildAsync('گزارش LOGFILE',
         ['تاریخ و ساعت', 'کاربر', 'عملیات', 'جزئیات'], [
       for (final r in rows)
         [

@@ -356,7 +356,7 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
     final ticket = t;
     if (ticket == null) return;
     try {
-      final bytes = XlsxExportService.build(
+      final bytes = await XlsxExportService.buildAsync(
         'سفارش ${ticket.code}',
         ['شرح قلم', 'نوع', 'تعداد', 'قیمت واحد', 'جمع'],
         [

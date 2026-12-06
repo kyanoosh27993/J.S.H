@@ -162,7 +162,7 @@ class _PurchaseTabViewState extends State<PurchaseTabView> {
           ],
         );
         if (loc == null) return; // کاربر لغو کرد
-        final bytes = XlsxExportService.build(title, header, rows,
+        final bytes = await XlsxExportService.buildAsync(title, header, rows,
             sumRow: sumRow);
         await File(loc.path).writeAsBytes(bytes, flush: true);
         path = loc.path;

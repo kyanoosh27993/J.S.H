@@ -5,6 +5,7 @@ library;
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 
 class XlsxExportService {
@@ -102,6 +103,20 @@ class XlsxExportService {
       ..addFile(ArchiveFile.string('xl/worksheets/sheet1.xml', sb.toString()));
     return ZipEncoder().encode(archive);
   }
+
+  /// PERF-006 (v3.6.1) — ساخت xlsx روی isolate جدا؛ XML/Zip گزارش‌های بزرگ
+  /// روی isolate اصلی (UI) اجرا نمی‌شود و صفحه فریم نمی‌اندازد.
+  static Future<List<int>> buildAsync(
+      String title, List<String> header, List<List<String>> rows,
+      {List<String>? sumRow, String sheetName = 'گزارش'}) {
+    return compute(_buildSync,
+        (title, header, rows, sumRow, sheetName));
+  }
+
+  static List<int> _buildSync(
+          (String, List<String>, List<List<String>>, List<String>?, String)
+              args) =>
+      build(args.$1, args.$2, args.$3, sumRow: args.$4, sheetName: args.$5);
 }
 
 /// ذخیره گزارش عمومی در Documents/JSH_reports

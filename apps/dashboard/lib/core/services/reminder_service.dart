@@ -47,7 +47,21 @@ class ReminderService {
     return added > 0 ? added : 0;
   }
 
-  static Future<TodayTask> buildTask(Ticket t) async {
+  /// PERF-002 (v3.6.1) — تجمیع یک‌باره جمع اقلام همه سفارش‌ها (با خرج‌ها؛
+  /// برخلاف sumsForAllTickets که خرج را حذف می‌کند) — قاعده ۱۱
+  static Future<Map<int, int>> itemSumsForAllTickets() async {
+    final db = await Db.instance();
+    final rows = await db.rawQuery(
+        'SELECT ticket_id, COALESCE(SUM(price * qty), 0) AS s '
+        'FROM ticket_items GROUP BY ticket_id');
+    return {
+      for (final r in rows)
+        if (r['ticket_id'] != null) (r['ticket_id'] as int): (r['s'] as int),
+    };
+  }
+
+  static Future<TodayTask> buildTask(Ticket t,
+      {Map<int, int>? itemSums, Map<int, int>? paidSums}) async {
     // پارس امن ساعت — سفارش با «موعد نامشخص» ساعت '--:--' دارد و
     // DateTime.parse روی آن FormatException می‌دهد (بند ۲۰ اشکالات نسخه ۳)
     final hh = _parseHour(t.dueTime);
@@ -55,15 +69,17 @@ class ReminderService {
     final due = DateTime(t.dueDate.year, t.dueDate.month, t.dueDate.day, hh, mm);
     // حسابرسی (قاعده ۱۰): روزهای باقی‌مانده می‌تواند منفی باشد (موعد گذشته)
     final daysLeft = due.difference(DateTime.now()).inDays;
-    final added = await addedAmount(t);
-    final items = await TicketItemRepo.byTicket(t.id!);
-    final itemsSum = items.fold<int>(0, (s, i) => s + (i.price * i.qty));
+    // PERF-002 (v3.6.1) — قبلاً اقلام دوبار خوانده می‌شد (addedAmount + اینجا)
+    final itemsSum = itemSums?[t.id] ??
+        (await TicketItemRepo.byTicket(t.id!))
+            .fold<int>(0, (s, i) => s + (i.price * i.qty));
     final total = itemsSum > 0 ? itemsSum : t.estimateAmount;
-    final paid = await PaymentRepo.paidSum(t.id!);
+    final paid = paidSums?[t.id] ?? await PaymentRepo.paidSum(t.id!);
+    final added = itemsSum - t.estimateAmount;
     return TodayTask(
       ticket: t,
       deposit: t.depositAmount,
-      addedAmount: added,
+      addedAmount: added > 0 ? added : 0,
       totalEstimate: total,
       collectable: total - paid,
       daysLeft: daysLeft,
@@ -140,13 +156,25 @@ class ReminderService {
 
   /// حسابرسی (قاعده ۱۰): تغییر تنظیمات یادآوری توسط کاربر باید یادآوری‌های
   /// در انتظار سفارش‌های باز را هم با تنظیم جدید هم‌گام کند.
+  /// PERF-002 (v3.6.1) — همه یادآوری‌های delivery/pending با یک کوئری خوانده
+  /// می‌شوند (قبلاً به‌ازای هر سفارش یک کوئری) و به‌روزرسانی‌ها در یک تراکنش.
   static Future<int> recomputePendingReminders(int leadDays, int hour) async {
+    final db = await Db.instance();
+    final rows = await db.query('reminders',
+        where: "type = 'delivery' AND status = 'pending' AND ticket_id IS NOT NULL");
+    // اولین ردیف هر سفارش — همان قرارداد ReminderRepo.forTicket (limit 1)
+    final byTicket = <int, Reminder>{};
+    for (final r in rows) {
+      final m = Reminder.fromMap(r);
+      final tid = m.ticketId;
+      if (tid != null) byTicket.putIfAbsent(tid, () => m);
+    }
     final tickets = await TicketRepo.all();
-    var changed = 0;
+    final updates = <(int, DateTime)>[];
     for (final t in tickets) {
       if (t.status == 'delivered' || t.id == null) continue;
-      final existing = await ReminderRepo.forTicket(t.id!);
-      if (existing == null || existing.status != 'pending') continue;
+      final existing = byTicket[t.id];
+      if (existing == null) continue;
       final dueFull = DateTime(
         t.dueDate.year, t.dueDate.month, t.dueDate.day,
         _parseHour(t.dueTime), _parseMinute(t.dueTime),
@@ -155,12 +183,17 @@ class ReminderService {
       final newTime =
           DateTime(remindAt.year, remindAt.month, remindAt.day, hour, 0);
       if (!newTime.isAtSameMomentAs(existing.remindAt)) {
-        final db = await Db.instance();
-        await db.update('reminders', {'remind_at': newTime.toIso8601String()},
-            where: 'id = ?', whereArgs: [existing.id]);
-        changed++;
+        updates.add((existing.id!, newTime));
       }
     }
-    return changed;
+    if (updates.isNotEmpty) {
+      await db.transaction((txn) async {
+        for (final (id, newTime) in updates) {
+          await txn.update('reminders', {'remind_at': newTime.toIso8601String()},
+              where: 'id = ?', whereArgs: [id]);
+        }
+      });
+    }
+    return updates.length;
   }
 }

@@ -214,7 +214,7 @@ class _PartsPageState extends State<PartsPage> {
 
   Future<void> _exportExcel(List<Map<String, Object?>> list) async {
     try {
-      final bytes = XlsxExportService.build(
+      final bytes = await XlsxExportService.buildAsync(
         'فهرست کالاها',
         ['نام کالا', 'بارکد', 'قیمت خرید', 'قیمت فروش', 'موجودی کل', 'حداقل'],
         [

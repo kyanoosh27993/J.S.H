@@ -1086,15 +1086,17 @@ class AssistantService {
 
   static Future<AssistantReply> _receivablesSummary() async {
     final tickets = await TicketRepo.all();
+    // PERF-002 (v3.6.1) — تجمیع یک‌باره اقلام و پرداخت‌ها (قبلاً ۲ کوئری به‌ازای هر سفارش)
+    final itemSums = await ReminderService.itemSumsForAllTickets();
+    final paidSums = await PaymentRepo.paidSumForAll();
     var sum = 0;
     var count = 0;
     final lines = <String>[];
     for (final t in tickets) {
       if (t.status == 'delivered') continue;
-      final items = await TicketItemRepo.byTicket(t.id!);
-      final itemsSum = items.fold<int>(0, (s, i) => s + i.price * i.qty);
+      final itemsSum = itemSums[t.id] ?? 0;
       final total = itemsSum > 0 ? itemsSum : t.estimateAmount;
-      final paid = await PaymentRepo.paidSum(t.id!);
+      final paid = paidSums[t.id] ?? 0;
       final rem = total - paid;
       if (rem > 0) {
         count++;

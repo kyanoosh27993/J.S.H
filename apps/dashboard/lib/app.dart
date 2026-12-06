@@ -115,17 +115,31 @@ class _RootGateState extends State<_RootGate> {
   bool? _repairMode;
   Timer? _retry;
   int tick = 0;
+  // PERF-007 (v3.6.1) — امضای وضعیت دروازه؛ بازساخت فقط با تغییر واقعی
+  String _gateSig = '';
 
   @override
   void initState() {
     super.initState();
     if (!widget.session.locked) {
+      // PERF-007 (v3.6.1) — قبلاً هر ۵ ثانیه setState بدون هیچ تغییر واقعی
+      // کل درخت اصلی را بازمی‌ساخت؛ اکنون فقط با تغییر وضعیت قفل/فعال‌سازی
+      _gateSig = _currentSig();
       _retry = Timer.periodic(const Duration(seconds: 5), (_) {
-        if (mounted) setState(() => tick++);
+        if (!mounted) return;
+        final sig = _currentSig();
+        if (sig != _gateSig) {
+          _gateSig = sig;
+          setState(() => tick++);
+        }
       });
       _startReminders();
     }
   }
+
+  String _currentSig() => '${widget.session.locked}|'
+      '${widget.session.activationStatus}|'
+      '${widget.bootError != null}';
 
   Future<void> _startReminders() async {
     ReminderService.startPeriodicCheck((r) async {

@@ -46,9 +46,13 @@ class _RemindersPageState extends State<RemindersPage> {
     final (lead, _) = await ReminderService.loadPrefs();
     final now = DateTime.now();
     final due = await TicketRepo.dueBetween(now, now.add(Duration(days: lead)));
+    // PERF-002 (v3.6.1) — تجمیع اقلام و پرداخت‌ها یک‌بار (قبلاً ۳ کوئری به‌ازای هر سفارش)
+    final itemSums = await ReminderService.itemSumsForAllTickets();
+    final paidSums = await PaymentRepo.paidSumForAll();
     final out = <TodayTask>[];
     for (final t in due) {
-      out.add(await ReminderService.buildTask(t));
+      out.add(await ReminderService.buildTask(t,
+          itemSums: itemSums, paidSums: paidSums));
     }
     final pending =
         await ReminderRepo.pendingBefore(now.add(const Duration(days: 7)));

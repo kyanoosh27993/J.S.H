@@ -129,7 +129,7 @@ class ListPagePro<T> extends StatelessWidget {
           ],
         );
         if (loc == null) return; // کاربر لغو کرد — مقصد را کاربر تعیین می‌کند
-        final bytes = XlsxExportService.build(
+        final bytes = await XlsxExportService.buildAsync(
           excelTitle,
           [for (final c in columns) c.label],
           excelRows!(rows).split('\n').map((l) => l.split('\t')).toList(),

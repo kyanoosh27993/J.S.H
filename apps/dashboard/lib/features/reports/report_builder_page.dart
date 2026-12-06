@@ -380,7 +380,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
   Future<void> _exportExcel() async {
     if (result.isEmpty) return;
     try {
-      final bytes = XlsxExportService.build('گزارش — ${src.title}', _headers, _rows);
+      final bytes = await XlsxExportService.buildAsync('گزارش — ${src.title}', _headers, _rows);
       final path = await ExportSaver.saveBytes(context, bytes, 'report-${src.key}.xlsx');
       if (path != null && mounted) {
         ScaffoldMessenger.of(context)
