@@ -6,6 +6,7 @@ library;
 
 import '../db/db.dart';
 import 'package:sqflite_common/sqlite_api.dart' show ConflictAlgorithm;
+import 'service_guard.dart';
 
 /// فهرست مرجع صفحات برای مجوز فرم‌به‌فرم — تک‌منبع برای منو، گارد عمق و دستیار
 class RbacPages {
@@ -37,6 +38,10 @@ class RbacPages {
     ('ledger', 'دفتر حساب'),
     ('debtors', 'بدهکاران و بستانکاران'),
     ('pnl', 'سود و زیان'),
+    // RBAC-004 (v3.6.1) — دو کلید در منو/داشبورد استفاده می‌شد ولی در رجیستری نبودند
+    // (رفتار رجیستری‌ها از هم جدا شده بود) — اکنون تک‌منبع کامل شد.
+    ('logfile', 'گزارش LOGFILE'),
+    ('kpi', 'شاخص‌های مدیریتی'),
   ];
 
   static String labelOf(String pageKey) => all
@@ -44,6 +49,41 @@ class RbacPages {
       .$2;
 
   static bool exists(String pageKey) => all.any((e) => e.$1 == pageKey);
+
+  /// RBAC-004 (v3.6.1) — کلید مجوز منو از روی کلید صفحه (تک‌منبع)
+  static String permKeyOf(String pageKey) => 'page.$pageKey';
+
+  /// RBAC-004 (v3.6.1) — نام‌های مستعار منو: صفحه‌های شل که به کلید دیگر گره خورده‌اند
+  /// (گزارش فعالیت‌ها با page.home گیت می‌شود؛ فرم‌ها و چاپ با page.settings)
+  static const Map<String, String> menuAliases = {
+    'activity': 'home',
+    'printforms': 'settings',
+  };
+
+  /// RBAC-004 (v3.6.1) — ممیزی سازگاری رجیستری منو با رجیستری مجوزها.
+  /// ورودی: (label, permKey, rbacKey) همه آیتم‌های منوی شل.
+  /// خروجی: فهرست تخلف‌ها — باید خالی باشد (گارد تست فاز ۳).
+  static List<String> auditMenuConsistency(
+      Iterable<(String label, String permKey, String rbacKey)> items) {
+    final violations = <String>[];
+    final keys = all.map((e) => e.$1).toSet();
+    for (final (label, permKey, rbacKey) in items) {
+      if (!permKey.startsWith('page.')) {
+        violations.add('permKey غیر استاندارد برای "$label": $permKey');
+        continue;
+      }
+      final pk = permKey.substring(5);
+      final aliased = menuAliases.values.contains(pk);
+      if (!keys.contains(pk) && !aliased) {
+        violations.add('permKey "$permKey" برای "$label" در رجیستری RbacPages نیست');
+      }
+      if (rbacKey.isNotEmpty && !keys.contains(rbacKey)) {
+        violations.add('rbacKey "$rbacKey" برای "$label" در رجیستری RbacPages نیست');
+      }
+    }
+    // هر rbacKey شل باید یک ردیف رجیستری داشته باشد (پوشش کامل گروه‌های کاری)
+    return violations;
+  }
 }
 
 /// چهار عمل مجاز روی هر فرم
@@ -67,12 +107,15 @@ class RbacActions {
 
 class RbacService {
   // ── گروه‌ها ──
+  // RBAC-001 (v3.6.1): همه تغییرات رجیستری گروه/مجوز گارد سرویس‌لایه دارند —
+  // مخفی‌کردن دکمه در UI هرگز کافی نیست؛ خواندنی‌ها بدون گارد می‌مانند.
   static Future<List<Map<String, Object?>>> groups() async {
     final db = await Db.instance();
     return db.query('user_groups', orderBy: 'id ASC');
   }
 
   static Future<int> addGroup(String name, {String note = ''}) async {
+    await ServiceGuard.require('page.users', 'ایجاد گروه کاربری');
     final db = await Db.instance();
     return db.insert('user_groups', {
       'name': name.trim(),
@@ -82,12 +125,14 @@ class RbacService {
   }
 
   static Future<void> renameGroup(int id, String name) async {
+    await ServiceGuard.require('page.users', 'تغییر نام گروه کاربری');
     final db = await Db.instance();
     await db.update('user_groups', {'name': name.trim()},
         where: 'id=?', whereArgs: [id]);
   }
 
   static Future<void> deleteGroup(int id) async {
+    await ServiceGuard.require('page.users', 'حذف گروه کاربری');
     final db = await Db.instance();
     // اعضا و مجوزهای گروه پاک می‌شوند — کاربران بدون گروه، فقط مجوز خودشان دارند
     await db.delete('group_permissions', where: 'group_id=?', whereArgs: [id]);
@@ -111,6 +156,7 @@ class RbacService {
   }
 
   static Future<void> addMember(int groupId, int userId) async {
+    await ServiceGuard.require('page.users', 'افزودن عضو به گروه');
     final db = await Db.instance();
     await db.insert('user_group_members',
         {'group_id': groupId, 'user_id': userId},
@@ -118,6 +164,7 @@ class RbacService {
   }
 
   static Future<void> removeMember(int groupId, int userId) async {
+    await ServiceGuard.require('page.users', 'حذف عضو از گروه');
     final db = await Db.instance();
     await db.delete('user_group_members',
         where: 'group_id=? AND user_id=?', whereArgs: [groupId, userId]);
@@ -131,7 +178,15 @@ class RbacService {
     return rows.map((r) => '${r['perm_key']}').toSet();
   }
 
+  /// RBAC-001 (v3.6.1): تغییر مجوزهای گروه گارد سرویس دارد؛ بذر اولیه از
+  /// مسیر خام می‌رود (قبل از هر نشستی اجرا می‌شود).
   static Future<void> setGroupPerms(int groupId, Set<String> keys) async {
+    await ServiceGuard.require('page.users', 'تغییر مجوزهای گروه');
+    await setGroupPermsRaw(groupId, keys);
+  }
+
+  /// مسیر بدون گارد — فقط بذر اولیه (ensureSeeded) قبل از ورود کاربر
+  static Future<void> setGroupPermsRaw(int groupId, Set<String> keys) async {
     final db = await Db.instance();
     final batch = db.batch();
     batch.delete('group_permissions',
@@ -263,7 +318,8 @@ class RbacService {
           'created_at': DateTime.now().toIso8601String(),
         });
       }
-      await setGroupPerms(gid, perms);
+      // بذر اولیه قبل از هر نشستی است — مسیر بدون گارد (RBAC-001)
+      await setGroupPermsRaw(gid, perms);
     }
   }
 }

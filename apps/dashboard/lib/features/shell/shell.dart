@@ -81,6 +81,18 @@ class MainShell extends StatefulWidget {
       this.expiryNoticeDays,
       required this.onLogout});
 
+  /// RBAC-004 (v3.6.1) — اسنپ‌شات رجیستری منو برای گارد تست تک‌منبع:
+  /// (label, permKey, rbacKey) همه آیتم‌های منوی شل؛ تست فاز ۳ این فهرست را
+  /// با RbacPages.auditMenuConsistency ممیزی می‌کند تا دو رجیستری از هم
+  /// جدا نشوند (کلید «page.logfile» قبلاً از رجیستری افتاده بود).
+  static List<(String, String, String)> menuRegistrySnapshot() => [
+        for (final it in [
+          ..._MainShellState._defaultItems,
+          ..._MainShellState._restItems,
+        ])
+          (it.label, it.permKey, it.rbacKey),
+      ];
+
   @override
   State<MainShell> createState() => _MainShellState();
 }

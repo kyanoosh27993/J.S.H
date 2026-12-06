@@ -17,6 +17,7 @@ import '../db/db.dart';
 import 'app_session.dart';
 import 'auth_service.dart';
 import 'backup_service.dart';
+import 'service_guard.dart' show ServicePermissionException;
 import 'daily_report_service.dart';
 import 'home_stats_service.dart';
 import 'assistant_registry.dart';
@@ -452,8 +453,10 @@ class AssistantService {
           return _receivablesSummary();
         });
       case 'backup':
-        // عملیات نگه‌داری داده — مانند قبل بدون پالایش صفحه (سازگاری رو به عقب)
-        return _intentBackup(norm);
+        // RBAC-001/AI-003 (v3.6.1): بک‌آپ دستی = خروجی کامل داده‌ها —
+        // با مجوز page.dbmanager گیت می‌شود (قبلاً بدون پالایش بود)؛
+        // ServiceGuard لایه سرویس هم پشت همین گارد است.
+        return _guard(me, 'page.dbmanager', () => _intentBackup(norm));
       case 'forecast':
         return _guard(me, 'page.home', () => _forecastSummary());
       default:
@@ -831,8 +834,13 @@ class AssistantService {
 
   static Future<AssistantReply> _intentBackup(String norm) async {
     if (norm.contains('بگیر') || norm.contains('بساز') || norm.contains('انجام')) {
-      final path = await BackupService.manualBackup();
-      return AssistantReply('بک‌آپ کامل گرفته شد و ذخیره شد:\n$path');
+      try {
+        final path = await BackupService.manualBackup();
+        return AssistantReply('بک‌آپ کامل گرفته شد و ذخیره شد:\n$path');
+      } on ServicePermissionException catch (e) {
+        // RBAC-001 (v3.6.1): رد گارد سرویس — پیام روشن به‌جای کرش نیت
+        return AssistantReply(e.toString());
+      }
     }
     final autos = await BackupService.listAuto();
     final manuals = await BackupService.listManual();

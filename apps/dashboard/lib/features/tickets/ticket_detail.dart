@@ -576,13 +576,22 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
 
   @override
   Widget build(BuildContext context) {
-    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
-    final _me = AppSession.I.currentUser;
-    final _denied = _me != null &&
-        !(_me.isAdmin || _me.canView('orders') || _me.can('page.orders'));
-    if (_denied) {
-      return const DeniedAccessPage(label: 'جزئیات سفارش کار');
-    }
+    // RBAC-003 (v3.6.1) — گارد عمق مسیر fail-closed و چندکلیدی:
+    // سند مشترک است (کارتابل/سفارشات/فاکتورها/پذیرش/تقویم/یادآوری/مشتری)؛
+    // دارنده هر یک از دسترسی‌های سندی باز می‌شود؛ بدون نشست یا بدون هیچ
+    // دسترسی سندی — حتی از میان‌بر دستیار — انکار می‌شود.
+    // (قبلاً فقط view.orders چک می‌شد و کاربر بدون نشست رد می‌شد — بای‌پس null)
+    return PermGuard.gateAny(
+      user: AppSession.I.currentUser,
+      pageKeys: const [
+        'orders', 'invoices', 'board', 'intake', 'calendar', 'reminders', 'customers'
+      ],
+      sectionLabel: 'جزئیات سفارش کار',
+      child: _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     final ticket = t;
     if (ticket == null) {
       return const Directionality(

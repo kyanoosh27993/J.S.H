@@ -553,9 +553,10 @@ class _SalesReturnFormPageState extends State<SalesReturnFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
+    // RBAC-003 (v3.6.1) — گارد عمق مسیر fail-closed: بدون نشست هم انکار است
+    // (قبلاً کاربر بدون نشست از این گارد عبور می‌کرد — بای‌پس null)
     final _me = AppSession.I.currentUser;
-    final _denied = _me != null &&
+    final _denied = _me == null ||
         !(_me.isAdmin || _me.canView('invoices') || _me.can('page.invoices'));
     if (_denied) {
       return const DeniedAccessPage(label: 'فرم برگشت از فروش');
@@ -921,10 +922,10 @@ class _PurchaseReturnFormPageState extends State<PurchaseReturnFormPage> {
 
   @override
   Widget build(BuildContext context) {
-    // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
+    // RBAC-003 (v3.6.1) — گارد عمق مسیر fail-closed: بدون نشست هم انکار است
     final _me = AppSession.I.currentUser;
-    final _denied = _me != null &&
-        !(_me.isAdmin || _me.canView('invoices') || _me.can('page.invoices'));
+    final _denied = _me == null ||
+        !(_me.isAdmin || _me.canView('purchase') || _me.can('page.purchase'));
     if (_denied) {
       return const DeniedAccessPage(label: 'فرم برگشت از خرید');
     }

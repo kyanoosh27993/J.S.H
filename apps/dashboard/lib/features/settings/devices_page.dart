@@ -8,8 +8,10 @@ import 'dart:async';
 
 import '../../core/services/device_service.dart';
 import '../../core/services/mobile_link_service.dart';
+import '../../core/services/app_session.dart';
 import '../../core/repos.dart';
 import '../attachments/desktop_camera_page.dart';
+import '../../shared/widgets/perm.dart';
 
 class DevicesPage extends StatefulWidget {
   const DevicesPage({super.key});
@@ -143,6 +145,17 @@ class _DevicesPageState extends State<DevicesPage> {
 
   @override
   Widget build(BuildContext context) {
+    // RBAC-003 (v3.6.1) — گارد عمق مسیر fail-closed: تنظیم سخت‌افزار/اتصال
+    // دستگاه‌ها فقط برای دارنده دسترسی اتصال موبایل.
+    return PermGuard.gate(
+      user: AppSession.I.currentUser,
+      pageKey: 'mobilelink',
+      sectionLabel: 'لوازم جانبی و سخت‌افزار',
+      child: _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(

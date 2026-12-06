@@ -231,6 +231,17 @@ class CustomerHistoryPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // RBAC-003 (v3.6.1) — گارد عمق مسیر fail-closed: این صفحه از تاریخچه
+    // مشتریان و پیوندهای داخلی باز می‌شود؛ بدون نشست/بدون دسترسی انکار است.
+    return PermGuard.gate(
+      user: AppSession.I.currentUser,
+      pageKey: 'customers',
+      sectionLabel: 'تاریخچه مشتری',
+      child: _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(

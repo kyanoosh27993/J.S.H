@@ -11,7 +11,9 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:jsh_service_dashboard/core/db/db.dart';
 import 'package:jsh_service_dashboard/core/services/auth_service.dart';
 import 'package:jsh_service_dashboard/core/repos.dart';
+import 'package:jsh_service_dashboard/core/services/app_session.dart';
 import 'package:jsh_service_dashboard/core/services/rbac_service.dart';
+import 'package:jsh_service_dashboard/core/services/service_guard.dart';
 import 'package:jsh_service_dashboard/features/users/groups_page.dart';
 import 'package:jsh_service_dashboard/shared/widgets/perm.dart';
 
@@ -55,9 +57,19 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('jsh_d_rbac');
     PathProviderPlatform.instance = _FakePP(tempDir.path);
     await Db.instance(); // kSchema + _migrate + RbacService.ensureSeeded
+    // v3.6.1 فاز ۳ (هم‌ترازی قرارداد): RbacService تغییراتش گارد سرویس دارد —
+    // این سناریوها با نشست ادمین اجرا می‌شوند (رفتار واقعی برنامه).
+    AppSession.I.currentUser = const AuthUser(
+        id: 1,
+        username: 'test-admin',
+        displayName: 'ادمین تست',
+        role: kRoleAdmin,
+        isActive: true);
   });
 
   tearDownAll(() async {
+    ServiceGuard.testUnauthenticatedBypass = false;
+    AppSession.I.currentUser = null;
     try {
       await tempDir.delete(recursive: true);
     } catch (_) {}

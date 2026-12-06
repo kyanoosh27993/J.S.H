@@ -6,7 +6,9 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/services/repair_service.dart';
+import '../../core/services/app_session.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/perm.dart';
 
 class RepairPage extends StatefulWidget {
   final VoidCallback? onDone;
@@ -93,6 +95,17 @@ class _RepairPageState extends State<RepairPage> {
 
   @override
   Widget build(BuildContext context) {
+    // RBAC-003 (v3.6.1) — گارد عمق مسیر fail-closed: تکمیل پس از بازیابی
+    // عملیات حساس دیتابیس است — فقط دارنده دسترسی بک‌آپ و بازیابی.
+    return PermGuard.gate(
+      user: AppSession.I.currentUser,
+      pageKey: 'dbmanager',
+      sectionLabel: 'تکمیل اطلاعات ناقص پس از بازیابی',
+      child: _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(

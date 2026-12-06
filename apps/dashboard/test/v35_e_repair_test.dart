@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 import 'package:jsh_service_dashboard/core/db/db.dart';
+import 'package:jsh_service_dashboard/core/services/app_session.dart';
+import 'package:jsh_service_dashboard/core/services/auth_service.dart';
 import 'package:jsh_service_dashboard/core/services/repair_service.dart';
 import 'package:jsh_service_dashboard/features/dbmanager/repair_page.dart';
 
@@ -29,9 +31,18 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('jsh_e_repair');
     PathProviderPlatform.instance = _FakePP(tempDir.path);
     await Db.instance();
+    // v3.6.1 فاز ۳ (هم‌ترازی قرارداد): RepairPage گارد عمق‌مسیر دارد —
+    // سناریو با نشست ادمین اجرا می‌شود (رفتار واقعی پس از بازیابی).
+    AppSession.I.currentUser = const AuthUser(
+        id: 1,
+        username: 'repair-admin',
+        displayName: 'ادمین بازیابی',
+        role: kRoleAdmin,
+        isActive: true);
   });
 
   tearDownAll(() async {
+    AppSession.I.currentUser = null;
     try {
       await tempDir.delete(recursive: true);
     } catch (_) {}

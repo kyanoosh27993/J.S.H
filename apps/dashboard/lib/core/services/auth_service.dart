@@ -27,26 +27,30 @@ const String kRoleAdmin = 'admin';
 const String kRoleUser = 'user';
 
 /// فهرست کلیدهای دسترسی — صفحات
+/// RBAC-004 (v3.6.1): تک‌منبع شد — کلیدها از RbacPages (رجیستری اصلی) مشتق
+/// می‌شوند؛ برچسب‌های قدیمی برای ثبات UI حفظ شده‌اند. هر کلید صفحه جدید در
+/// RbacPages خودبه‌خود در دیالوگ دسترسی کاربر هم ظاهر می‌شود (بدون drift).
 class PermPages {
-  static const List<Map<String, String>> all = [
-    {'key': 'page.home', 'label': 'خانه'},
-    {'key': 'page.intake', 'label': 'پذیرش'},
-    {'key': 'page.orders', 'label': 'سفارشات'},
-    {'key': 'page.board', 'label': 'کارتابل'},
-    {'key': 'page.customers', 'label': 'مشتریان'},
-    {'key': 'page.invoices', 'label': 'فاکتورها'},
-    {'key': 'page.cashbox', 'label': 'صندوق'},
-    {'key': 'page.calendar', 'label': 'تقویم'},
-    {'key': 'page.reminders', 'label': 'یادآوری‌ها'},
-    {'key': 'page.assistant', 'label': 'دستیار'},
-    {'key': 'page.warranty', 'label': 'گارانتی'},
-    {'key': 'page.dbmanager', 'label': 'دیتابیس'},
-    {'key': 'page.users', 'label': 'مدیریت کاربران'},
-    {'key': 'page.settings', 'label': 'تنظیمات'},
-    {'key': 'page.theme', 'label': 'تم و ظاهر'},
-    {'key': 'page.support', 'label': 'پشتیبانی'},
-    {'key': 'page.mobilelink', 'label': 'اتصال موبایل / اسکن'},
-    {'key': 'page.logfile', 'label': 'گزارش LOGFILE'},
+  /// برچسب‌های قدیمی که در دیالوگ کاربران حفظ شده‌اند (ثبات نمایش)
+  static const Map<String, String> _legacyLabels = {
+    'page.users': 'مدیریت کاربران',
+    'page.dbmanager': 'دیتابیس',
+    'page.mobilelink': 'اتصال موبایل / اسکن',
+    'page.logfile': 'گزارش LOGFILE',
+  };
+
+  /// صفحات مستعار منو که در دیالوگ کاربران تکراری‌اند (گزارش فعالیت‌ها با
+  /// page.home گیت می‌شود؛ فرم‌ها و چاپ با page.settings)
+  static const Set<String> _hiddenPages = {'activity', 'printforms'};
+
+  static final List<Map<String, String>> all = [
+    for (final (pk, plabel) in RbacPages.all)
+      if (!_hiddenPages.contains(pk))
+        {
+          'key': RbacPages.permKeyOf(pk),
+          'label':
+              _legacyLabels[RbacPages.permKeyOf(pk)] ?? plabel,
+        },
   ];
 
   static String labelOf(String key) => all

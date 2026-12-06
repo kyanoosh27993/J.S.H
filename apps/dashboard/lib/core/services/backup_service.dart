@@ -337,7 +337,11 @@ class BackupService {
   }
 
   /// بک‌آپ دستی با نام و پیام نتیجه
+  /// RBAC-001 (v3.6.1): خروجی کامل داده‌ها = عملیات حساس؛ گارد سرویس‌لایه
+  /// با page.dbmanager (بازکردن منو کافی نیست — خود عملیات گیت می‌شود).
+  /// autoBackup بدون گارد می‌ماند: هنگام خروج/زمان‌بند، بدون نشست اجرا می‌شود.
   static Future<String> manualBackup() async {
+    await ServiceGuard.require('page.dbmanager', 'تهیه نسخه پشتیبان دستی');
     final dbPath = await _make('manual');
     try {
       await mirrorAttachments();

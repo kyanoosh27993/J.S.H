@@ -1,5 +1,5 @@
-## پرامپت 3.6.1 — اجرای ROADMAP_36 فاز به فاز (۱۴۰۵/۰۹/۱۵ — دستور صاحب برنامه: «شروع کن و خودت مولد و راهنما را آماده کن»)
-درخواست: شروع v3.6.1 از فاز ۱ ROADMAP_36 + آماده‌سازی خودکار مولد keystore و راهنمای فارسی برای REL-001 (درخواست صریح صاحب برنامه). توکن‌های جدید گیت‌هاب از صاحب برنامه دریافت شد (sn.txt).
+## پرامپت 3.6.1 — اجرای ROADMAP_36 فاز به فاز (۱۴۰۵/۰۹/۱۵ — دستور صاحب برنامه: «شروع کن» + «ادامه بده؛ بقیه فازها را خودت بدون تایید میانی اجرا کن»)
+درخواست: اجرای کامل همه فازهای باقی‌مانده ROADMAP_36 (۳..۹ + رگرسیون + ریلیز v3.6.1) بدون تایید میانی. ابزار Flutter سندباکس پس از ری‌استارت ترمیم شد (کلون تگ ۳.۳۵.۰ + bootstrap dart-sdk).
 نقشه: [docs/v3/ROADMAP_36.md](../v3/ROADMAP_36.md) — گیت‌ها: [RELEASE_GATES_36.md](../v3/RELEASE_GATES_36.md) — قرارداد: [FINANCIAL_DOMAIN_CONTRACT.md](../v3/FINANCIAL_DOMAIN_CONTRACT.md)
 - [x] فاز ۱ امنیت — RT-003 fail-closed ServiceGuard + SEC-001/002/003/005 + RBAC-002 + RT-008
       (RT-003: b2f55ae | فاز ۱: SEC-001 سینک بدون users + settings whitelist — SEC-002 توکن فقط هدر —
@@ -17,7 +17,19 @@
       از مرجع درست (payments→ticket_id→فاکتور قطعی، بازمحاسبه paidSum) | FIN-003: آشتی‌دهندهٔ
       باقیماندهٔ تقسیم صحیح سربار روی آخرین قلم |
       گارد: test/v3_6_1_phase2_finance_test.dart ۸ تست)
-- [ ] فاز ۳ RBAC سرویس‌لایه — RBAC-001 پوشش همه entry-pointها + RBAC-003/004 تک‌منبع رجیستری
+- [x] فاز ۳ RBAC سرویس‌لایه — RBAC-001 + RBAC-003 + RBAC-004
+      (RBAC-001: گارد ServiceGuard.require('page.users') روی همه تغییرات رجیستری گروه‌ها
+      (addGroup/renameGroup/deleteGroup/addMember/removeMember/setGroupPerms — بذر اولیه از
+      مسیر خام setGroupPermsRaw) + گارد manualBackup با page.dbmanager (نیت بک‌آپ دستیار هم
+      با _guard هم‌صفحه شد + مدیریت ServicePermissionException) |
+      RBAC-003: گارد عمق‌مسیر دیگر مرده نیست — PermGuard.gateAny جدید (چندکلیدی fail-closed) +
+      وصل شدن به TicketDetailPage (۷ کلید سندی، بای‌پس null بسته شد)، CustomerHistoryPage،
+      GroupsPage، DevicesPage، RepairPage + فرم‌های برگشت فرو/خرید fail-closed |
+      RBAC-004: تک‌منبع — RbacPages کلیدهای logfile/kpi (دو drift واقعی) + permKeyOf +
+      menuAliases + auditMenuConsistency؛ PermPages/PermOps از RbacPages مشتق شدند؛
+      MainShell.menuRegistrySnapshot برای گارد ممیزی دائمی |
+      گارد: test/v3_6_1_phase3_rbac_test.dart ۱۸ تست — هم‌ترازی قرارداد: v35_d_rbac +
+      v35_e_repair به نشست ادمین | رگرسیون کامل ۸۰۲ سبز)
 - [ ] فاز ۴ DB/Restore — DB-003 finally + DB-004/005/009 + DB-011 schema_migrations
 - [ ] فاز ۵ UX/چاپ — UX-102..109
 - [ ] فاز ۶ دستیار — AI-001..008

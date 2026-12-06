@@ -5,8 +5,10 @@ library;
 import 'package:flutter/material.dart';
 
 import '../../core/db/db.dart';
+import '../../core/services/app_session.dart';
 import '../../core/services/rbac_service.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/perm.dart';
 
 class GroupsPage extends StatefulWidget {
   const GroupsPage({super.key});
@@ -115,6 +117,17 @@ class _GroupsPageState extends State<GroupsPage> {
 
   @override
   Widget build(BuildContext context) {
+    // RBAC-003 (v3.6.1) — گارد عمق مسیر fail-closed: مدیریت گروه‌ها بدون
+    // دسترسی کاربران، حتی از مسیر مستقیم، انکار می‌شود.
+    return PermGuard.gate(
+      user: AppSession.I.currentUser,
+      pageKey: 'users',
+      sectionLabel: 'گروه‌های کاربری',
+      child: _buildBody(context),
+    );
+  }
+
+  Widget _buildBody(BuildContext context) {
     if (loading) {
       return const Center(child: CircularProgressIndicator());
     }

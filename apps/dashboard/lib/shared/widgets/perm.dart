@@ -69,6 +69,28 @@ class PermGuard {
     return DeniedAccessPage(label: sectionLabel ?? RbacPages.labelOf(pageKey));
   }
 
+  /// RBAC-003 (v3.6.1) — گارد عمق مسیر چندکلیدی: صفحه‌های مشترک (مثل
+  /// جزئیات سند که از کارتابل/سفارشات/فاکتورها/تقویم/یادآوری/مشتری باز
+  /// می‌شود) با «حداقل یکی» از کلیدهای مرجع باز می‌شوند؛ کاربر بدون هیچ
+  /// دسترسیِ سندی، حتی از میان‌بر دستیار هم وارد نمی‌شود.
+  static Widget gateAny({
+    required AuthUser? user,
+    required List<String> pageKeys,
+    String? sectionLabel,
+    required Widget child,
+  }) {
+    if (user == null) {
+      return DeniedAccessPage(
+          label: sectionLabel ?? RbacPages.labelOf(pageKeys.first));
+    }
+    if (user.isAdmin) return child;
+    for (final k in pageKeys) {
+      if (user.canView(k) || user.can('page.$k')) return child;
+    }
+    return DeniedAccessPage(
+        label: sectionLabel ?? RbacPages.labelOf(pageKeys.first));
+  }
+
   static void _deny(BuildContext context, String? sectionLabel) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       backgroundColor: Colors.red.shade700,
