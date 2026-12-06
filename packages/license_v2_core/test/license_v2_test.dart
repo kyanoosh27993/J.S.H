@@ -53,8 +53,9 @@ Future<String> _testPubHex() async {
 
 /// توکن نمونه امضاشده با کلید خصوصی واقعی سازنده (خارج از مخزن) —
 /// ثابت می‌کند کلید عمومی ثابت برنامه جفتِ همان کلید خصوصی است.
+/// (۱۴۰۵/۰۹/۱۷ — بازامضا با کلید جدید چرخش‌شده؛ payload همان قبلی است)
 const String kRealSampleToken =
-    'JSHLIC2.eyJjdXN0IjoiQ1VTVC1TQU1QTEUiLCJlZGl0aW9uIjoicHJvZmVzc2lvbmFsIiwiZXhwIjoiMjAzMC0wMS0wMVQwMDowMDowMC4wMDBaIiwiZmVhdCI6WyJjb3JlIiwicG9zIiwiY3VzdG9tZXJzIiwiaW52ZW50b3J5IiwicmVwb3J0cyIsImFjY291bnRpbmciLCJ0aGVybWFsX3ByaW50IiwibWFuYWdlcl9zdGF0cyJdLCJmcCI6IlNBTVBMRS1GUCIsImlzcyI6IjIwMjYtMDEtMDFUMDA6MDA6MDAuMDAwWiIsImtleUlkIjoianNoLTIwMjYtMDEiLCJsaWQiOiJKU0gtTC1TQU1QTEUtMDAwMSIsIm1heERldiI6MywicGxhdCI6ImJvdGgiLCJwcm9kIjoiSlNIIiwidmVyIjoyfQ.3PPQ05oeNJB4-sFthbQiQkA2tboKCKVhzI7N5dwHR8Rt3xpWMa3nMEIxFFmI3N59kMTCKb9aQFGop59Jk98ACg.jsh-2026-01';
+    'JSHLIC2.eyJjdXN0IjoiQ1VTVC1TQU1QTEUiLCJlZGl0aW9uIjoicHJvZmVzc2lvbmFsIiwiZXhwIjoiMjAzMC0wMS0wMVQwMDowMDowMC4wMDBaIiwiZmVhdCI6WyJjb3JlIiwicG9zIiwiY3VzdG9tZXJzIiwiaW52ZW50b3J5IiwicmVwb3J0cyIsImFjY291bnRpbmciLCJ0aGVybWFsX3ByaW50IiwibWFuYWdlcl9zdGF0cyJdLCJmcCI6IlNBTVBMRS1GUCIsImlzcyI6IjIwMjYtMDEtMDFUMDA6MDA6MDAuMDAwWiIsImtleUlkIjoianNoLTIwMjYtMDEiLCJsaWQiOiJKU0gtTC1TQU1QTEUtMDAwMSIsIm1heERldiI6MywicGxhdCI6ImJvdGgiLCJwcm9kIjoiSlNIIiwidmVyIjoyfQ.3AiTloA_-yIEkk6H2KrP-LIQr3TI-5r7lConCnQlSGFSebwl2KLXRFVUkahzQCTYBo7QY9Q2CLckmG-w70c8Bg.jsh-2026-01';
 
 Uint8List _hexDecode(String h) {
   final out = Uint8List(h.length ~/ 2);

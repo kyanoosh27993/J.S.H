@@ -27,7 +27,7 @@ const String kJshLicenseKeyId = 'jsh-2026-01';
 /// این کلید جفتِ کلید خصوصی سازنده است که خارج از مخزن نگهداری می‌شود.
 /// تولید: `dart run tool/keygen.dart` (خروجی خصوصی هرگز در مخزن نمی‌رود).
 const String kJshLicensePublicKeyV2Hex =
-    '6e2a76a8ecbd16ab05472e2412bf42fe0ae058952909ffa96edff77d69d010cc';
+    '3987ca73f855b52dbd5736745e10cf267265913c4ecdca93b79fe14d152e02ab';
 
 /// نسخه‌های محصول مجاز
 const List<String> kLicenseV2Editions = [
