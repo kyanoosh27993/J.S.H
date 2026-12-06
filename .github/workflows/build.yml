@@ -145,8 +145,8 @@ jobs:
           java-version: '17'
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          channel: stable
           # نسخه سازگار با Gradle 8.12 / AGP 8.9.1 پروژه — 3.50 حداقل Gradle 9.3.1 می‌خواهد
+          # (channel حذف شد — نسخه پین‌شده مرجع است)
           flutter-version: 3.35.0
           cache: true
       - run: flutter pub get

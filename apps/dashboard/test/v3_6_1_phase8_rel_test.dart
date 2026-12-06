@@ -43,24 +43,34 @@ void main() {
   });
 
   group('REL-006 — پین نسخه Flutter', () {
-    test('هر flutter-action دارای flutter-version: 3.35.0 است', () async {
-      final src = await File('../../.github/workflows/build.yml').readAsString();
+    test('هر flutter-action پین نسخه خط 3.35 دارد (ubuntu=3.35.0، ویندوز=3.35.7)',
+        () async {
+      final src =
+          await File('../../.github/workflows/build.yml').readAsString();
       final blocks = src
           .split('- uses: subosito/flutter-action')
           .skip(1)
           .toList();
       expect(blocks.length, 4,
           reason: 'build.yml باید ۴ مرحله flutter-action داشته باشد');
+      // Flutter 3.35.0 stable برای ویندوز منتشر نشده — پین ویندوز = 3.35.7
       for (final b in blocks) {
-        expect(b.contains('flutter-version: 3.35.0'), isTrue,
-            reason: 'هر flutter-action باید به 3.35.0 پین باشد');
+        final pinned = RegExp(r'flutter-version:\s*3\.35\.\d+').hasMatch(b);
+        expect(pinned, isTrue,
+            reason: 'هر flutter-action باید پین خط 3.35 داشته باشد');
+        expect(b.contains('channel:'), isFalse,
+            reason: 'ترکیب channel+version روی runner ویندوز نامعتبر است');
       }
+      final winBlock = blocks.firstWhere((b) => b.contains('3.35.7'));
+      expect(winBlock.contains('flutter-version: 3.35.7'), isTrue,
+          reason: 'مرحله ویندوز باید 3.35.7 باشد (3.35.0 ویندوزی وجود ندارد)');
     });
 
     test('workflow مولد لایسنس هم پین است', () async {
       final src =
-          await File('../../.github/workflows/license_gen_build.yml').readAsString();
-      expect(src.contains('flutter-version: 3.35.0'), isTrue);
+          await File('../../.github/workflows/license_gen_build.yml')
+              .readAsString();
+      expect(RegExp(r'flutter-version:\s*3\.35\.\d+').hasMatch(src), isTrue);
     });
   });
 
