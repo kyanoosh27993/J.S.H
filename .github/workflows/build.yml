@@ -74,9 +74,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
-          # REL-006 — پین نسخه؛ Flutter 3.35.0 stable برای ویندوز هرگز منتشر
-          # نشد (فقط لینوکس) — نزدیک‌ترین عضو همان خط stable = 3.35.7
-          flutter-version: 3.35.7
+          # REL-006 — پین نسخه ویندوز = 3.50.2: (۱) 3.35.0 stable برای ویندوز
+          # هرگز منتشر نشد؛ (۲) همه 3.35.x ژنراتور VS2019 می‌خواهند که در ایمیج
+          # فعلی runner نیست (VS2022) — 3.50.2 همان نسخه‌ای است که در بیلدهای
+          # قبلی همین مخزن (بدون پین) موفق بود؛ بیلد ویندوز به Gradle کاری ندارد.
+          flutter-version: 3.50.2
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release

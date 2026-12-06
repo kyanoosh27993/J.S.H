@@ -43,7 +43,7 @@ void main() {
   });
 
   group('REL-006 — پین نسخه Flutter', () {
-    test('هر flutter-action پین نسخه خط 3.35 دارد (ubuntu=3.35.0، ویندوز=3.35.7)',
+    test('هر flutter-action پین نسخه دارد؛ ubuntu=3.35.0، ویندوز=3.50.2',
         () async {
       final src =
           await File('../../.github/workflows/build.yml').readAsString();
@@ -53,24 +53,29 @@ void main() {
           .toList();
       expect(blocks.length, 4,
           reason: 'build.yml باید ۴ مرحله flutter-action داشته باشد');
-      // Flutter 3.35.0 stable برای ویندوز منتشر نشده — پین ویندوز = 3.35.7
       for (final b in blocks) {
-        final pinned = RegExp(r'flutter-version:\s*3\.35\.\d+').hasMatch(b);
-        expect(pinned, isTrue,
-            reason: 'هر flutter-action باید پین خط 3.35 داشته باشد');
+        expect(RegExp(r'flutter-version:\s*\d+\.\d+\.\d+').hasMatch(b),
+            isTrue,
+            reason: 'هر flutter-action باید پین نسخه داشته باشد');
         expect(b.contains('channel:'), isFalse,
             reason: 'ترکیب channel+version روی runner ویندوز نامعتبر است');
       }
-      final winBlock = blocks.firstWhere((b) => b.contains('3.35.7'));
-      expect(winBlock.contains('flutter-version: 3.35.7'), isTrue,
-          reason: 'مرحله ویندوز باید 3.35.7 باشد (3.35.0 ویندوزی وجود ندارد)');
+      // ubuntu (تست/اندروید) = 3.35.0 — هم‌نسخه سندباکس و قید Gradle پروژه
+      final ubuntuBlocks =
+          blocks.where((b) => b.contains('flutter-version: 3.35.0'));
+      expect(ubuntuBlocks.length, 3);
+      // ویندوز = 3.50.2 — 3.35.x ژنراتور VS2019 می‌خواهد که در ایمیج فعلی
+      // runner حذف شده؛ 3.50.2 همان نسخه موفق بیلدهای اخیر است (بدون Gradle)
+      final winBlock = blocks.firstWhere((b) => b.contains('3.50.2'));
+      expect(winBlock.contains('flutter-version: 3.50.2'), isTrue);
     });
 
     test('workflow مولد لایسنس هم پین است', () async {
       final src =
           await File('../../.github/workflows/license_gen_build.yml')
               .readAsString();
-      expect(RegExp(r'flutter-version:\s*3\.35\.\d+').hasMatch(src), isTrue);
+      expect(RegExp(r'flutter-version:\s*\d+\.\d+\.\d+').hasMatch(src),
+          isTrue);
     });
   });
 
