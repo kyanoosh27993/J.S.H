@@ -43,7 +43,49 @@
 - [ ] فاز ۷ کارایی — PERF-001..008 (ایندکس‌ها اول)
 - [ ] فاز ۸ ریلیز — REL-001 (مولد keystore + راهنمای صاحب برنامه) + REL-002 امضا + REL-003 پین SHA + REL-005 checksum/SBOM + REL-006/007
 - [ ] فاز ۹ محصول — PROD-001..010
-- [ ] رگرسیون کامل سبز + ریلیز v3.6.1 (قانون ۲۱ + قانون ۲۲)
+- [x] فاز ۵ UX/چاپ — UX-102 + UX-103 + UX-104 + UX-106 + UX-107 + UX-109
+      (UX-102: موتور قالب A4/A5 چندصفحه‌ای — بلوک‌های y>۱۰۰٪ به صفحه بعد، دیگر حذف بی‌صدا نیست |
+      UX-103: _displayValue — توکن عددی با رقم فارسی، کد حرف‌دار لاتین، QR/بارکد از data خام |
+      UX-104: بلوک‌های logo/stamp/sign_seller در موتور حرارتی بدون متن راهنما |
+      UX-106: CalendarPage.dayCellColor از ColorScheme — سلول تاریک در تم تاریک |
+      UX-107: toEnglishDigits ارقام عربی ٠-٩ را هم می‌گیرد |
+      UX-109: EmptyState عمومی + گره در DataTablePro — همه جدول‌های خالی پیام روشن |
+      گارد: test/v3_6_1_phase5_ux_test.dart ۱۸ تست — گُلدن‌های قصدی بازتولید — commit d453225)
+- [x] فاز ۶ دستیار — AI-001 + AI-003 + AI-004 + AI-005 + AI-006 + AI-007 + AI-008
+      (AI-001: گیت فعل سند _hasDocVerb قبل از رزولور — «سود خالص از ۱۴۰۵/۰۸/۰۱ تا…» دیگر ربوده نمی‌شود |
+      AI-003: _guard دوپذیرنده canView(pageKey)||can('page.'+key) — کاربر view.* از دستیار انکار نمی‌شود |
+      AI-004: permPageKey روی اکشن‌های حساس سیستم (db_size/users_count/records→settings، backup_recent→dbmanager) |
+      AI-005: _audit برای اجرای اکشن/چاپ/بک‌آپ/رد دسترسی در audit_log |
+      AI-006: _isConfirmWord دقیق + انتخاب گزینه فقط پیام ≤۴ توکن/شماره |
+      AI-007: _pendingBackup — «بک آپ بگیر» فقط با تایید بعدی اجرا می‌شود |
+      AI-008: intentExamples — ۳۶ مثال انسانی، گارد هر مثال به نیت خودش می‌رسد |
+      گارد: test/v3_6_1_phase6_assistant_test.dart ۱۷ تست — commit bc39c5e)
+- [x] فاز ۷ کارایی — PERF-001 + 002 + 003 + 005 + 006 + 007 + 008 (PERF-004 → v3.6.2)
+      (PERF-001: idx_payments_ticket/idx_ticket_items_ticket/idx_ops_ref/idx_reminders_ticket |
+      PERF-002: itemSumsForAllTickets + paidSumForAll در یادآوری‌ها و قابل‌وصول دستیار — ۳ کوئری هر سفارش → تجمیع یک‌بار؛
+      recomputePendingReminders یک کوئری + تراکنش |
+      PERF-003: compute(jsonEncode) در syncPull |
+      PERF-005: _attach استریم به دیسک با سقف ۳۰MB و پاسخ 413 |
+      PERF-006: XlsxExportService.buildAsync روی isolate — ۷ مسیر خروجی |
+      PERF-007: RootGate فقط با تغییر امضای وضعیت بازسازی می‌کند |
+      PERF-008: _search با JOIN+LIMIT 10 — بدون لود کامل |
+      گارد: test/v3_6_1_phase7_perf_test.dart ۱۱ تست — commit 67d06be)
+- [x] فاز ۸ ریلیز — REL-003 + REL-005 + REL-006 + REL-007 (REL-001/002 از قبل e168bad)
+      (پین SHA کامل همه اکشن‌های سه workflow | flutter-version: 3.35.0 در ۵ مرحله |
+      needs لایسنس در دو بیلد ریلیز | job release-hardening: sha256 همه دارایی‌ها + SBOM آفلاین scripts/gen_sbom.py |
+      گارد: test/v3_6_1_phase8_rel_test.dart ۷ تست — commit 0230cd3)
+- [x] فاز ۹ محصول — PROD-001 + 002 + 004 + 005 + 006 + 009 + 010
+      (PROD-001: گارد موجودی انبار در _consumePartTxn — رد با پیام روشن + ترتیب درست در هر دو UI (خطا swallow نمی‌شود) |
+      PROD-002: TicketItemRepo.delete = حذف نرم حرکت خروج مرجع + parts.qty + audit item_delete_stock — قرارداد ترمیم بند ۲۱، بدون دوباره‌شماری |
+      PROD-004: WarrantyRepo.deliveryStartOf از گذار delivered در status_log |
+      PROD-005: ۶ گذار status.X__cancelled در PermTransitions + statusLabel('cancelled') |
+      PROD-006: isValidPhone اختیاری/۷..۱۵ رقم در فرم مشتری و پذیرش |
+      PROD-009: ذخیره PNG امضای خریدار + کلید activation_signature_path + audit |
+      PROD-010: statusFaOf از statusLabel مشترک در اکسل سفارش‌ها |
+      گارد: test/v3_6_1_phase9_product_test.dart ۱۳ تست — commit d0212ea)
+- [x] هم‌گامی نسخه 3.6.1 سه‌نقطه (pubspec/constants/نصب‌کننده) + CHANGELOG + ROADMAP_36 + VERSION_ALIGNMENT
+- [ ] رگرسیون کامل سبز (CI flutter-test) + تگ v3.6.1 + ریلیز (قانون ۲۱ + قانون ۲۲)
+نسخه جاری: 3.6.1 — رگرسیون کامل 877 تست سبز (۸۱۱ پایه + ۶۶ گارد فازهای ۵..۹)، analyze صفر خطا
 
 ## پرامپت 3.6 — ممیزی مستقل ۱۲ عامل + رفع بحرانی + ریلیز (۱۴۰۵/۰۹/۱۵ — درخواست صاحب برنامه)
 درخواست: اجرای کامل سند JSH_v3.6_Independent_Audit_Master_Prompt با حداقل ۶ ایجنت، همه فازها پشت‌سرهم بدون تایید میانی، ریلیز 3.6.0 و هم‌گامی کامل گیت‌هاب.
