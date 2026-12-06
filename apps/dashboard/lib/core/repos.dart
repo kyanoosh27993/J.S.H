@@ -6,7 +6,8 @@ import 'repos_accounting.dart' show AccountingService;
 import 'services/warehouse_report_service.dart' show WarehouseReportService;
 import 'models.dart';
 import 'services/app_session.dart' show AppSession;
-import 'services/auth_service.dart' show AuthUser, AuthService, kRoleCreator;
+import 'services/auth_service.dart'
+    show AuthUser, AuthService, kRoleCreator, kRoleAdmin, kRoleUser;
 import 'services/supervisor_service.dart' show AuditRepo;
 import 'services/sensitive_op_pin.dart' show SensitiveOpPin;
 import 'package:shamsi_date/shamsi_date.dart' as j;
@@ -355,17 +356,26 @@ class UserRepo {
   }
 
   /// افزودن کاربر — خروجی: (id یا null، پیام خطا)
+  /// RBAC-002 (v3.6.1): actor غیرمدیر نمی‌تواند اکانت مدیر بسازد —
+  /// حتی با مجوز page.users (بستن خود-ارتقای نقش از مسیر صفحه کاربران)
   static Future<(int?, String)> create({
     required String username,
     required String displayName,
     required String role,
     required String password,
+    AuthUser? actor,
   }) async {
     final u = username.trim();
     if (u.isEmpty) return (null, 'نام کاربری الزامی است');
     if (password.length < 4) return (null, 'رمز عبور حداقل ۴ نویسه باشد');
     if (await byUsernameRow(u) != null) {
       return (null, 'این نام کاربری قبلاً ثبت شده است');
+    }
+    if (role == kRoleAdmin && actor != null && !actor.isAdmin) {
+      await AuditRepo.log(
+          'rbac_escalation_blocked',
+          'ایجاد اکانت مدیر توسط غیرمدیر (${actor.username}) رد شد — RBAC-002');
+      return (null, 'ایجاد اکانت مدیر فقط توسط مدیر مجاز است');
     }
     final salt = AuthService.randomSalt();
     final db = await Db.instance();
@@ -386,6 +396,8 @@ class UserRepo {
   }
 
   /// تغییر پروفایل — اکانت سازنده از بیرون قابل تغییر نیست (قاعده ۱۲)
+  /// RBAC-002 (v3.6.1): تغییر نقش اکانت خود ممنوع است — کاربر دارای مجوز
+  /// page.users نمی‌تواند خودش را مدیر کند (خود-ارتقا بسته شد)
   static Future<String?> updateProfile(
       {required int id,
       required String displayName,
@@ -400,6 +412,13 @@ class UserRepo {
     }
     if (actor != null && actor.id == id && !isActive) {
       return 'نمی‌توانید اکانت خودتان را غیرفعال کنید';
+    }
+    final existingRole = (rows.first['role'] ?? kRoleUser) as String;
+    if (actor != null && actor.id == id && role != existingRole) {
+      await AuditRepo.log(
+          'rbac_escalation_blocked',
+          'تغییر نقش اکانت خود توسط ${actor.username} رد شد — RBAC-002');
+      return 'تغییر نقش اکانت خودتان مجاز نیست';
     }
     await db.update('users', {
       'display_name': displayName.trim(),

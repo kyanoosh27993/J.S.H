@@ -396,11 +396,13 @@ class _UserEditDialogState extends State<_UserEditDialog> {
         err ??= await UserRepo.setPassword(id: id, password: passCtrl.text);
       }
     } else {
+      // RBAC-002 — actor برای بستن مسیر خود-ارتقای غیرمدیر
       final (id, createErr) = await UserRepo.create(
         username: userCtrl.text,
         displayName: nameCtrl.text,
         role: role,
         password: passCtrl.text,
+        actor: me,
       );
       err = createErr;
     }
@@ -453,12 +455,20 @@ class _UserEditDialogState extends State<_UserEditDialog> {
               const SizedBox(height: 10),
               DropdownButtonFormField<String>(
                 initialValue: role,
-                decoration: const InputDecoration(labelText: 'نقش'),
+                decoration: InputDecoration(
+                  labelText: 'نقش',
+                  helperText: isSelf && isEdit
+                      ? 'RBAC-002: تغییر نقش اکانت خود مجاز نیست'
+                      : null,
+                ),
                 items: const [
                   DropdownMenuItem(value: kRoleUser, child: Text('کاربر — دسترسی تفکیکی')),
                   DropdownMenuItem(value: kRoleAdmin, child: Text('مدیر — دسترسی کامل')),
                 ],
-                onChanged: (v) => setState(() => role = v ?? kRoleUser),
+                // RBAC-002 — تغییر نقش خود ممنوع (گارد اصلی در UserRepo است)
+                onChanged: isEdit && isSelf
+                    ? null
+                    : (v) => setState(() => role = v ?? kRoleUser),
               ),
               if (isEdit) ...[
                 const SizedBox(height: 6),

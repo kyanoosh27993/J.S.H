@@ -2,6 +2,7 @@
 library;
 
 import '../constants.dart';
+import '../db/db.dart';
 import '../models.dart';
 import '../repos.dart';
 import 'activation_service.dart';
@@ -9,6 +10,7 @@ import 'auth_service.dart';
 import 'install_report_service.dart';
 import 'license_service.dart';
 import 'backup_service.dart';
+import 'rbac_service.dart';
 import 'reminder_service.dart';
 import 'supervisor_service.dart';
 
@@ -58,6 +60,58 @@ class AppSession {
     final u = currentUser;
     currentUser = null;
     if (u != null) await AuthService.logout(u);
+  }
+
+  // ═══ RT-008 (v3.6.1) — راستی‌آزمایی نشست جاری از بانک ═══
+  DateTime? _lastSessionCheck;
+
+  /// نشست غیرفعال/حذف‌شده فوراً بسته می‌شود (نه بعد از restart) و تغییر نقش
+  /// توسط مدیر بدون restart اعمال می‌شود. کش ۳۰ ثانیه‌ای برای گارد‌های پرتکرار.
+  /// خروجی false یعنی نشست بسته شد — گارد سرویس باید fail-closed رد کند.
+  /// [force] کش را دور می‌زند (پس از تغییر نقش/غیرفعال‌سازی در همان نشست).
+  Future<bool> revalidateSession({bool force = false}) async {
+    final u = currentUser;
+    if (u == null) return false;
+    final now = DateTime.now();
+    if (!force &&
+        _lastSessionCheck != null &&
+        now.difference(_lastSessionCheck!) < const Duration(seconds: 30)) {
+      return true; // تازه بررسی شده
+    }
+    try {
+      final db = await Db.instance();
+      final rows =
+          await db.query('users', where: 'id = ?', whereArgs: [u.id], limit: 1);
+      if (rows.isEmpty || (rows.first['is_active'] ?? 1) != 1) {
+        currentUser = null;
+        _lastSessionCheck = null;
+        await AuditRepo.log('session_closed',
+            'نشست ${u.username} بسته شد — کاربر حذف‌شده/غیرفعال (RT-008)');
+        return false;
+      }
+      final row = rows.first;
+      final freshRole = (row['role'] ?? kRoleUser) as String;
+      if (freshRole != u.role) {
+        // تغییر نقش — نشست با مجوزهای تازه بازسازی می‌شود (دموشن/ارتقا)
+        final ownPerms = (await UserRepo.permsOf(u.id)).toSet();
+        currentUser = AuthUser(
+          id: u.id,
+          username: (row['username'] ?? '') as String,
+          displayName: (row['display_name'] ?? '') as String,
+          role: freshRole,
+          isActive: true,
+          perms: await RbacService.effectivePerms(u.id, ownPerms),
+        );
+        await AuditRepo.log('session_refreshed',
+            'نقش نشست جاری به‌روز شد: ${u.roleLabelFa} ← نقش جدید — RT-008');
+      }
+      _lastSessionCheck = now;
+      return true;
+    } catch (_) {
+      // خطای زیرساخت نباید کل برنامه را از کار بیندازد — همه عملیات دیگر
+      // هم به همین بانک وابسته‌اند؛ fail-open فقط در خطای DB
+      return true;
+    }
   }
 
   Future<void> init() async {

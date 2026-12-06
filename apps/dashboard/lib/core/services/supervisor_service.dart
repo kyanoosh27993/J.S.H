@@ -13,10 +13,14 @@ import '../repos.dart';
 import 'auth_service.dart';
 
 class SupervisorService {
-  // رمز خام هرگز در سورس نیست — فقط هش SHA-256(نمک + رمز)
-  static const String _salt = 'JSH::AVRIN_SEGAL::SUPER::1405';
+  // SEC-005 (v3.6.1) — هش سوپروایزر از SHA-256 تک‌دوری با نمک ثابت عمومی
+  // به PBKDF2-SHA256 با ۶۰٬۰۰۰ دور ارتقا یافت (فرمت ذخیره‌سازی هم‌خانواده
+  // رمز کاربران — AuthService.strongHash).
+  // رمز خام تغییری نکرده است — فقط شکستن هش کامپایل‌شده با دیکشنری/
+  // بروت‌فورس دیگر عملی نیست (قبل: یک SHA-256 = میلیاردها تلاش در ثانیه).
+  static const String _salt = 'e2a15ca0cbb1d0fb';
   static const String _hash =
-      'f3fd4187aff99a5c7110f3e6bc4149e45e87ae4c00816c0d33091ec6a2b1290f';
+      'pbkdf2\$60000\$5s8YF9Qg3CNbRXUUfDvtmclQBbP11bXX8D44Y4cAXCg=';
 
   // قفل تلاش‌های ناموفق — فقط در حافظه نشست
   static int _fails = 0;
@@ -30,14 +34,15 @@ class SupervisorService {
 
   static Future<bool> login(String password) async {
     if (isLockedNow) return false;
-    final h = sha256.convert(utf8.encode(_salt + password)).toString();
+    // SEC-005 — مقایسه PBKDF2 (فرمت جدید، زمان‌ثابت) — مسیر قدیمی SHA-256 حذف شد
+    final ok = AuthService.verifyStrongHash(_hash, _salt, password);
     // بند ۱۵ نسخه ۳ — رمز اکانت سازنده نیز به‌عنوان کد سوپروایزر پذیرفته می‌شود
     final creatorOk = AuthService.fixedTimeEquals(
         sha256
             .convert(utf8.encode(AuthService.creatorSalt + password))
             .toString(),
         AuthService.creatorHash);
-    if (AuthService.fixedTimeEquals(h, _hash) || creatorOk) {
+    if (ok || creatorOk) {
       _active = true;
       _fails = 0;
       await AuditRepo.log(

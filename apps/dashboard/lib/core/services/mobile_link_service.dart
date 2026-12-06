@@ -57,6 +57,16 @@ class MobileLinkState {
   String get url => lanIp == null ? 'http://<IP-سیستم>:$port' : 'http://$lanIp:$port';
 }
 
+/// SEC-003 (v3.6.1) — بدنه درخواست از سقف مجاز بزرگ‌تر است
+/// [fullyDrained] یعنی استریم کامل مصرف شد و می‌توان پاسخ 413 تمیز داد؛
+/// false یعنی کلاینت متجاور هنوز می‌فرستد — اتصال قطع می‌شود.
+class BodyTooLargeException implements Exception {
+  final bool fullyDrained;
+  const BodyTooLargeException([this.fullyDrained = true]);
+  @override
+  String toString() => 'حجم درخواست بیش از حد مجاز است';
+}
+
 /// سرور اتصال موبایل — فقط روی دسکتاپ (ویندوز) اجرا می‌شود
 class MobileLinkService {
   MobileLinkService._();
@@ -246,14 +256,53 @@ class MobileLinkService {
     req.response.close();
   }
 
+  /// SEC-003 — سقف دوم تخلیهٔ بدنه: تا این حد می‌خوانیم-می‌ریزیم تا کلاینت
+  /// خوش‌رفتار پاسخ 413 را ببیند؛ بیش از آن = متجاور → قطع اتصال
+  static const int _bodyDrainCapBytes = 32 * 1024 * 1024;
+
+  /// SEC-003 (v3.6.1) — خواندن بدنه با سقف واقعی بایت‌ها.
+  /// کد قبلی فقط Content-Length را در middleware می‌دید؛ با chunked (بدون
+  /// طول مشخص) سقف ۱۰ مگابایتی دور زده می‌شد و سرور بی‌نهایت می‌خواند.
+  /// پس از عبور از سقف: محتوا دور ریخته می‌شود (حافظه مقید) و استریم تا
+  /// انتها مصرف می‌شود تا پاسخ 413 تمیز به کلاینت خوش‌رفتار برسد؛
+  /// کلاینت متجاور (بیش از ۳۲MB) در catch گارد قطع می‌شود.
+  static Future<Map<String, dynamic>> readBody(Stream<List<int>> body) async {
+    final chunks = <List<int>>[];
+    var total = 0;
+    var over = false;
+    await for (final chunk in body) {
+      total += chunk.length;
+      if (!over && total > SecureChannel.maxMessageBytes) {
+        over = true;
+        chunks.clear(); // SEC-003 — حافظه مقید می‌ماند؛ فقط شمارش بایت
+        continue;
+      }
+      if (!over) chunks.add(chunk);
+    }
+    if (over) {
+      throw BodyTooLargeException(total <= _bodyDrainCapBytes);
+    }
+    final s =
+        utf8.decode([for (final c in chunks) ...c], allowMalformed: true);
+    return s.isEmpty
+        ? <String, dynamic>{}
+        : jsonDecode(s) as Map<String, dynamic>;
+  }
+
   static Future<Map<String, dynamic>> _body(HttpRequest req) async {
     try {
-      final s = await utf8.decoder.bind(req).join();
-      return s.isEmpty ? <String, dynamic>{} : jsonDecode(s) as Map<String, dynamic>;
+      return await readBody(req);
+    } on BodyTooLargeException {
+      rethrow; // _handle → 413
     } catch (_) {
       return <String, dynamic>{};
     }
   }
+
+  /// SEC-002 (v3.6.1) — توکن فقط از هدر پذیرفته می‌شود؛ خواندن query URL
+  /// خاموش شد (توکن در URL در لاگ سرور/history مرورگر/پروکسی‌ها می‌ماند)
+  static String tokenFromHeaders(HttpRequest req) =>
+      req.headers.value('x-jsh-token') ?? '';
 
   static void _handle(HttpRequest req) async {
     try {
@@ -277,7 +326,8 @@ class MobileLinkService {
       // ═══ فاز ۳ — جفت‌سازی امن نسخه ۲ (کد یک‌بارمصرف + ECDH) ═══
       if (path == '/api/session') {
         // فاز ۳ — گوشیِ جفت‌شدهِ قدیمی sid خودش را می‌گیرد (توکن اثبات مالکیت)
-        final t = req.uri.queryParameters['token'] ?? '';
+        // SEC-002 — توکن فقط از هدر x-jsh-token
+        final t = tokenFromHeaders(req);
         var found = '';
         _linkSessions.forEach((k, v) {
           if (found.isEmpty && v['token'] == t) found = k;
@@ -296,36 +346,87 @@ class MobileLinkService {
       if (path == '/api/pubkey') {
         return _json(req, 200, {'ok': true, 'pub': _pubB64()});
       }
-      if (path == '/api/handshake' && req.method == 'POST') return _handshake(req);
+      if (path == '/api/handshake' && req.method == 'POST') {
+        // SEC-003 — await (نه return) تا استثناهای مسیر واقعاً در catch پایین
+        // گرفته شوند؛ return future داخل try در تابع async از catch عبور می‌کند
+        await _handshake(req);
+        return;
+      }
       // ═══ فاز ۳ — مسیر رمزشده همه عملیات ═══
-      if (path == '/api/secure' && req.method == 'POST') return _secureEntry(req);
-      if (path == '/api/pair' && req.method == 'POST') return _pair(req);
-      // همه مسیرهای دیگر نیاز به توکن معتبر دارند
-      final token = req.uri.queryParameters['token'] ??
-          req.headers.value('x-jsh-token') ??
-          '';
+      if (path == '/api/secure' && req.method == 'POST') {
+        await _secureEntry(req);
+        return;
+      }
+      if (path == '/api/pair' && req.method == 'POST') {
+        await _pair(req);
+        return;
+      }
+      // همه مسیرهای دیگر نیاز به توکن معتبر دارند — SEC-002: فقط هدر
+      final token = tokenFromHeaders(req);
       if (!_tokens.contains(token)) {
         return _json(req, 401, {'ok': false, 'error': 'گوشی جفت‌سازی نشده است'});
       }
-      if (path == '/api/verify') return _verify(req);
-      if (path == '/api/status') return _status(req);
-      if (path == '/api/search') return _search(req);
-      if (path == '/api/attach' && req.method == 'POST') return _attach(req);
-      if (path == '/api/scan') return _scan(req);
+      if (path == '/api/verify') {
+        _verify(req); // sync — استثنا در catch می‌ماند
+        return;
+      }
+      if (path == '/api/status') {
+        _status(req); // sync
+        return;
+      }
+      if (path == '/api/search') {
+        await _search(req);
+        return;
+      }
+      if (path == '/api/attach' && req.method == 'POST') {
+        await _attach(req);
+        return;
+      }
+      if (path == '/api/scan') {
+        await _scan(req);
+        return;
+      }
       // نسخه ۳ — فاز ۴ (بند ۲۶): موتور سینک کامل ویندوز ↔ اندروید
-      if (path == '/api/sync/pull') return _syncPull(req);
-      if (path == '/api/sync/push' && req.method == 'POST') return _syncPush(req);
+      if (path == '/api/sync/pull') {
+        await _syncPull(req);
+        return;
+      }
+      if (path == '/api/sync/push' && req.method == 'POST') {
+        await _syncPush(req);
+        return;
+      }
       // نسخه ۳ — فاز ۴ (بند ۲۵): شمارش نصب یکسان از مرجع ویندوز
-      if (path == '/api/license') return _licenseInfo(req);
+      if (path == '/api/license') {
+        _licenseInfo(req); // sync
+        return;
+      }
       // نسخه ۳ — فاز ۴ (بند ۹): اسکنر هوشمند — رایانه → گوشی → رایانه
       if (path == '/api/scan_request' && req.method == 'POST') {
-        return _scanRequest(req);
+        await _scanRequest(req);
+        return;
       }
-      if (path == '/api/scan_pending') return _scanPending(req);
+      if (path == '/api/scan_pending') {
+        _scanPending(req); // sync
+        return;
+      }
       if (path == '/api/scan_result' && req.method == 'POST') {
-        return _scanResult(req);
+        await _scanResult(req);
+        return;
       }
       return _json(req, 404, {'ok': false, 'error': 'مسیر یافت نشد'});
+    } on BodyTooLargeException catch (e) {
+      // SEC-003 — بدنه chunked بیش‌حجم — سقف واقعی رعایت شد
+      _addLog('بدنه بیش‌حجم (chunked) از '
+          '${req.connectionInfo?.remoteAddress.address ?? '?'} رد شد');
+      if (e.fullyDrained) {
+        _json(req, 413,
+            {'ok': false, 'error': 'حجم درخواست بیش از حد مجاز است'});
+      } else {
+        // کلاینت متجاور — هنوز می‌فرستد؛ اتصال بدون پاسخ قطع می‌شود
+        try {
+          await req.response.detachSocket();
+        } catch (_) {}
+      }
     } catch (e) {
       _json(req, 500, {'ok': false, 'error': '$e'});
     }
@@ -335,22 +436,33 @@ class MobileLinkService {
   /// GET /api/sync/pull — کل جداول مرجع برای گوشی
   static Future<void> _syncPull(HttpRequest req) async {
     try {
-      final db = await Db.instance();
-      final tables = <String, List<Map<String, Object?>>>{};
-      for (final t in kSyncPullTablesServer) {
-        try {
-          tables[t] = await db.query(t);
-        } catch (_) {
-          tables[t] = [];
-        }
-      }
-      // تنظیمات — فقط کلیدهای مجاز سینک
-      final settings = await db.query('settings');
-      tables['settings'] = settings;
-      _json(req, 200, {'ok': true, 'tables': tables});
+      _json(req, 200, await syncPullPayload());
     } catch (e) {
       _json(req, 500, {'ok': false, 'error': '$e'});
     }
+  }
+
+  /// SEC-001 (v3.6.1) — ساخت payload pull با فیلتر امن — تک‌منبع مسیر
+  /// قدیمی و کانال امن:
+  /// ۱) جدول users هرگز به گوشی نمی‌رود (هش رمز و نمک‌ها — خروج از
+  ///    kSyncPullTablesServer)؛ ۲) settings فقط کلیدهای مجاز سینک را می‌فرستد
+  ///    (توکن لایسنس/HMAC و… در settings از فیلتر رد می‌شوند).
+  static Future<Map<String, Object?>> syncPullPayload() async {
+    final db = await Db.instance();
+    final tables = <String, Object?>{};
+    for (final t in kSyncPullTablesServer) {
+      try {
+        tables[t] = await db.query(t);
+      } catch (_) {
+        tables[t] = <Map<String, Object?>>[];
+      }
+    }
+    final settings = await db.query('settings');
+    tables['settings'] = [
+      for (final s in settings)
+        if (kSyncSettingKeys.contains('${s['key'] ?? ''}')) s,
+    ];
+    return {'ok': true, 'tables': tables};
   }
 
   /// POST /api/sync/push — ثبت idempotent ردیف‌های ساخته‌شده روی گوشی
@@ -803,18 +915,8 @@ class MobileLinkService {
   }
 
   static Future<Map<String, Object?>> _secureSyncPull() async {
-    final db = await Db.instance();
-    final tables = <String, Object?>{};
-    for (final t in kSyncPullTablesServer) {
-      try {
-        tables[t] = await db.query(t);
-      } catch (_) {
-        tables[t] = <Map<String, Object?>>[];
-      }
-    }
-    final settings = await db.query('settings');
-    tables['settings'] = settings;
-    return {'ok': true, 'tables': tables};
+    // SEC-001 — همان فیلتر امن مسیر قدیمی (users حذف + settings whitelist)
+    return syncPullPayload();
   }
 
   static Future<Map<String, Object?>> _secureSyncPush(
@@ -900,7 +1002,7 @@ class MobileLinkService {
   }
 
   /// جفت‌سازی — کد ۶ رقمی نمایش‌داده‌شده روی PC
-  static void _pair(HttpRequest req) async {
+  static Future<void> _pair(HttpRequest req) async {
     final b = await _body(req);
     final code = (b['pcCode'] ?? '').toString().trim();
     final name = (b['deviceName'] ?? 'گوشی').toString();
@@ -952,7 +1054,7 @@ class MobileLinkService {
   }
 
   /// جستجوی سفارش برای اسکن بارکد/QR — q = کد رسید/سریال/تلفن/نام
-  static void _search(HttpRequest req) async {
+  static Future<void> _search(HttpRequest req) async {
     final q = (req.uri.queryParameters['q'] ?? '').trim();
     if (q.isEmpty) return _json(req, 400, {'ok': false, 'error': 'عبارت جستجو خالی است'});
     final all = await TicketRepo.all();
@@ -980,7 +1082,7 @@ class MobileLinkService {
   }
 
   /// اسکن بارکد — میان‌بر همان جستجو با ثبت لاگ
-  static void _scan(HttpRequest req) async {
+  static Future<void> _scan(HttpRequest req) async {
     final q = (req.uri.queryParameters['q'] ?? '').trim();
     _addLog('اسکن از گوشی: $q');
     scanEvents.add(q); // v0.12.5 — برای فرم QR ویندوز
@@ -988,7 +1090,7 @@ class MobileLinkService {
   }
 
   /// آپلود عکس/سند برای اتچ سفارش — بدنه خام فایل با هدرهای نام و شناسه
-  static void _attach(HttpRequest req) async {
+  static Future<void> _attach(HttpRequest req) async {
     final ticketId = int.tryParse(req.uri.queryParameters['ticket'] ?? '');
     final note = (req.uri.queryParameters['note'] ?? '').trim();
     final filename = (req.headers.value('x-filename') ??
@@ -1026,7 +1128,24 @@ class MobileLinkService {
     _json(req, 200, {'ok': true, 'path': path});
   }
 
+  /// SEC-001 (v3.6.1) — کلیدهای مجاز settings در سینک — تک‌منبع سرور و گوشی
+  /// (سرویس گوشی هم از همین ثابت استفاده می‌کند تا هر دو طرف هم‌خوان بمانند)
+  static const List<String> kSyncSettingKeys = [
+    'name',
+    'address',
+    'phone',
+    'email',
+    'shop_ein',
+    'accessories_list',
+    'print_letterhead',
+    'pre_invoice_start',
+    'invoice_start',
+    'reminder_days',
+    'logo_note',
+  ];
+
   /// جداولی که سرور برای گوشی می‌فرستد — نسخه ۳ فاز ۴ (بند ۲۶)
+  /// SEC-001: جدول users حذف شد — هش رمز و نمک کاربران هرگز به گوشی نمی‌رود
   static const List<String> kSyncPullTablesServer = [
     'ticket_items',
     'payments',
@@ -1051,7 +1170,6 @@ class MobileLinkService {
     'warehouses',
     'cashboxes',
     'bank_accounts',
-    'users',
   ];
 
   /// کمکی HTTP برای SyncService — GET JSON با توکن

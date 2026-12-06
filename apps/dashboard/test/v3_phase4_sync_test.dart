@@ -29,20 +29,25 @@ class _FakePathProvider extends PathProviderPlatform {
   Future<String?> getApplicationDocumentsPath() async => '$base/docs';
 }
 
+// SEC-002 (v3.6.1) — توکن فقط از هدر x-jsh-token — قرارداد جدید
 Future<Map<String, dynamic>> _postJson(
-    int port, String path, Map<String, Object?> body) async {
+    int port, String path, Map<String, Object?> body,
+    {String token = ''}) async {
   final hc = HttpClient();
   final req = await hc.post('127.0.0.1', port, path);
   req.headers.contentType = ContentType.json;
+  if (token.isNotEmpty) req.headers.set('x-jsh-token', token);
   req.write(jsonEncode(body));
   final res = await req.close();
   final b = jsonDecode(await res.transform(utf8.decoder).join());
   return {'status': res.statusCode, 'body': b};
 }
 
-Future<Map<String, dynamic>> _getJson(int port, String path) async {
+Future<Map<String, dynamic>> _getJson(int port, String path,
+    {String token = ''}) async {
   final hc = HttpClient();
   final req = await hc.get('127.0.0.1', port, path);
+  if (token.isNotEmpty) req.headers.set('x-jsh-token', token);
   final res = await req.close();
   final b = jsonDecode(await res.transform(utf8.decoder).join());
   return {'status': res.statusCode, 'body': b};
@@ -79,7 +84,7 @@ void main() {
   });
 
   test('بند ۲۵ — جفت‌سازی گوشی شمارش نصب را یکتا بالا می‌برد', () async {
-    final r = await _getJson(port, '/api/license?token=$token');
+    final r = await _getJson(port, '/api/license', token: token);
     expect(r['body']['ok'], isTrue);
     expect(r['body']['installCount'], greaterThanOrEqualTo(1),
         reason: 'ویندوز + گوشی جفت‌شده حداقل ۲ دستگاه یکتا هستند');
@@ -101,14 +106,16 @@ void main() {
       'note': '',
       'created_at': '2026-11-30T10:00:00.000',
     };
-    final r1 = await _postJson(port, '/api/sync/push?token=$token',
+    final r1 = await _postJson(port, '/api/sync/push',
+        token: token,
         {'rows': {'customers': [row]}});
     expect(r1['status'], 200);
     final sid1 = r1['body']['ids']['customers']['1'] as int;
     expect(sid1, greaterThan(0));
 
     // پوش دوباره با همان uuid — همان ردیف، بدون تکرار
-    final r2 = await _postJson(port, '/api/sync/push?token=$token',
+    final r2 = await _postJson(port, '/api/sync/push',
+        token: token,
         {'rows': {'customers': [
           {...row, 'phone': '09357778899'}
         ]}});
@@ -126,7 +133,8 @@ void main() {
   test('بند ۲۶ — نگاشت FK: سفارش گوشی به مشتریِ سرور وصل می‌شود', () async {
     final custUuid = SyncService.newClientUuid();
     final ticketUuid = SyncService.newClientUuid();
-    final r = await _postJson(port, '/api/sync/push?token=$token', {
+    final r = await _postJson(port, '/api/sync/push',
+        token: token, {
       'rows': {
         'customers': [
           {
@@ -189,7 +197,7 @@ void main() {
 
   test('بند ۲۶ — pull کامل: ردیف‌های سرور جایگزین گوشی می‌شوند و اندازه رکورد درست است',
       () async {
-    final r = await _getJson(port, '/api/sync/pull?token=$token');
+    final r = await _getJson(port, '/api/sync/pull', token: token);
     expect(r['status'], 200);
     final tables = r['body']['tables'] as Map<String, dynamic>;
     expect(tables.containsKey('customers'), isTrue);
@@ -200,9 +208,17 @@ void main() {
         .where((c) => (c as Map)['name'] == 'پذیرش از گوشی')
         .toList();
     expect(custs, isNotEmpty);
-    // تنظیمات فقط کلیدهای مجاز را می‌آورد — فیلد تستی بیرونی نمی‌آید
-    final s = (tables['settings'] as List);
-    expect(s, isNotEmpty);
+    // SEC-001 (v3.6.1) — تنظیمات فقط کلیدهای مجاز را می‌آورد؛ کلید حساس
+    // (مثل license_hmac) هرگز از سرور بیرون نمی‌رود
+    await SettingsRepo.set('name', 'فروشگاه سینک گارد');
+    await SettingsRepo.set('license_hmac', 'SECRET-XYZ-حساس');
+    final r2 = await _getJson(port, '/api/sync/pull', token: token);
+    expect(r2['status'], 200);
+    final s = ((r2['body']['tables'])['settings']) as List;
+    final sKeys = s.map((e) => '${(e as Map)['key']}').toSet();
+    expect(sKeys, contains('name'));
+    expect(sKeys, isNot(contains('license_hmac')),
+        reason: 'SEC-001 — کلید حساس نباید در سینک برود');
   });
 
   test('بند ۲۶ — سناریوی کامل SyncService: stamp → push → pull بدون گم شدن', () async {
@@ -251,25 +267,27 @@ void main() {
   });
 
   test('بند ۹ — درخواست اسکن رایانه → گوشی نتیجه برمی‌گرداند', () async {
-    final req = await _postJson(port, '/api/scan_request?token=$token',
+    final req = await _postJson(port, '/api/scan_request',
+        token: token,
         {'mode': 'barcode'});
     expect(req['status'], 200);
     expect(req['body']['request']['mode'], 'barcode');
 
     // گوشی درخواست را می‌بیند
-    final pend = await _getJson(port, '/api/scan_pending?token=$token');
+    final pend = await _getJson(port, '/api/scan_pending', token: token);
     expect(pend['body']['request'], isNotNull);
 
     // گوشی نتیجه می‌فرستد — استریم سمت PC تحویل می‌گیرد
     final got = MobileLinkService.scanEvents.stream.first;
-    final res = await _postJson(port, '/api/scan_result?token=$token',
+    final res = await _postJson(port, '/api/scan_result',
+        token: token,
         {'value': 'RCP-14050909-100'});
     expect(res['status'], 200);
     final value = await got.timeout(const Duration(seconds: 5));
     expect(value, 'RCP-14050909-100');
 
     // پس از نتیجه، درخواست پاک می‌شود
-    final pend2 = await _getJson(port, '/api/scan_pending?token=$token');
+    final pend2 = await _getJson(port, '/api/scan_pending', token: token);
     expect(pend2['body']['request'], isNull);
   });
 }

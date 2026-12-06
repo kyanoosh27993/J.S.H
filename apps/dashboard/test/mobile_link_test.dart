@@ -72,13 +72,20 @@ void main() {
     expect(MobileLinkService.state.value.devices, contains('گوشی تست'));
   });
 
-  test('verify با توکن پاسخ می‌دهد — مسیر بدون توکن 401', () async {
+  test('verify — SEC-002: توکن در هدر ۲۰۰؛ توکن در URL دیگر ۴۰۱', () async {
     final hc = HttpClient();
     var req = await hc.get('127.0.0.1', port, '/api/verify');
     var res = await req.close();
     expect(res.statusCode, 401);
     await res.drain();
+    // مسیر قدیمی (توکن در query) خاموش شده — حتی با توکن معتبر رد می‌شود
     req = await hc.get('127.0.0.1', port, '/api/verify?token=$token');
+    res = await req.close();
+    expect(res.statusCode, 401, reason: 'SEC-002 — توکن در URL پذیرفته نمی‌شود');
+    await res.drain();
+    // قرارداد جدید — هدر x-jsh-token
+    req = await hc.get('127.0.0.1', port, '/api/verify');
+    req.headers.set('x-jsh-token', token);
     res = await req.close();
     expect(res.statusCode, 200);
     await res.drain();
@@ -109,8 +116,8 @@ void main() {
     await TicketRepo.insert(ticket);
 
     final hc = HttpClient();
-    final req = await hc.get(
-        '127.0.0.1', port, '/api/scan?token=$token&q=RCP-MOB-TEST');
+    final req = await hc.get('127.0.0.1', port, '/api/scan?q=RCP-MOB-TEST');
+    req.headers.set('x-jsh-token', token); // SEC-002 — توکن در هدر
     final res = await req.close();
     expect(res.statusCode, 200);
     final body = jsonDecode(await res.transform(utf8.decoder).join())
@@ -130,7 +137,8 @@ void main() {
         List.generate(512, (i) => (i * 7) % 256); // فایل آزمایشی غیرخالی
     final hc = HttpClient();
     final req = await hc.post('127.0.0.1', port,
-        '/api/attach?token=$token&ticket=$tid&note=تست%20گوشی');
+        '/api/attach?ticket=$tid&note=تست%20گوشی');
+    req.headers.set('x-jsh-token', token); // SEC-002 — توکن در هدر
     req.headers.set('x-filename', 'mob_test.jpg');
     req.headers.contentLength = bytes.length;
     req.add(bytes);

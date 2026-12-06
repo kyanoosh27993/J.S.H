@@ -39,6 +39,14 @@ class ServiceGuard {
       }
       throw ServicePermissionException(permKey, label);
     }
+    // RT-008 — نشست باید زنده و فعال باشد؛ کاربر حذف‌شده/غیرفعال = بستن فوری
+    if (!await AppSession.I.revalidateSession()) {
+      try {
+        await AuditRepo.log('perm_denied_service',
+            '$label — نشست نامعتبر (کاربر غیرفعال/حذف‌شده) رد شد — RT-008');
+      } catch (_) {}
+      throw ServicePermissionException(permKey, label);
+    }
     if (user.can(permKey)) return; // قانون ۱۴: admin/سازنده همیشه باز
     await AuditRepo.log(
         'perm_denied_service',
@@ -61,6 +69,10 @@ class ServiceGuard {
     }
     if (SupervisorService.active) return;
     if (user.role == 'creator') return; // سازنده هم‌ارز سوپروایزر (قاعده ۱۲)
+    // RT-008 — نشست نامعتبر (غیرفعال/حذف‌شده) = رد فوری
+    if (!await AppSession.I.revalidateSession()) {
+      throw ServicePermissionException('supervisor', label);
+    }
     await AuditRepo.log('perm_denied_service',
         '$label — بدون حالت سوپروایزر برای ${user.username} رد شد',
         userId: user.id);

@@ -44,6 +44,7 @@ class LicenseV2Service {
             .toIso8601String();
     await LicenseRepo.save(state);
     await LicenseIntegrity.write();
+    _entitlementCache = null; // RT-007 — فعال‌سازی تازه بی‌درنگ اثر می‌کند
     await SettingsRepo.set('last_seen_mirror', state.lastSeenDate);
     await AuditRepo.log(
         'activation_v2_success',
@@ -72,6 +73,20 @@ class LicenseV2Service {
 
   /// کنترل امکانات (Feature Entitlement) — هسته‌ها همیشه باز؛
   /// امکانات تجاری جدید فقط با نسخه مجاز باز می‌شوند.
+  ///
+  /// RT-007 (v3.6.1) — entitlement دیگر از settings خوانده نمی‌شود:
+  /// توکن ذخیره‌شده هر بار (با کش ۳۰ ثانیه‌ای) از نظر امضای Ed25519،
+  /// انقضا و اثر انگشت دستگاه راستی‌آزمایی می‌شود و نسخه از خود توکنِ
+  /// امضاشده در می‌آید. ویرایش دستی ردیف‌های license_v2_* در بانک
+  /// دیگر هیچ امکاناتی باز نمی‌کند.
+  /// کش: (زمان بررسی، توکن، نسخهٔ تأییدشده)
+  static (DateTime, String, String)? _entitlementCache;
+
+  /// فقط تست — بازنویسی نسخه برای گیت امکانات (الگوی صریح بای‌پس تست‌ها —
+  /// مثل ServiceGuard.testUnauthenticatedBypass). در برنامه واقعی هرگز
+  /// ست نمی‌شود؛ entitlement فقط از توکن امضاشده می‌آید (RT-007).
+  static String? testEntitlementOverride;
+
   static Future<bool> featureAllowed(String feature) async {
     // هسته برنامه — همیشه مجاز (قابلیت‌های موجود حفظ می‌شوند)
     const coreFeatures = {
@@ -79,13 +94,55 @@ class LicenseV2Service {
       'accounting', 'thermal_print', 'manager_stats',
     };
     if (coreFeatures.contains(feature)) return true;
-    final edition = await SettingsRepo.get('license_v2_edition');
-    if (edition.isEmpty) return false; // مسیر قدیمی: امکانات جدید بسته
-    return l2.LicenseEntitlement(edition).has(feature);
+
+    // فقط تست — بازنویسی صریح نسخه
+    final override = testEntitlementOverride;
+    if (override != null && override.isNotEmpty) {
+      return l2.LicenseEntitlement(override).has(feature);
+    }
+
+    final token = (await SettingsRepo.get('license_v2_token')).trim();
+    final editionSetting = await SettingsRepo.get('license_v2_edition');
+    if (token.isEmpty) {
+      // مسیر قدیمی/حذف‌شده — امضایی برای راستی‌آزمایی نیست؛
+      // نسخه ثبت‌شده بدون توکن = نشانه دستکاری → امکانات بسته (RT-007)
+      if (editionSetting.isNotEmpty) {
+        await AuditRepo.log(
+            'license_v2_tamper_suspect',
+            'نسخه لایسنس بدون توکن معتبر ثبت شده — امکانات بسته (RT-007)');
+      }
+      return false;
+    }
+
+    // کش ۳۰ ثانیه‌ای — امضای همین توکن تازه بررسی شده است
+    final cached = _entitlementCache;
+    if (cached != null &&
+        cached.$2 == token &&
+        DateTime.now().difference(cached.$1) < const Duration(seconds: 30)) {
+      return l2.LicenseEntitlement(cached.$3).has(feature);
+    }
+
+    // راستی‌آزمایی کامل: امضا + انقضا + اثر انگشت دستگاه — مرجع = توکن
+    final state = await LicenseRepo.load();
+    final (payload, err) = await l2.LicenseV2Verifier.verify(
+      token,
+      expectedFingerprint: state.fingerprint,
+    );
+    if (payload == null) {
+      _entitlementCache = null;
+      await AuditRepo.log(
+          'license_v2_recheck',
+          'توکن نسخه ۲ معتبر نیست (${err.isEmpty ? "بدون جزئیات" : err}) '
+          '— امکانات بسته (RT-007)');
+      return false;
+    }
+    _entitlementCache = (DateTime.now(), token, payload.edition);
+    return l2.LicenseEntitlement(payload.edition).has(feature);
   }
 
   /// ابطال محلی (برای پشتیبانی) — توکن پاک می‌شود و برنامه به مسیر قدیمی برمی‌گردد
   static Future<void> revokeLocal() async {
+    _entitlementCache = null; // RT-007 — ابطال بی‌درنگ اثر می‌کند
     await SettingsRepo.set('license_v2_token', '');
     await SettingsRepo.set('license_v2_lid', '');
     await SettingsRepo.set('license_v2_edition', '');

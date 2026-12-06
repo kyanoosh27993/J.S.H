@@ -1,7 +1,12 @@
 ## پرامپت 3.6.1 — اجرای ROADMAP_36 فاز به فاز (۱۴۰۵/۰۹/۱۵ — دستور صاحب برنامه: «شروع کن و خودت مولد و راهنما را آماده کن»)
 درخواست: شروع v3.6.1 از فاز ۱ ROADMAP_36 + آماده‌سازی خودکار مولد keystore و راهنمای فارسی برای REL-001 (درخواست صریح صاحب برنامه). توکن‌های جدید گیت‌هاب از صاحب برنامه دریافت شد (sn.txt).
 نقشه: [docs/v3/ROADMAP_36.md](../v3/ROADMAP_36.md) — گیت‌ها: [RELEASE_GATES_36.md](../v3/RELEASE_GATES_36.md) — قرارداد: [FINANCIAL_DOMAIN_CONTRACT.md](../v3/FINANCIAL_DOMAIN_CONTRACT.md)
-- [ ] فاز ۱ امنیت — RT-003 fail-closed ServiceGuard + SEC-001/002/003/005 + RBAC-002 + RT-008
+- [x] فاز ۱ امنیت — RT-003 fail-closed ServiceGuard + SEC-001/002/003/005 + RBAC-002 + RT-008
+      (RT-003: b2f55ae | فاز ۱: SEC-001 سینک بدون users + settings whitelist — SEC-002 توکن فقط هدر —
+      SEC-003 سقف واقعی بدنه chunked با drain محدود — SEC-005 سوپروایزر PBKDF2 هم‌رمز — RBAC-002 بستن
+      خود-ارتقا در UserRepo — RT-007 entitlement از توکن امضاشده — RT-008 revalidate نشست (بستن فوری +
+      اعمال تغییر نقش بدون restart) — گارد: test/v3_6_1_phase1_security_test.dart ۲۰ تست + به‌روزرسانی
+      قرارداد تست‌های mobile_link/v3_phase4_sync به هدر-token)
 - [ ] فاز ۲ مالی اتمیک — RT-001/FIN-002 تراکنش‌دار کردن ۵ مسیر + RT-002 client_uuid+debounce + FIN-009 پست تخفیف + FIN-008/010/011 + FIN-003
 - [ ] فاز ۳ RBAC سرویس‌لایه — RBAC-001 پوشش همه entry-pointها + RBAC-003/004 تک‌منبع رجیستری
 - [ ] فاز ۴ DB/Restore — DB-003 finally + DB-004/005/009 + DB-011 schema_migrations

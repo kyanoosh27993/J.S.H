@@ -10,6 +10,7 @@ import 'package:jsh_service_dashboard/core/db/db.dart';
 import 'package:jsh_service_dashboard/core/repos.dart';
 import 'package:jsh_service_dashboard/core/repos_accounting.dart';
 import 'package:jsh_service_dashboard/core/services/assistant_registry.dart';
+import 'package:jsh_service_dashboard/core/services/license_v2_service.dart';
 import 'package:jsh_service_dashboard/core/services/sensitive_op_pin.dart';
 
 class _FakePP extends PathProviderPlatform {
@@ -49,17 +50,23 @@ void main() {
   });
 
   test('۲ — با نسخه advanced: رمز دوم فعال و گارد حذف کار می‌کند', () async {
-    await SettingsRepo.set('license_v2_edition', 'advanced');
-    expect(await SensitiveOpPin.featureAvailable(), isTrue);
-    expect(await SensitiveOpPin.setPin('123456'), isNull);
-    expect(await SensitiveOpPin.isEnabled(), isTrue);
-    expect(await SensitiveOpPin.verify('123456'), isTrue);
-    expect(await SensitiveOpPin.verify('999999'), isFalse);
-    // گارد روی deleteFully — فاکتور بی‌اثر، فقط گارد رمز
-    final err = await InvoiceRepo.deleteFully(999999);
-    expect(err, contains('رمز دوم'));
-    final err2 = await InvoiceRepo.deleteFully(999999, sensitivePin: '999999');
-    expect(err2, contains('رمز دوم'));
+    // RT-007 (v3.6.1) — entitlement فقط از توکن امضاشده می‌آید؛ بازنویسی
+    // نسخه برای تست فقط با فلگ صریح testEntitlementOverride (نه دستکاری settings)
+    LicenseV2Service.testEntitlementOverride = 'advanced';
+    try {
+      expect(await SensitiveOpPin.featureAvailable(), isTrue);
+      expect(await SensitiveOpPin.setPin('123456'), isNull);
+      expect(await SensitiveOpPin.isEnabled(), isTrue);
+      expect(await SensitiveOpPin.verify('123456'), isTrue);
+      expect(await SensitiveOpPin.verify('999999'), isFalse);
+      // گارد روی deleteFully — فاکتور بی‌اثر، فقط گارد رمز
+      final err = await InvoiceRepo.deleteFully(999999);
+      expect(err, contains('رمز دوم'));
+      final err2 = await InvoiceRepo.deleteFully(999999, sensitivePin: '999999');
+      expect(err2, contains('رمز دوم'));
+    } finally {
+      LicenseV2Service.testEntitlementOverride = null; // بازگردانی پیش‌فرض
+    }
   });
 
   test('۳ — پک دستیار v3: شش اکشن ثبت و اجرا می‌شوند', () async {

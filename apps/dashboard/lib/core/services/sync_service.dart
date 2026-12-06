@@ -54,6 +54,9 @@ const List<String> kSyncPushTables = [
 ];
 
 /// جداولی که کامل از PC کشیده می‌شوند (PC مرجع) — ترتیب حذف فرزند→والد
+/// SEC-001 (v3.6.1): جدول users حذف شد — سرور دیگر users نمی‌فرستد و گوشی
+/// هم دیگر users خود را در pull پاک نمی‌کند (ورود محلی گوشی سالم می‌ماند
+/// و هش رمز کاربران PC هرگز به گوشی نمی‌رسد)
 const List<String> kSyncPullTables = [
   'ticket_items',
   'payments',
@@ -78,23 +81,12 @@ const List<String> kSyncPullTables = [
   'warehouses',
   'cashboxes',
   'bank_accounts',
-  'users',
 ];
 
-/// کلیدهای تنظیمات که از PC به گوشی می‌آیند (سربرگ/لوازم/شروع شماره‌ها و…)
-const List<String> kSyncSettingKeys = [
-  'name',
-  'address',
-  'phone',
-  'email',
-  'shop_ein',
-  'accessories_list',
-  'print_letterhead',
-  'pre_invoice_start',
-  'invoice_start',
-  'reminder_days',
-  'logo_note',
-];
+/// کلیدهای تنظیمات که از PC به گوشی می‌آیند — SEC-001: تک‌منبع در
+/// MobileLinkService.kSyncSettingKeys (سرور فقط همین‌ها را می‌فرستد؛
+/// فیلتر گوشی لایه دوم دفاعی است)
+const List<String> kSyncSettingKeys = MobileLinkService.kSyncSettingKeys;
 
 class SyncService {
   SyncService._();

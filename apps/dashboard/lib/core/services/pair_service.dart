@@ -151,7 +151,9 @@ class PairService {
       return const PairResult(ok: false, error: 'گوشی هنوز جفت نشده است');
     }
     try {
-      final r = await _get('http://$h/api/verify?token=$t');
+      // SEC-002 (v3.6.1) — توکن از هدر x-jsh-token ارسال می‌شود، نه در URL
+      final r = await _get('http://$h/api/verify',
+          headers: {'x-jsh-token': t});
       if (r['status'] != 200) {
         return const PairResult(
             ok: false,
@@ -264,7 +266,9 @@ class PairService {
     // فاز ۳ — خودراه‌اندازی: گوشیِ جفت‌شدهِ قدیمی sid خودش را می‌گیرد
     if (sid.isEmpty) {
       try {
-        final r = await _get('http://${normalizeHost(h)}/api/session?token=$t');
+        // SEC-002 (v3.6.1) — توکن از هدر، نه در URL
+        final r = await _get('http://${normalizeHost(h)}/api/session',
+            headers: {'x-jsh-token': t});
         sid = '${r['body']['sid'] ?? ''}';
         if (sid.isNotEmpty) {
           await SettingsRepo.set('mobile_link_sid', sid);
@@ -323,9 +327,11 @@ class PairService {
   }
 
   // ── کلاینت HTTP کمکی ──
-  static Future<Map<String, dynamic>> _get(String url) async {
+  static Future<Map<String, dynamic>> _get(String url,
+      {Map<String, String> headers = const {}}) async {
     final hc = HttpClient()..connectionTimeout = const Duration(seconds: 6);
     final req = await hc.getUrl(Uri.parse(url));
+    headers.forEach((k, v) => req.headers.set(k, v));
     final res = await req.close();
     final body = jsonDecode(await res.transform(utf8.decoder).join());
     return {'status': res.statusCode, 'body': body};
