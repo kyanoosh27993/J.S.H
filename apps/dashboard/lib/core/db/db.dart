@@ -641,17 +641,10 @@ class Db {
       'customers': ['synced'],
       'devices': ['synced'],
       'tickets': ['synced'],
-      'ticket_items': ['synced'],
-      'payments': ['synced', 'op_id'],
+      'ticket_items': ['synced', 'user_id'],
+      'payments': ['synced', 'op_id', 'user_id', 'dest_kind', 'dest_id', 'dest_name', 'fish_no'],
       'reminders': ['synced'],
       'account_ops': ['synced'],
-      'ticket_items': [
-        'user_id',
-      ],
-      // v2.2 — مقصد دقیق واریز (کدام صندوق/پوز/بانک)
-      'payments': [
-        'dest_id',
-      ],
       'tickets': [
         'created_by',
         'assigned_to',
@@ -662,22 +655,12 @@ class Db {
         'user_id',
         'assigned_to',
       ],
-      'payments': [
-        'user_id',
-        // v2.2 — مقصد دقیق واریز (کدام صندوق/پوز/بانک) + شماره فیش
-        'dest_kind',
-        'dest_id',
-        'dest_name',
-        'fish_no',
-      ],
-      // فاز ۵b — بند ۱۲: هزینه/خسارت/کاربر خسارت روی فاکتور (سود خالص)
+      // نسخه ۴ — فاز ۲: برگشت از فروش — ارزش اقلام برگشتی و وجه بازگشتی
+      // فاز ۵b — هزینه/خسارت/کاربر خسارت (ادغام DB-002 — کلید تکراری حذف شد)
       'invoices': [
         'cost',
         'damage',
         'damage_user',
-      ],
-      // نسخه ۴ — فاز ۲: برگشت از فروش — ارزش اقلام برگشتی و وجه بازگشتی
-      'invoices': [
         'returned',
         'refunded',
       ],

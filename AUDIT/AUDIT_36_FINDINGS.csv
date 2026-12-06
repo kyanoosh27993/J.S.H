@@ -1,0 +1,43 @@
+ID,Title,Severity,Confidence,Domain,File(s),Status
+RT-001,Financial paths outside db.transaction,P0,Confirmed,FINANCE,repos_accounting.dart/repos.dart,Open->ROADMAP v3.6.1
+RT-002,Double-submit without idempotency desktop,P0,Confirmed,FINANCE,purchase_page/cash_ops_page,Open->ROADMAP v3.6.1
+RT-003,ServiceGuard bypass when user null,P0,Confirmed,RBAC,service_guard.dart,Open->ROADMAP v3.6.1
+RT-004/ARC-003,Double cancel duplicates reversal,P1,Confirmed,FINANCE,repos.dart cancel,Deferred v3.6.1 (needs contract-aligned tests)
+FIN-007,Deposit with null dest never reaches cashbox,P1,Confirmed,FINANCE,PaymentRepo.insert,Deferred v3.6.1
+DB-001,Duplicate intCols keys: synced/op_id never created,P1,Confirmed,DB,db.dart intCols,Fixed v3.6.0 (merged)
+DB-002,Duplicate invoices keys: cost/damage missing on legacy,P1,Confirmed,DB,db.dart intCols,Fixed v3.6.0 (merged)
+DB-007,client_uuid without unique index,P2,Confirmed,DB,db.dart,Fixed v3.6.0 (partial unique idx)
+DB-008,purchase_invoices.number not unique,P3,Confirmed,DB,db.dart,Fixed v3.6.0 (unique idx)
+DB-003,PRAGMA foreign_keys OFF without finally,P1,Confirmed,DB,sync_service/mobile_link_service,Open->ROADMAP v3.6.1
+DEV-001,INTERNET permission missing in release,P0-functional,Confirmed,PLATFORM,AndroidManifest.xml,Fixed v3.6.0
+FIN-009,Sale discount never posted to ledger; 3 views disagree,P1,Confirmed,FINANCE,repos.dart applyDiscount/reports,Open->ROADMAP v3.6.1
+FIN-002/ARC-001,Multi-table finance ops outside transaction,P1,Confirmed,FINANCE,repos_accounting.dart,Open->ROADMAP v3.6.1
+SEC-001,Sync pulls users+settings (hash/tokens),P1,Confirmed,SECURITY,mobile_link_service.dart,Open->ROADMAP v3.6.1
+SEC-002,Legacy HTTP path token-in-URL,P1,Confirmed,SECURITY,mobile_link_service.dart,Open->ROADMAP v3.6.1
+SEC-006,License v1 HMAC key+generate in client,P1,Confirmed,SECURITY,activation_core.dart,Open->ROADMAP v3.6.1
+RBAC-001,Service layer lacks guards (2 call sites),P1,Confirmed,RBAC,service_guard.dart+repos,Open->ROADMAP v3.6.1
+RT-007/RT-008,License entitlement from settings / stale session,P1,Confirmed,SECURITY,license_v2_service/auth_service,Open->ROADMAP v3.6.1
+AI-001,Number resolver hijacks date/amount queries,P1,Confirmed,ASSISTANT,assistant_resolve.dart,Open->ROADMAP v3.6.1
+AI-003,Assistant RBAC keys legacy page.*,P1,Confirmed,ASSISTANT,assistant_service.dart,Open->ROADMAP v3.6.1
+AI-005,No audit trail for assistant,P1,Confirmed,ASSISTANT,assistant_service.dart,Open->ROADMAP v3.6.1
+UX-101,تومان تومان in purchase PDF,Med,Confirmed,PRINT,pdf_service.dart,Fixed v3.6.0
+PROD-003,Deliver from any status,High,Confirmed,PRODUCT,delivery_service.dart,Deferred v3.6.1 (needs contract-aligned tests)
+PROD-001,Sell beyond stock clamps to zero,High,Confirmed,PRODUCT,warehouse_item_picker.dart,Open->ROADMAP v3.6.1
+PERF-001,Missing hot-path indexes,High,Confirmed,PERF,db.dart/repos,Open->ROADMAP v3.6.1
+REL-001,APK signed with debug key,Critical,Confirmed,RELEASE,build.gradle.kts,Open->ROADMAP v3.6.1 (needs owner keystore)
+REL-003,Actions not SHA-pinned,High,Confirmed,RELEASE,workflows,Open->ROADMAP v3.6.1
+QA-001,E2E env-gated no-op in CI,High,Confirmed,QA,manual_first_user_flow_test,Open->ROADMAP v3.6.1
+FIN-005,COGS vs profit inconsistent report,P2,Confirmed,FINANCE,reports_page,Open->ROADMAP
+FIN-008,ref_id cross-table collision on op delete,P2,Confirmed,FINANCE,cash_ops_page,Open->ROADMAP
+FIN-010,Stale cashbox formula + no receive cap,P2,Confirmed,FINANCE,cash_ops_page,Open->ROADMAP
+FIN-011,deleteFully leaves financial traces,P2,Confirmed,FINANCE,repos.dart deleteFully,Open->ROADMAP v3.6.1
+SEC-003,Unbounded chunked upload,P2,Confirmed,SECURITY,mobile_link_service,Open->ROADMAP
+SEC-005,Supervisor SHA-256 + memory lock,P2,Confirmed,SECURITY,supervisor_service,Open->ROADMAP
+SEC-004,Raw exception to client,P3,Confirmed,SECURITY,mobile_link_service,Deferred v3.6.1 (error-message contract tests)
+DB-004,DB-005 DB-006 DB-009,Restore robustness cluster,P2,Confirmed,DB,backup_service,Open->ROADMAP
+UX-102..109,UX/print cluster,Med,Confirmed,PRINT,print_form_service etc,Open->ROADMAP
+AI-002 AI-004 AI-006 AI-007 AI-008,Assistant safety cluster,Med,Confirmed,ASSISTANT,assistant_*,Open->ROADMAP
+PROD-002 PROD-004..010,Product cluster,Med,Confirmed,PRODUCT,ticket_detail/warranty,Open->ROADMAP
+PERF-002..008,Performance cluster,High/Med,Confirmed,PERF,sync/export/startup,Open->ROADMAP
+REL-002..008,Release hardening cluster,Med,Confirmed,RELEASE,build.yml/iss,Open->ROADMAP
+DEV-002..010,Platform cluster,Med,Confirmed,PLATFORM,gradle/manifest/runner,Open->ROADMAP (owner keystore needed for DEV-002)

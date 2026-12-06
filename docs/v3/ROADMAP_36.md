@@ -1,0 +1,11 @@
+# ROADMAP v3.6.1 (باقیمانده یافته‌های ممیزی — مالکیت و ترتیب)
+- فاز 1 امنیت (P1): SEC-001 whitelist pull، SEC-002 خاموشی legacy path، SEC-003 سقف stream، SEC-005 PBKDF2+قفل پایدار، RT-003 fail-closed ServiceGuard، RBAC-002 گارد نقش، RT-008 re-validate نشست
+- فاز 2 مالی اتمیک: RT-001/FIN-002 transactionدار کردن ۵ مسیر، RT-002 client_uuid+debounce، FIN-009 پست تخفیف، FIN-010/FIN-011/FIN-008، FIN-003 باقیمانده سربار
+- فاز 3 RBAC سرویس‌لایه: RBAC-001 پوشش همه entry-point ها + تست deny، RBAC-003/004 تک‌منبع رجیستری
+- فاز 4 DB/Restore: DB-003 finally، DB-004 دو مرحله‌ای rename، DB-005 سازگاری، DB-009 abort، DB-011 schema_migrations
+- فاز 5 UX/چاپ: UX-102 صفحات چندگانه، UX-103/104/106/107/109
+- فاز 6 دستیار: AI-001 گیت فعل چاپ، AI-003/004/005/006/007/008
+- فاز 7 کارایی: PERF-001..008 (ایندکس‌ها اول)
+- فاز 8 ریلیز: REL-001 keystore سازنده (نیاز صاحب برنامه)، REL-002 امضا، REL-003 پین SHA، REL-005 checksum/SBOM، REL-006 پین Flutter، REL-007 needs
+- فاز 9 محصول: PROD-001/002/004/005/006/009/010
+- نیاز صاحب برنامه: keystore اندروید، تصمیم وضعیت cancelled، امضای مشتری واقعی یا حذف ادعا

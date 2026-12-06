@@ -56,4 +56,6 @@
             <data android:mimeType="text/plain"/>
         </intent>
     </queries>
+    <!-- v3.6 — DEV-001: جفت‌سازی/سینک/چاپ TCP در بیلد release -->
+    <uses-permission android:name="android.permission.INTERNET" />
 </manifest>

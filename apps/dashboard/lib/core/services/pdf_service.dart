@@ -456,7 +456,7 @@ class PdfService {
           children: [
             pw.Text(label,
                 style: pw.TextStyle(font: boldFont, fontSize: 10)),
-            pw.Text('${moneyToman(value)} تومان',
+            pw.Text('${money(value)} تومان',
                 style: pw.TextStyle(font: regularFont, fontSize: 10)),
           ],
         ),

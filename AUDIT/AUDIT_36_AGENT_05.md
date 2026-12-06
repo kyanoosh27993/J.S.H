@@ -1,0 +1,4 @@
+# AUDIT_36_AGENT_05 — DBA/بک‌آپ
+ابزار: Agent/Explore (ZCode) — مدل یکسان در نشست ایزوله (اعلام صادقانه سند مادر §۳) — commit مبنا f0fd9cc — ۲۰۲۶/۱۲/۰۶
+## یافته‌ها (خلاصه؛ متن کامل گزارش هر عامل در نشست هماهنگ‌کننده ثبت است)
+DB-001 کلید تکراری payments/ticket_items → synced هرگز ساخته نمی‌شود (High — رفع شد v3.6) | DB-002 کلید تکراری invoices → cost/damage روی قدیمی‌ها نمی‌آید (High — رفع شد v3.6) | DB-003 PRAGMA foreign_keys OFF بدون finally (High) | DB-004 بازیابی delete→rename پنجره از دست رفتن (Medium) | DB-005 بدون چک سازگاری نسخه بک‌آپ (Medium) | DB-006 WAL ادعا/تنظیم نمی‌شود (Medium) | DB-007 client_uuid بدون unique (Medium — رفع شد v3.6 ایندکس‌ها) | DB-008 شماره خرید بی‌قید (Low — رفع شد v3.6) | DB-009 بک‌آپ اضطراری swallow (Medium) | DB-010 بازیابی بدون قفل جهانی (Low) | DB-011 بدون schema_migrations (Info) | DB-012 مانیفست entry-missing (Low) | سالم: staging verify، VACUUM INTO، SafePath

@@ -64,6 +64,7 @@ class DeliveryService {
     Ticket t, {
     required DeliveryDecision decision,
   }) async {
+
     final me = AppSession.I.currentUser;
     final userId = me?.id ?? 0;
     final remaining = await remainingOf(t);
