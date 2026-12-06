@@ -190,13 +190,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # پوشه اختصاصی — «assets» هم‌نام پوشه دارایی‌های خود مخزن است
           gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" \
-            --dir assets --clobber
-          ls -la assets
+            --dir release-assets --clobber
+          ls -la release-assets
       - name: محاسبه sha256 همه دارایی‌ها
         run: |
-          cd assets
-          sha256sum * > "../JSH-checksums-$GITHUB_REF_NAME.sha256"
+          cd release-assets
+          find . -maxdepth 1 -type f -print0 | xargs -0 sha256sum \
+            > "../JSH-checksums-$GITHUB_REF_NAME.sha256"
           cd ..
           cat "JSH-checksums-$GITHUB_REF_NAME.sha256"
       - name: ساخت SBOM ساده از pubspec.lock ها
