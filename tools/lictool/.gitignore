@@ -1,0 +1,7 @@
+# کلید خصوصی سازنده — هرگز در مخزن!
+jsh_license_seed.json
+*.jshlic
+# آرشیو محلی صادره‌ها
+jsh_license_archive.csv
+# خروجی بیلد
+build/

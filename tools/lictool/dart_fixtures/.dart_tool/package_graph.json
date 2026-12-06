@@ -1,0 +1,75 @@
+{
+  "roots": [
+    "dart_fixtures"
+  ],
+  "packages": [
+    {
+      "name": "dart_fixtures",
+      "version": "0.0.0",
+      "dependencies": [
+        "activation_core",
+        "license_v2_core"
+      ],
+      "devDependencies": []
+    },
+    {
+      "name": "license_v2_core",
+      "version": "1.0.0",
+      "dependencies": [
+        "cryptography"
+      ]
+    },
+    {
+      "name": "activation_core",
+      "version": "1.0.0",
+      "dependencies": [
+        "crypto",
+        "shamsi_date"
+      ]
+    },
+    {
+      "name": "shamsi_date",
+      "version": "1.1.1",
+      "dependencies": []
+    },
+    {
+      "name": "cryptography",
+      "version": "2.9.0",
+      "dependencies": [
+        "collection",
+        "crypto",
+        "ffi",
+        "meta",
+        "typed_data"
+      ]
+    },
+    {
+      "name": "typed_data",
+      "version": "1.4.0",
+      "dependencies": [
+        "collection"
+      ]
+    },
+    {
+      "name": "crypto",
+      "version": "3.0.8",
+      "dependencies": []
+    },
+    {
+      "name": "collection",
+      "version": "1.19.1",
+      "dependencies": []
+    },
+    {
+      "name": "ffi",
+      "version": "2.2.0",
+      "dependencies": []
+    },
+    {
+      "name": "meta",
+      "version": "1.19.0",
+      "dependencies": []
+    }
+  ],
+  "configVersion": 1
+}
