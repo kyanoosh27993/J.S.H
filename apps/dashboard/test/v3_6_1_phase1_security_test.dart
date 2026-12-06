@@ -315,8 +315,9 @@ void main() {
     });
 
     test('توکن خراب‌شده → امکانات بسته + ردپای recheck', () async {
-      final broken = kRealSampleToken.replaceFirst(
-          '.3PPQ05oeNJB4', '.XXXXXXXXXXNJB4');
+      // خراب‌سازی مستقل از مقدار امضا — ۱۰ کاراکتر اول بخش امضا X می‌شود
+      final p3 = kRealSampleToken.split('.');
+      final broken = '${p3[0]}.${p3[1]}.XXXXXXXXXX${p3[2].substring(10)}.${p3[3]}';
       await SettingsRepo.set('license_v2_token', broken);
       expect(await LicenseV2Service.featureAllowed('multi_branch'), isFalse);
       final recents = await AuditRepo.recent(limit: 5);
