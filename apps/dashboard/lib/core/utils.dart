@@ -138,6 +138,14 @@ bool isValidNationalId(String v) {
   return RegExp(r'^\d{10}$').hasMatch(s) || RegExp(r'^\d{11}$').hasMatch(s);
 }
 
+/// PROD-006 (v3.6.1) — تلفن اختیاری است؛ اما اگر وارد شود باید معتبر باشد
+/// (پس از پاک‌سازی جداکننده‌ها: فقط رقم، ۷ تا ۱۵ رقم — موبایل/ثابت/بین‌المللی)
+bool isValidPhone(String v) {
+  final s = toEnglishDigits(v.trim()).replaceAll(RegExp(r'[\s\-()\u200c]'), '');
+  if (s.isEmpty) return true; // اختیاری
+  return RegExp(r'^\+?\d{7,15}$').hasMatch(s);
+}
+
 /// انتخاب پیش‌فرض: برچسب وضعیت
 String statusLabel(String key) {
   const map = {
@@ -148,6 +156,7 @@ String statusLabel(String key) {
     'testing': 'تست',
     'ready': 'آماده تحویل',
     'delivered': 'تحویل شده',
+    'cancelled': 'ابطال شده',
   };
   return map[key] ?? key;
 }

@@ -3,7 +3,11 @@
 /// ۳) اطلاعات فروشگاه (پیش‌پر از اطلاعات سازنده تا اصلاح)  ۴) تنظیمات یادآوری
 library;
 
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:signature/signature.dart';
 
 import '../../core/constants.dart';
@@ -11,6 +15,7 @@ import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/install_report_service.dart';
 import '../../core/services/license_service.dart';
+import '../../core/services/supervisor_service.dart' show AuditRepo;
 import '../../core/utils.dart';
 
 class OnboardingWizard extends StatefulWidget {
@@ -93,6 +98,24 @@ class _OnboardingWizardState extends State<OnboardingWizard> {
       s.license.buyerName = buyerName.text.trim();
       s.license.hardwareReport = await InstallReportService.collectHardware();
       await LicenseRepo.save(s.license);
+
+      // PROD-009 (v3.6.1) — امضای خریدار واقعاً ذخیره می‌شود (ادعا = واقعیت):
+      // PNG در پوشه داده برنامه + مسیر در تنظیمات + ثبت در audit
+      try {
+        final bytes = await signatureController.toPngBytes();
+        if (bytes != null && bytes.isNotEmpty) {
+          final dir = await getApplicationSupportDirectory();
+          final sigDir = Directory(p.join(dir.path, 'activation'));
+          if (!await sigDir.exists()) await sigDir.create(recursive: true);
+          final sigPath = p.join(sigDir.path, 'buyer_signature.png');
+          await File(sigPath).writeAsBytes(bytes, flush: true);
+          await SettingsRepo.set('activation_signature_path', sigPath);
+          await AuditRepo.log('activation_signature',
+              'امضای خریدار در راه‌اندازی ذخیره شد — ${bytes.length} بایت');
+        }
+      } catch (_) {
+        // ذخیره امضا هرگز مسیر فعال‌سازی را نبندد (دلخواه است)
+      }
 
       // ۲) ثبت دستگاه در شمارش نصب — فاز ۱۴ (K-9):
       // idempotent برای همان دستگاه؛ هر دستگاه یکتا یک‌بار می‌شمارد

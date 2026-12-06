@@ -160,6 +160,10 @@ class _IntakePageState extends State<IntakePage> {
     if (newCustomer && !isValidNationalId(cNid.text)) {
       errors.add('کد ملی باید ۱۰ رقم و شناسه ملی شرکت ۱۱ رقم باشد');
     }
+    // PROD-006 (v3.6.1) — تلفن اختیاری؛ در صورت ورود باید معتبر باشد
+    if (newCustomer && !isValidPhone(cPhone.text)) {
+      errors.add('تلفن همراه معتبر نیست (خالی یا ۷ تا ۱۵ رقم)');
+    }
     if (!terms) errors.add('تایید متن اقرارنامه');
 
     if (errors.isNotEmpty) {

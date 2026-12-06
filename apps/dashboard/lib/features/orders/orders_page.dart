@@ -253,15 +253,9 @@ Future<void> exportOrdersExcelFull(BuildContext context, List<Ticket> tickets) a
     } catch (_) {}
     String userOf(int? id) => id == null ? '' : (users[id] ?? 'کاربر #$id');
 
-    const statusFa = {
-      'intake': 'پذیرش',
-      'diagnosis': 'عیب‌یابی',
-      'waiting_part': 'انتظار قطعه',
-      'repairing': 'در حال تعمیر',
-      'ready': 'آماده تحویل',
-      'delivered': 'تحویل شده',
-      'cancelled': 'ابطال شده',
-    };
+    // PROD-010 (v3.6.1) — برچسب وضعیت از منبع مشترک statusLabel؛
+    // قبلاً نقشه محلی «تست» (testing) را نداشت و اکسل خام «testing» می‌آمد
+    String statusFaOf(String s) => statusLabel(s);
 
     final header = [
       'ردیف', 'کد سفارش', 'تاریخ و ساعت ثبت', 'کاربر ثبت‌کننده',
@@ -307,7 +301,7 @@ Future<void> exportOrdersExcelFull(BuildContext context, List<Ticket> tickets) a
         t.depositAmount > 0 ? '${t.depositAmount}' : '',
         t.lockPattern,
         t.accessories.join('، '),
-        statusFa[t.status] ?? t.status,
+        statusFaOf(t.status),
         shamsiDate(t.intakeDate),
         due,
         userOf(t.assignedTo),

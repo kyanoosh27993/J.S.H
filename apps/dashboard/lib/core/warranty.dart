@@ -84,6 +84,27 @@ class WarrantyRepo {
     );
   }
 
+  /// PROD-004 (v3.6.1) — شروع گارانتی قلم = لحظه واقعی تحویل
+  /// (نخستین گذار ثبت‌شده به delivered در لاگ وضعیت‌ها)؛ فالبک:
+  /// updatedAt سفارش، سپس اکنون. قبلاً مستقیماً updatedAt خوانده می‌شد و
+  /// هر ویرایش بعدی سفارش شروع گارانتی را جابه‌جا می‌کرد.
+  static Future<DateTime> deliveryStartOf(int ticketId,
+      {String fallbackUpdatedAt = ''}) async {
+    final db = await Db.instance();
+    try {
+      final rows = await db.query('ticket_status_log',
+          where: "ticket_id = ? AND to_status = 'delivered' AND from_status != 'delivered'",
+          whereArgs: [ticketId],
+          orderBy: 'id ASC',
+          limit: 1);
+      if (rows.isNotEmpty) {
+        final d = DateTime.tryParse('${rows.first['created_at'] ?? ''}');
+        if (d != null) return d;
+      }
+    } catch (_) {}
+    return DateTime.tryParse(fallbackUpdatedAt) ?? DateTime.now();
+  }
+
   static Future<WarrantyRecord?> forTicket(int ticketId) async {
     final db = await Db.instance();
     final rows = await db.query('warranty_records',

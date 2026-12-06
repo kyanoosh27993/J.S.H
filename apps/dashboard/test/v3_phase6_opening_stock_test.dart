@@ -172,31 +172,70 @@ void main() {
     var p = (await db.query('parts', where: 'id = ?', whereArgs: [partId])).first;
     expect(p['qty'], 0);
 
-    // کسر قلم — قلم حذف می‌شود ولی حرکت انبار باقی می‌ماند (باگ واقعی بند ۲۱)
+    // کسر قلم — PROD-002 (v3.6.1): خودِ مسیر حذف قلم قطعه‌دار برگشت انبار می‌زند
     final qlem = await db.query('ticket_items',
         where: 'ticket_id = ? AND kind = ?', whereArgs: [tid, 'part']);
     await TicketItemRepo.delete(qlem.first['id'] as int);
-    // ← اینجا خودِ مسیر حذف هنوز حرکت را برنمی‌گرداند؛ ترمیم باید برگرداند
-    await WarehouseReportService.repairOrphanStockMoves();
 
+    // برگشت بلافاصله توسط حذف قلم — نه با ترمیم
     p = (await db.query('parts', where: 'id = ?', whereArgs: [partId])).first;
-    expect(p['qty'], 1, reason: 'کالای گم‌شده با ترمیم به انبار برگشت');
-    // حرکت بی‌سر حذف نرم شد
+    expect(p['qty'], 1, reason: 'حذف قلم قطعه‌دار کالا را به انبار برمی‌گرداند');
+    // حرکت خروج فروش حذف نرم شد (همان قرارداد ترمیم)
     final moves = await db.query('inventory_moves',
         where: 'part_id = ? AND kind = ? AND ref_kind = ?',
         whereArgs: [partId, 'out', 'sale']);
     expect(moves.every((m) => m['is_deleted'] == 1), isTrue,
-        reason: 'حرکت فروش بی‌سر حذف نرم می‌شود');
-    // کارتکس پایان دوره دوباره ۱ است
+        reason: 'حرکت خروج مرجع حذف نرم می‌شود');
+    // ترمیم خودکار چیزی برای ترمیم ندارد — دوباره‌شماری ممنوع
+    // (یتیم‌های احتمالی تست‌های قبلی همین فایل با اجرای پایه پاک می‌شوند)
+    await WarehouseReportService.repairOrphanStockMoves();
+    final repaired = await WarehouseReportService.repairOrphanStockMoves();
+    expect(repaired, 0,
+        reason: 'PROD-002 برگشت را انجام داده — ترمیم یتیمی نمی‌بیند');
+    p = (await db.query('parts', where: 'id = ?', whereArgs: [partId])).first;
+    expect(p['qty'], 1, reason: 'بدون برگشت دوم');
+    // کارتکس پایان دوره = خرید ۱ (خروج حذف نرم)
     final k = await WarehouseReportService.kardex(
       partId: partId,
       from: DateTime(2026, 1, 1),
       to: DateTime(2026, 12, 31),
     );
     expect(k['ending'], 1);
-    // لاگ حسابرسی ثبت شده
+    // لاگ حسابرسی برگشت با حذف قلم ثبت شده
     final logs = await db.query('audit_log',
-        where: 'action = ?', whereArgs: ['stock_repair']);
+        where: 'action = ?', whereArgs: ['item_delete_stock']);
     expect(logs, isNotEmpty);
+
+    // سناریوی میراث — خروج واقعی + حذف خام قلم (روش قبل از v3.6.1) = یتیم
+    await AccountingService.consumePart(
+      partId: partId,
+      name: 'باتری ۵۲۰۰',
+      qty: 1,
+      costPrice: 2500000,
+      date: DateTime.now(),
+      ticketId: tid,
+      warehouseId: await AccountingRepo.defaultCentralWarehouse(),
+    );
+    final rawItem = await TicketItemRepo.insert(TicketItem(
+      ticketId: tid,
+      kind: 'part',
+      type: 'piece',
+      partId: partId,
+      description: 'باتری ۵۲۰۰',
+      qty: 1,
+      price: 1,
+    ));
+    // حذف خام بدون برگشت انبار — همان باگ قدیمی بند ۲۱
+    await db.delete('ticket_items', where: 'id = ?', whereArgs: [rawItem]);
+    p = (await db.query('parts', where: 'id = ?', whereArgs: [partId])).first;
+    expect(p['qty'], 0, reason: 'یتیم میراث موجودی را کم کرده (شبیه‌سازی)');
+    final repairedLegacy =
+        await WarehouseReportService.repairOrphanStockMoves();
+    expect(repairedLegacy, 1, reason: 'ترمیم خودکار یتیم میراث را برمی‌گرداند');
+    p = (await db.query('parts', where: 'id = ?', whereArgs: [partId])).first;
+    expect(p['qty'], 1);
+    final repairLogs = await db.query('audit_log',
+        where: 'action = ?', whereArgs: ['stock_repair']);
+    expect(repairLogs, isNotEmpty);
   });
 }

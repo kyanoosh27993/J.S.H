@@ -213,11 +213,22 @@ void main() {
   });
 
   group('گذار وضعیت کارتابل (جابجایی مرحله کار)', () {
-    test('گارد | PermTransitions دقیقا ۶ گذار رو به جلو با کلید استاندارد',
+    test('گارد | PermTransitions — ۶ گذار رو به جلو + ۶ گذار ابطال (PROD-005)',
         () {
-      expect(PermTransitions.all.length, 6);
+      // v3.6.1 (PROD-005) — شش گذار ابطال رسمی به رجیستری اضافه شد
+      expect(PermTransitions.all.length, 12);
+      final fwd = PermTransitions.all
+          .where((e) => !(e['key'] ?? '').endsWith('__cancelled'))
+          .length;
+      final cancels = PermTransitions.all
+          .where((e) => (e['key'] ?? '').endsWith('__cancelled'))
+          .length;
+      expect(fwd, 6, reason: 'گذارهای رو به جلو حفظ شده‌اند');
+      expect(cancels, 6, reason: 'گذارهای ابطال از همه مراحل غیرتحویل');
       expect(PermTransitions.keyFor('intake', 'diagnosis'),
           'status.intake__diagnosis');
+      expect(PermTransitions.keyFor('ready', 'cancelled'),
+          'status.ready__cancelled');
       expect(PermTransitions.labelOf('status.unknown__key'),
           'status.unknown__key', reason: 'labelOf برای کلید ناشناخته خود کلید');
     });

@@ -197,6 +197,14 @@ class _CustomerDialogState extends State<_CustomerDialog> {
         FilledButton(
           onPressed: () async {
             if (name.text.trim().isEmpty) return;
+            // PROD-006 (v3.6.1) — تلفن اختیاری؛ ولی در صورت ورود باید معتبر باشد
+            if (!isValidPhone(phone.text)) {
+              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                content: Text('شماره تلفن معتبر نیست — خالی یا ۷ تا ۱۵ رقم'),
+                backgroundColor: Colors.red,
+              ));
+              return;
+            }
             final c = widget.customer ?? Customer(name: name.text.trim());
             c
               ..name = name.text.trim()

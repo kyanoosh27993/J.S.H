@@ -403,16 +403,8 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
     // قیمت موثر هر واحد = (قیمت فروش × تعداد − تخفیف) ÷ تعداد
     final effective = ((pick.unitPrice * pick.qty - pick.discount) / pick.qty)
         .round();
-    await TicketItemRepo.insert(TicketItem(
-      ticketId: widget.ticketId,
-      kind: 'part',
-      type: 'piece',
-      partId: pick.partId,
-      description: pick.name,
-      qty: pick.qty,
-      price: effective,
-      userId: AppSession.I.currentUser?.id,
-    ));
+    // PROD-001 (v3.6.1) — اول خروج انبار (با گارد موجودی)، سپس ثبت قلم؛
+    // خطای موجودی با پیام روشن نمایش می‌شود (قبلاً catch(_) ساکتش می‌کرد)
     try {
       await AccountingService.consumePart(
         partId: pick.partId,
@@ -424,7 +416,24 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
         warehouseId: pick.warehouseId,
         userId: AppSession.I.currentUser?.id,
       );
-    } catch (_) {}
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$e'),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
+    await TicketItemRepo.insert(TicketItem(
+      ticketId: widget.ticketId,
+      kind: 'part',
+      type: 'piece',
+      partId: pick.partId,
+      description: pick.name,
+      qty: pick.qty,
+      price: effective,
+      userId: AppSession.I.currentUser?.id,
+    ));
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(

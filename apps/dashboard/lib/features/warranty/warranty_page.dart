@@ -170,7 +170,9 @@ class _WarrantyPageState extends State<WarrantyPage> {
       if (t.status != 'delivered') continue;
       if (excludedByCancel(t.id!)) continue; // فاز ۹ — فاکتور ابطالی
       final its = await TicketItemRepo.byTicket(t.id!);
-      final start = DateTime.tryParse(t.updatedAt) ?? DateTime.now();
+      // PROD-004 (v3.6.1) — شروع گارانتی قلم از گذار واقعی تحویل
+      final start = await WarrantyRepo.deliveryStartOf(t.id!,
+          fallbackUpdatedAt: t.updatedAt);
       final adjusts = await WarrantyAdjustRepo.forTicket(t.id!);
       WarrantyAdjust? adjustOf(int? itemId) {
         // آخرین تنظیم هر (ticket, item) — ردیف‌ها به ترتیب id ثبت شده‌اند

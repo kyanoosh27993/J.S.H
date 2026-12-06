@@ -763,16 +763,7 @@ class _CashboxPageState extends State<CashboxPage> {
     if (pick == null) return;
     final effective =
         ((pick.unitPrice * pick.qty - pick.discount) / pick.qty).round();
-    await TicketItemRepo.insert(TicketItem(
-      ticketId: r.ticket.id!,
-      kind: 'part',
-      type: 'piece',
-      partId: pick.partId,
-      description: pick.name,
-      qty: pick.qty,
-      price: effective,
-      userId: AppSession.I.currentUser?.id,
-    ));
+    // PROD-001 (v3.6.1) — اول خروج انبار با گارد موجودی، سپس ثبت قلم
     try {
       await AccountingService.consumePart(
         partId: pick.partId,
@@ -784,7 +775,24 @@ class _CashboxPageState extends State<CashboxPage> {
         warehouseId: pick.warehouseId,
         userId: AppSession.I.currentUser?.id,
       );
-    } catch (_) {}
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$e'),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
+    await TicketItemRepo.insert(TicketItem(
+      ticketId: r.ticket.id!,
+      kind: 'part',
+      type: 'piece',
+      partId: pick.partId,
+      description: pick.name,
+      qty: pick.qty,
+      price: effective,
+      userId: AppSession.I.currentUser?.id,
+    ));
     await InvoiceRepo.refreshForTicket(r.ticket.id!);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

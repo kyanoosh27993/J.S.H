@@ -99,6 +99,14 @@ class PermTransitions {
     {'key': 'status.repairing__testing', 'label': 'تعمیر ← تست'},
     {'key': 'status.testing__ready', 'label': 'تست ← آماده تحویل'},
     {'key': 'status.ready__delivered', 'label': 'آماده تحویل ← تحویل شده'},
+    // PROD-005 (v3.6.1) — ابطال سفارش به‌عنوان گذار رسمی (با RBAC + دلیل)؛
+    // تحویل‌شده‌ها از این مسیر ابطال نمی‌شوند (مسیر قانونی: برگشت تحویل)
+    {'key': 'status.intake__cancelled', 'label': 'پذیرش ← ابطال شده'},
+    {'key': 'status.diagnosis__cancelled', 'label': 'تشخیص ← ابطال شده'},
+    {'key': 'status.waiting_part__cancelled', 'label': 'انتظار قطعه ← ابطال شده'},
+    {'key': 'status.repairing__cancelled', 'label': 'تعمیر ← ابطال شده'},
+    {'key': 'status.testing__cancelled', 'label': 'تست ← ابطال شده'},
+    {'key': 'status.ready__cancelled', 'label': 'آماده تحویل ← ابطال شده'},
   ];
 
   static String keyFor(String from, String to) => 'status.${from}__$to';

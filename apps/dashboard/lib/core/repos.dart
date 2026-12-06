@@ -533,7 +533,46 @@ class TicketItemRepo {
 
   static Future<void> delete(int id) async {
     final db = await Db.instance();
-    await db.delete('ticket_items', where: 'id = ?', whereArgs: [id]);
+    // PROD-002 (v3.6.1) — حذف قلم قطعه‌دار = برگشت موجودی به انبار؛
+    // قبلاً قلم حذف می‌شد ولی حرکت خروج انبار باقی می‌ماند و کالا برگشت
+    // نمی‌خورد (سکوت کامل). برگشت با همان قرارداد ترمیم بند ۲۱:
+    // حذف نرم حرکت خروج مرجع + افزایش parts.qty — کارتکس/موجودی هم‌خوان
+    // می‌مانند و ترمیم خودکار دوباره برنمی‌گرداند (بدون دوباره‌شماری).
+    final rows =
+        await db.query('ticket_items', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return;
+    final item = rows.first;
+    final partId = item['part_id'] as int?;
+    final ticketId = item['ticket_id'] as int?;
+    final qty = ((item['qty'] ?? 0) as num).toInt();
+    final itemName = '${item['description'] ?? ''}';
+    int? stockReturned;
+    await db.transaction((txn) async {
+      await txn.delete('ticket_items', where: 'id = ?', whereArgs: [id]);
+      if (partId != null && partId > 0 && qty > 0 && ticketId != null) {
+        // حرکت خروج فروش متناظر همان قلم (آخرین حرکت با همان تعداد)
+        final mv = await txn.query('inventory_moves',
+            where:
+                "part_id = ? AND ref_kind = 'sale' AND ref_id = ? AND kind = 'out' AND qty = ? AND COALESCE(is_deleted, 0) = 0",
+            whereArgs: [partId, ticketId, qty],
+            orderBy: 'id DESC',
+            limit: 1);
+        if (mv.isNotEmpty) {
+          await txn.update('inventory_moves', {'is_deleted': 1},
+              where: 'id = ?', whereArgs: [mv.first['id']]);
+          await txn.rawUpdate(
+              'UPDATE parts SET qty = COALESCE(qty, 0) + ? WHERE id = ?',
+              [qty, partId]);
+          stockReturned = mv.first['warehouse_id'] as int?;
+        }
+      }
+    });
+    if (stockReturned != null) {
+      await AuditRepo.log(
+          'item_delete_stock',
+          'حذف قلم قطعه‌دار «$itemName» سفارش #$ticketId — $qty عدد به انبار '
+          '#$stockReturned برگشت خورد (حذف نرم حرکت خروج — PROD-002)');
+    }
   }
 
   /// جمع price*qty هر سفارش در یک کوئری — بهینه‌سازی عملکرد (قاعده ۱۱)

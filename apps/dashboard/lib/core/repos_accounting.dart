@@ -594,6 +594,21 @@ class AccountingService {
     int? warehouseId,
   }) async {
     final wh = warehouseId ?? await _defaultCentralWarehouseTxn(db);
+    // PROD-001 (v3.6.1) — فروش بیش از موجودی انبار مقصد ممنوع:
+    // قبلاً حرکت خروج کامل ثبت و parts.qty با MAX(0,…) بی‌صدا به صفر
+    // clamp می‌شد — انبار و کالا از واقعیت جدا می‌شدند. اکنون ثبت رد می‌شود.
+    if (partId != null && partId > 0) {
+      final availRows = await db.rawQuery('''
+        SELECT COALESCE(SUM(CASE WHEN kind = 'in' THEN qty ELSE -qty END), 0) AS s
+        FROM inventory_moves
+        WHERE warehouse_id = ? AND part_id = ? AND COALESCE(is_deleted, 0) = 0
+      ''', [wh, partId]);
+      final avail = ((availRows.first['s'] ?? 0) as num).toInt();
+      if (qty > avail) {
+        throw StateError(
+            'موجودی «$name» در انبار تنها $avail عدد است — ثبت $qty عدد ممکن نیست');
+      }
+    }
     await db.insert('inventory_moves', {
       'warehouse_id': wh,
       'kind': 'out',
