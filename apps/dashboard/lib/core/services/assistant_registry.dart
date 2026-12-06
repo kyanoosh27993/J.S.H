@@ -40,6 +40,9 @@ class AssistantRegistryAction {
   final List<RegExp> patterns; // تطبیق متن نرمال‌شده
   final List<AssistantParam> params;
   final bool needsConfirm; // اکشن تغییردهنده — اجرا فقط با تایید
+  // AI-004 (v3.6.1) — گیت مجوز per-action برای اکشن‌های حساس
+  // (حجم دیتابیس/آمار رکوردها/کاربران/بک‌آپ) — گیت دوپذیرنده view.<page>|page.<page>
+  final String? permPageKey;
   final Future<AssistantResult> Function(Map<String, String> params) handler;
   const AssistantRegistryAction({
     required this.key,
@@ -48,6 +51,7 @@ class AssistantRegistryAction {
     required this.patterns,
     this.params = const [],
     this.needsConfirm = false,
+    this.permPageKey,
     required this.handler,
   });
 
@@ -146,6 +150,7 @@ class AssistantRegistry {
         'مشتریان': [
           'چند مشتری داریم',
           'جستجوی مشتری ۰۹۱۳',
+          'برچسب مشتری های vip',
         ],
         // v2.3 — ماژول‌های پک جدید
         'خرید': [

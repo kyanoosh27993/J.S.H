@@ -25,6 +25,7 @@ class AssistantV23 {
     required String module,
     required String titleFa,
     required List<RegExp> patterns,
+    String? permPageKey, // AI-004 (v3.6.1) — گیت per-action
     required Future<AssistantResult> Function(Map<String, String>) handler,
   }) {
     return AssistantRegistryAction(
@@ -32,6 +33,7 @@ class AssistantV23 {
       module: module,
       titleFa: titleFa,
       patterns: patterns,
+      permPageKey: permPageKey,
       handler: handler,
     );
   }
@@ -682,6 +684,8 @@ class AssistantV23 {
       key: 'sys.backup_recent',
       module: 'سیستم',
       titleFa: 'آخرین بک‌آپ‌های گرفته‌شده',
+      // AI-004 (v3.6.1) — اطلاعات عملیاتی بک‌آپ با مجوز صفحع dbmanager
+      permPageKey: 'dbmanager',
       patterns: [RegExp('(آخرین|لیست) بک ?آپ')],
       handler: (_) async {
         final db = await Db.instance();
@@ -695,6 +699,8 @@ class AssistantV23 {
       key: 'sys.db_size',
       module: 'سیستم',
       titleFa: 'حجم دیتابیس برنامه',
+      // AI-004 (v3.6.1) — اطلاعات زیرساختی با مجوز تنظیمات
+      permPageKey: 'settings',
       patterns: [RegExp('(حجم|اندازه) دیتابیس')],
       handler: (_) async {
         final db = await Db.instance();
@@ -708,6 +714,8 @@ class AssistantV23 {
       key: 'sys.users_count',
       module: 'سیستم',
       titleFa: 'تعداد کاربران برنامه',
+      // AI-004 (v3.6.1) — شمار کاربران با مجوز صفحع کاربران
+      permPageKey: 'users',
       patterns: [RegExp('(تعداد|چند) کاربر')],
       handler: (_) async {
         final db = await Db.instance();
@@ -720,6 +728,8 @@ class AssistantV23 {
       key: 'sys.records',
       module: 'سیستم',
       titleFa: 'آمار کل رکوردهای برنامه',
+      // AI-004 (v3.6.1) — آمار کل داده‌های کسب‌وکار با مجوز تنظیمات
+      permPageKey: 'settings',
       patterns: [RegExp('آمار (کل )?رکورد')],
       handler: (_) async {
         final db = await Db.instance();

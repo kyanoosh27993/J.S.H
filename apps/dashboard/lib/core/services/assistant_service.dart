@@ -18,6 +18,7 @@ import 'app_session.dart';
 import 'auth_service.dart';
 import 'backup_service.dart';
 import 'service_guard.dart' show ServicePermissionException;
+import 'supervisor_service.dart' show AuditRepo;
 import 'daily_report_service.dart';
 import 'home_stats_service.dart';
 import 'assistant_registry.dart';
@@ -59,9 +60,31 @@ class AssistantService {
   static List<_Opt> _lastOptions = const [];
   static String _lastNorm = '';
 
+  /// AI-007 (v3.6.1) — بک‌آپ دستی از دستیار فقط با تایید صریح اجرا می‌شود
+  static bool _pendingBackup = false;
+
   // ═══ v3.5 (فاز F) — موتور «نزدیک‌ترین شماره» و چاپ/PDF مستقیم ═══
   /// صفحه دستیار این هوک را ست می‌کند؛ سرویس با آن چاپ/PDF را مستقیم باز می‌کند
   static void Function(DocCandidate c)? onDirectDoc;
+
+  // ═══ v3.6.1 — AI-001: گیت فعل سند ═══
+  /// رزولور شماره فقط وقتی فعال است که متن فعل چاپ/نمایش سند دارد؛
+  /// وگرنه تاریخ/مبلغ سوال («سود خالص از ۱۴۰۵/۰۸/۰۱ تا …») ربوده نمی‌شد
+  /// و نیت واقعی می‌مُرد.
+  static const List<String> _docVerbs = [
+    'چاپ', 'پرینت', 'pdf', 'فیش', 'رسید', 'فاکتور',
+    'پیش فاکتور', 'پیشفاکتور', 'برگشت از فروش', 'برگشت از خرید',
+    'سند', 'نمایش',
+  ];
+
+  static bool _hasDocVerb(String norm) =>
+      _docVerbs.any(norm.contains);
+
+  /// AI-006 (v3.6.1) — تشخیص تایید فقط با واژه دقیق؛ «contains» باعث می‌شد
+  /// هر جمله‌ای که واژه تایید در آن بود اکشن در انتظار را اجرا کند.
+  static bool _isConfirmWord(String norm) => const {
+        'تایید', 'تأیید', 'بله', 'اوکی', 'ok', 'باشه', 'اجرا کن',
+      }.contains(norm.trim());
 
   static Future<AssistantReply?> _resolveStep(String norm) async {
     final q = AssistantResolver.extractNumberQuery(norm);
@@ -75,6 +98,9 @@ class AssistantService {
     if (decision.mode == 'direct') {
       final c = decision.candidates.single;
       final sub = c.subtitle.isEmpty ? '' : '\n${c.subtitle}';
+      // AI-005 (v3.6.1) — هر اجرای مستقیم رزولور در audit_log ثبت می‌شود
+      await _audit('assistant_print',
+          'رزولور دستیار — ${c.type.labelFa} «${c.number}» باز شد');
       try {
         onDirectDoc?.call(c);
       } catch (_) {}
@@ -89,6 +115,8 @@ class AssistantService {
       final sub = c.subtitle.isEmpty ? '' : ' — ${c.subtitle}';
       buf.writeln('${i + 1}) ${c.type.labelFa} ${c.number}$sub');
       opts.add(_Opt('${c.type.labelFa} ${c.number}', () async {
+        await _audit('assistant_print',
+            'رزولور دستیار — ${c.type.labelFa} «${c.number}» باز شد (انتخاب از لیست)');
         try {
           onDirectDoc?.call(c);
         } catch (_) {}
@@ -118,6 +146,78 @@ class AssistantService {
     AssistantIntent('forecast', 'پیش‌بینی فروش', ['پیش بینی', 'پیشبینی']),
   ];
 
+  /// AI-005 (v3.6.1) — هر اجرای اکشن دستیار در audit_log ثبت می‌شود
+  static Future<void> _audit(String action, String detail) async {
+    final me = AppSession.I.currentUser;
+    await AuditRepo.log(action, '$detail — کاربر: ${me?.username ?? 'بدون نشست'}');
+  }
+
+  /// AI-008 (v3.6.1) — ماتریس مثال‌های انسانی (≥۳۰) — تک‌منبع آموزش و گارد
+  /// هر مثال باید با موتور نیت به نیت خودش برسد (گارد تست فاز ۶).
+  /// کلید = شناسه نیت؛ مقدار = مثال‌های واقعی فارسی روزمره.
+  static const Map<String, List<String>> intentExamples = {
+    'print_receipt': [
+      'پرینت فیش رسید',
+      'چاپ رسید سفارش',
+      'فیش پذیرش را پرینت کن',
+    ],
+    'order_status': [
+      'وضعیت سفارش چی شده',
+      'پیگیری سفارش کجاست',
+      'سفارش آقای رضایی کجاست',
+    ],
+    'orders_summary': [
+      'خلاصه سفارش های باز',
+      'گزارش سفارش های این ماه',
+      'تعداد سفارش های امروز',
+    ],
+    'reminders': [
+      'یادآوری های امروز',
+      'موعد تحویل فردا چی هست',
+      'یادآور کارهای فردا',
+    ],
+    'finance': [
+      'فروش این ماه چقدر بود',
+      'سود خالص چی شد',
+      'تخفیف های این هفته',
+    ],
+    'user_performance': [
+      'عملکرد کاربران این هفته',
+      'عملکرد کارمندها چطوره',
+      'سهم کاربران در عملکرد امروز',
+    ],
+    'warranty': [
+      'گارانتی های نزدیک انقضا',
+      'گارانتی های منقضی کدامند',
+      'ضمانت های فعال امروز',
+    ],
+    'cancelled_invoices': [
+      'فاکتورهای ابطال شده',
+      'سند ابطالی ثبت شده کدام است',
+      'ابطالی های این ماه',
+    ],
+    'daily_report': [
+      'گزارش روزانه کامل بده',
+      'گزارش کامل امروز',
+      'رخدادهای دیروز',
+    ],
+    'balance': [
+      'چقدر قابل وصول داریم',
+      'بدهی باقیمانده مشتری را بگو',
+      'طلب ما از مشتری ها چقدر است',
+    ],
+    'backup': [
+      'بک آپ بگیر',
+      'پشتیبان کامل بساز',
+      'بکاپ انجام بده',
+    ],
+    'forecast': [
+      'پیش بینی ماه آینده چطوره',
+      'پیشبینی سه ماه آینده',
+      'روند پیش بینی فصل بعد',
+    ],
+  };
+
   /// پردازش پیام کاربر — موتور نیت + اجرای عملیات
   static Future<AssistantReply> handle(String input) async {
     final raw = input.trim();
@@ -128,9 +228,22 @@ class AssistantService {
     final norm = normalizeQuery(raw);
     _lastNorm = norm;
 
+    // ── AI-007 (v3.6.1) — بک‌آپ در انتظار تایید صریح ──
+    if (_pendingBackup) {
+      _pendingBackup = false;
+      if (_isConfirmWord(norm)) {
+        return _runAssistantBackup();
+      }
+      // پیام دیگر — درخواست بک‌آپ منقضی می‌شود
+    }
+
     // ── پیگیری گزینه‌های شفاف‌سازی — کاربر با شماره یا نام جواب داده است ──
+    // AI-006 (v3.6.1) — تلاش برای انتخاب فقط روی پیام کوتاه/شماره‌دار؛
+    // سوال جدید طولانی هرگز گزینه قبلی را نمی‌رباید (State بین نشست‌ها نمی‌ماند)
     if (_lastOptions.isNotEmpty) {
-      final picked = _pickClarification(norm);
+      final pickish = RegExp(r'^(?:گزینه|شماره)?\s*([1-9])$').hasMatch(norm) ||
+          norm.split(' ').length <= 4;
+      final picked = pickish ? _pickClarification(norm) : null;
       _lastOptions = const [];
       if (picked != null) return picked.run();
     }
@@ -141,10 +254,11 @@ class AssistantService {
     if (AssistantRegistry.pendingConfirm != null) {
       final a = AssistantRegistry.pendingConfirm!;
       final params = AssistantRegistry.pendingParams;
-      if (norm == 'تایید' || norm == 'بله' || norm.contains('تایید')) {
+      if (_isConfirmWord(norm)) {
         AssistantRegistry.pendingConfirm = null;
         AssistantRegistry.pendingParams = const {};
         final res = await AssistantRegistry.run(a, params);
+        await _audit('assistant_run', 'اکشن «${a.key}» با تایید اجرا شد');
         return AssistantReply(res.message);
       }
       // پیام دیگر — درخواست تایید منقضی می‌شود
@@ -156,8 +270,16 @@ class AssistantService {
       final (a, params) = registryMatch;
       // v2.3 — گارد مجوز برای همه اکشن‌های ماژول‌دار؛ پاسخ انصراف مودبانه
       // (بدون نشست، مثل لایه _guard قدیمی، محدودسازی نمی‌کنیم)
+      // AI-003 (v3.6.1) — گیت دوپذیرنده view.<page> یا page.<page>
+      // AI-004 (v3.6.1) — گیت per-action برای اکشن‌های حساس ماژول سیستم
       final perm = _modulePerm(a.module);
-      if (perm != null && me != null && !me.can(perm)) {
+      if (perm != null && me != null && !(me.canView(perm) || me.can('page.$perm'))) {
+        return AssistantReply(
+            'دسترسی لازم را نداری — این بخش فقط برای کاربران مجاز باز است.');
+      }
+      final ap = a.permPageKey;
+      if (ap != null && me != null && !(me.canView(ap) || me.can('page.$ap'))) {
+        await _audit('assistant_denied', 'اکشن «${a.key}» — دسترسی رد شد');
         return AssistantReply(
             'دسترسی لازم را نداری — این بخش فقط برای کاربران مجاز باز است.');
       }
@@ -169,14 +291,18 @@ class AssistantService {
             'یا دستور دیگری بدهید تا لغو شود.');
       }
       final res = await AssistantRegistry.run(a, params);
+      await _audit('assistant_run', 'اکشن «${a.key}» اجرا شد');
       return AssistantReply(res.message);
     }
 
     // ═══ v3.5 (فاز F) — موتور «نزدیک‌ترین شماره»: فرمان ناقص با عدد ═══
     // قبل از موتور نیت قدیمی؛ چاپ/PDF مستقیم برای تک تطبیق قوی، لیست نزدیک‌ترین‌ها برای چند تطبیق
+    // AI-001 (v3.6.1) — فقط با فعل سند؛ تاریخ/مبلغ سوال‌ها ربوده نمی‌شوند
     try {
-      final resolved = await _resolveStep(norm);
-      if (resolved != null) return resolved;
+      if (_hasDocVerb(norm)) {
+        final resolved = await _resolveStep(norm);
+        if (resolved != null) return resolved;
+      }
     } catch (_) {}
 
     final code = _codeIn(norm);
@@ -388,35 +514,43 @@ class AssistantService {
 
   /// پالایش دسترسی — نیت‌های مربوط به هر صفحه فقط با اجازه همان صفحه پاسخ داده
   /// می‌شوند. بدون نشست (پیش از ورود) سخت‌گیری نمی‌کنیم تا رفتار قدیمی دست نخورد.
-  /// v2.3 — نگاشت ماژول Registry به مجوز صفحه
+  /// v2.3 — نگاشت ماژول Registry به کلید صفحه
+  /// AI-003 (v3.6.1) — کلید برگردانده‌شده کلید صفحه است (بدون پیشوند page.)؛
+  /// گیت دوپذیرنده در _guard با view.<page> یا page.<page> می‌پذیرد
   static String? _modulePerm(String module) {
     switch (module) {
       case 'فروش':
-        return 'page.invoices';
+        return 'invoices';
       case 'خرید':
-        return 'page.orders';
+        return 'orders';
       case 'مالی و صندوق':
-        return 'page.cashbox';
+        return 'cashbox';
       case 'سفارش‌ها':
-        return 'page.orders';
+        return 'orders';
       case 'مشتریان':
-        return 'page.customers';
+        return 'customers';
       case 'انبار':
-        return 'page.orders';
+        return 'orders';
       case 'گارانتی':
-        return 'page.warranty';
+        return 'warranty';
       case 'یادآوری‌ها':
-        return 'page.reminders';
+        return 'reminders';
       case 'تقویم':
-        return 'page.calendar';
+        return 'calendar';
       default:
         return null; // راهنماها و عمومی‌ها باز
     }
   }
 
-  static Future<AssistantReply> _guard(AuthUser? me, String perm,
+  /// AI-003 (v3.6.1) — گیت دستیار هم‌سو با کل برنامه:
+  /// view.<page> یا page.<page> — کاربر عادی با مجوز گروه (view.*)
+  /// دیگر از دستیار انکار نمی‌شود؛ کسی که هیچ‌کدام را ندارد همچنان رد می‌شود.
+  static bool _canPage(AuthUser? me, String pageKey) =>
+      me == null || me.canView(pageKey) || me.can('page.$pageKey');
+
+  static Future<AssistantReply> _guard(AuthUser? me, String pageKey,
       Future<AssistantReply> Function() run) async {
-    if (me != null && !me.can(perm)) {
+    if (!_canPage(me, pageKey)) {
       return const AssistantReply('دسترسی لازم را نداری.');
     }
     return run();
@@ -430,25 +564,25 @@ class AssistantService {
           return const AssistantReply(
               'شماره رسید را بنویسید؛ مثال: «پرینت فیش شماره RCP-14050904-001»');
         }
-        return _guard(me, 'page.orders', () => _printReceipt(code));
+        return _guard(me, 'orders', () => _printReceipt(code));
       case 'order_status':
-        return _guard(me, 'page.orders', () => _intentOrderStatus(norm, code));
+        return _guard(me, 'orders', () => _intentOrderStatus(norm, code));
       case 'orders_summary':
-        return _guard(me, 'page.orders', () => _intentOrdersSummary(range, norm));
+        return _guard(me, 'orders', () => _intentOrdersSummary(range, norm));
       case 'reminders':
-        return _guard(me, 'page.reminders', () => _intentReminders(range));
+        return _guard(me, 'reminders', () => _intentReminders(range));
       case 'finance':
-        return _guard(me, 'page.invoices', () => _intentFinance(range));
+        return _guard(me, 'invoices', () => _intentFinance(range));
       case 'user_performance':
         return _intentUserPerformance(me, range);
       case 'warranty':
-        return _guard(me, 'page.warranty', () => _intentWarranty(code));
+        return _guard(me, 'warranty', () => _intentWarranty(code));
       case 'cancelled_invoices':
-        return _guard(me, 'page.invoices', () => _intentCancelledInvoices());
+        return _guard(me, 'invoices', () => _intentCancelledInvoices());
       case 'daily_report':
         return _intentDailyReport(me, norm, range);
       case 'balance':
-        return _guard(me, 'page.orders', () async {
+        return _guard(me, 'orders', () async {
           if (code != null) return _ticketBalance(code);
           return _receivablesSummary();
         });
@@ -456,9 +590,20 @@ class AssistantService {
         // RBAC-001/AI-003 (v3.6.1): بک‌آپ دستی = خروجی کامل داده‌ها —
         // با مجوز page.dbmanager گیت می‌شود (قبلاً بدون پالایش بود)؛
         // ServiceGuard لایه سرویس هم پشت همین گارد است.
-        return _guard(me, 'page.dbmanager', () => _intentBackup(norm));
+        // AI-007 (v3.6.1): اجرا فقط با تایید صریحِ پیام بعدی.
+        return _guard(me, 'dbmanager', () async {
+          if (norm.contains('بگیر') ||
+              norm.contains('بساز') ||
+              norm.contains('انجام')) {
+            _pendingBackup = true;
+            return const AssistantReply(
+                'درخواست: بک‌آپ کامل دستی.\nبرای اجرا بنویسید: «تایید» — '
+                'یا دستور دیگری بدهید تا لغو شود.');
+          }
+          return _intentBackupStatus();
+        });
       case 'forecast':
-        return _guard(me, 'page.home', () => _forecastSummary());
+        return _guard(me, 'home', () => _forecastSummary());
       default:
         return _helpReply();
     }
@@ -693,8 +838,8 @@ class AssistantService {
   static Future<AssistantReply> _intentUserPerformance(
       AuthUser? me, (DateTime?, DateTime?) range) async {
     // فقط مدیر/سازنده یا دارنده دسترسی صفحه KPI — وگرنه پاسخ مودبانهِ انصراف
-    if (me != null &&
-        !(me.isAdmin || me.isCreator || me.perms.contains('page.kpi'))) {
+    // AI-003 (v3.6.1) — گیت دوپذیرنده view.kpi یا page.kpi
+    if (me != null && !_canPage(me, 'kpi') && !me.isAdmin) {
       return const AssistantReply(
           'دسترسی لازم را نداری — گزارش عملکرد کاربران فقط برای مدیر سیستم است.');
     }
@@ -791,7 +936,7 @@ class AssistantService {
     to ??= from;
     final lines = <String>[];
     // بخش یادآوری‌ها
-    if (me == null || me.can('page.reminders')) {
+    if (_canPage(me, 'reminders')) {
       final today = DateTime(now.year, now.month, now.day);
       final dueToday = (await TicketRepo.dueBetween(
               today, today.add(const Duration(days: 1))))
@@ -804,7 +949,7 @@ class AssistantService {
           '${toPersianDigits('$pending')} یادآوری در انتظار');
     }
     // بخش مالی
-    if (me == null || me.can('page.invoices')) {
+    if (_canPage(me, 'invoices')) {
       final (count, gross, disc, cost, damage, profit) =
           await _financeTotals(from, to);
       lines.add('مالی: ${toPersianDigits('$count')} فاکتور قطعی — '
@@ -812,7 +957,7 @@ class AssistantService {
           '(تخفیف ${moneyToman(disc)}، هزینه ${moneyToman(cost)}، خسارت ${moneyToman(damage)})');
     }
     // بخش گارانتی
-    if (me == null || me.can('page.warranty')) {
+    if (_canPage(me, 'warranty')) {
       final alerts = await ForecastService.warrantyAlertDetails();
       final expiring = alerts.where((a) => a.expiring).length;
       final expired = alerts.where((a) => a.expired).length;
@@ -830,24 +975,29 @@ class AssistantService {
     );
   }
 
-  // ── نیت: بک‌آپ — رفتار قدیمی ──
+  // ── نیت: بک‌آپ — AI-007 (v3.6.1): اجرا فقط با تایید + ثبت در audit ──
 
-  static Future<AssistantReply> _intentBackup(String norm) async {
-    if (norm.contains('بگیر') || norm.contains('بساز') || norm.contains('انجام')) {
-      try {
-        final path = await BackupService.manualBackup();
-        return AssistantReply('بک‌آپ کامل گرفته شد و ذخیره شد:\n$path');
-      } on ServicePermissionException catch (e) {
-        // RBAC-001 (v3.6.1): رد گارد سرویس — پیام روشن به‌جای کرش نیت
-        return AssistantReply(e.toString());
-      }
+  /// اجرای واقعی بک‌آپ دستی از دستیار — فقط پس از تایید صریح کاربر
+  static Future<AssistantReply> _runAssistantBackup() async {
+    try {
+      final path = await BackupService.manualBackup();
+      await _audit('assistant_backup', 'بک‌آپ کامل دستی از دستیار — مسیر: $path');
+      return AssistantReply('بک‌آپ کامل گرفته شد و ذخیره شد:\n$path');
+    } on ServicePermissionException catch (e) {
+      // RBAC-001 (v3.6.1): رد گارد سرویس — پیام روشن به‌جای کرش نیت
+      return AssistantReply(e.toString());
     }
+  }
+
+  /// وضعیت بک‌آپ‌ها — بدون اجرای عملیات
+  static Future<AssistantReply> _intentBackupStatus() async {
     final autos = await BackupService.listAuto();
     final manuals = await BackupService.listManual();
     return AssistantReply(
       'بک‌آپ‌ها: ${toPersianDigits('${manuals.length}')} بک‌آپ دستی و '
       '${toPersianDigits('${autos.length}')} بک‌آپ اتوماتیک موجود است. '
-      'بک‌آپ‌های اتوماتیک بعد از ۳۰ روز خودکار پاک می‌شوند. برای بازیابی به ماژول «مدیریت دیتابیس» بروید.',
+      'بک‌آپ‌های اتوماتیک بعد از ۳۰ روز خودکار پاک می‌شوند. برای بازیابی به ماژول «مدیریت دیتابیس» بروید. '
+      'برای بک‌آپ دستی بنویسید: «بک آپ بگیر».',
     );
   }
 
@@ -874,6 +1024,8 @@ class AssistantService {
     if (ticket == null) {
       return AssistantReply('سفارشی با شماره «$code» پیدا نشد. شماره را از کارتابل چک کنید.');
     }
+    // AI-005 (v3.6.1) — چاپ فیش از دستیار ثبت می‌شود
+    await _audit('assistant_print', 'چاپ فیش پذیرش ${ticket.code} از دستیار');
     final c = (await CustomerRepo.byId(ticket.customerId))!;
     final d = (await DeviceRepo.byId(ticket.deviceId))!;
     final shop = await SettingsRepo.all();
