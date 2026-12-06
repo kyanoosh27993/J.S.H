@@ -24,6 +24,9 @@ jobs:
         working-directory: apps/dashboard
     steps:
       - uses: actions/checkout@v4
+      # قانون ۲۲ — ورودی‌های بلوک وضعیت README (pubspec/CHANGELOG/STATE) باید هم‌گام باشند
+      - name: گیت هم‌گامی مستندات ریلیز (قانون ۲۲)
+        run: python3 ${{ github.workspace }}/scripts/check_readme_sync.py
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

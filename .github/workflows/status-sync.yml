@@ -25,6 +25,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+      # قانون ۲۲ — پیش از بازنویسی، ورودی‌های بلوک باید هم‌گام نسخه باشند؛ وگرنه این job قرمز می‌شود
+      - name: گیت هم‌گامی مستندات ریلیز (قانون ۲۲)
+        run: python3 scripts/check_readme_sync.py
       - name: بازنویسی بلوک وضعیت
         run: python3 scripts/update_readme_status.py
       - name: کامیت و پوش در صورت تغییر
