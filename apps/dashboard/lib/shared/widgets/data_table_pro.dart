@@ -12,6 +12,7 @@ import '../../core/repos.dart';
 import '../../core/theme/theme_config.dart';
 import '../../core/utils.dart';
 import 'app_text.dart';
+import 'empty_state.dart';
 
 class ProColumn<T> {
   final String label;
@@ -51,6 +52,10 @@ class DataTablePro<T> extends StatefulWidget {
   final void Function(T)? onRowTap;
   final String sumLabel;
   final bool showSums;
+  // UX-109 (v3.6.1) — وضعیت خالی عمومی هر جدول
+  final String emptyTitle;
+  final String emptyHint;
+  final IconData emptyIcon;
 
   const DataTablePro({
     super.key,
@@ -63,6 +68,9 @@ class DataTablePro<T> extends StatefulWidget {
     this.onRowTap,
     this.sumLabel = 'جمع',
     this.showSums = true,
+    this.emptyTitle = 'موردی برای نمایش نیست',
+    this.emptyHint = '',
+    this.emptyIcon = Icons.inbox_outlined,
   });
 
   @override
@@ -237,8 +245,22 @@ class _DataTableProState<T> extends State<DataTablePro<T>> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     _header(visibleIdx, cfg, p),
-                    ...data.map((r) => _row(visibleIdx, r, rowH, cfg, p)),
-                    if (widget.showSums) _sumRow(visibleIdx, data, cfg, p),
+                    // UX-109 (v3.6.1) — جدول خالی پیام روشن می‌گیرد؛
+                    // قبلاً بدنه کاملاً خالی می‌ماند (بدون هیچ راهنمایی)
+                    if (data.isEmpty)
+                      EmptyState(
+                        icon: widget.emptyIcon,
+                        title: widget.emptyTitle,
+                        hint: query.isNotEmpty || filters.isNotEmpty
+                            ? (widget.emptyHint.isNotEmpty
+                                ? widget.emptyHint
+                                : 'عبارت جستجو یا فیلترها را تغییر دهید')
+                            : widget.emptyHint,
+                      )
+                    else ...[
+                      ...data.map((r) => _row(visibleIdx, r, rowH, cfg, p)),
+                      if (widget.showSums) _sumRow(visibleIdx, data, cfg, p),
+                    ],
                   ],
                 ),
               ),

@@ -82,13 +82,10 @@ class ThermalTemplateRender {
         case 'logo':
         case 'stamp':
         case 'sign_seller':
-          return pw.Padding(
-            padding: const pw.EdgeInsets.symmetric(vertical: 2),
-            child: pw.Text('محل ${PrintFormService.blockTypeLabels[b.type] ?? b.type} — چاپ حرارتی از سربرگ فروشگاه استفاده می‌کند',
-                textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(
-                    font: PdfService.regularFont, fontSize: fs - 1.5, color: PdfColors.grey600)),
-          );
+          // UX-104 (v3.6.1) — متن راهنما هرگز در خروجی حرارتی چاپ نمی‌شود
+          // (قانون طلایی: صفرِ محتوای استاتیک) — لوگو/مهر/امضای فروشنده در
+          // فیش رول معنا ندارد؛ بلوک بدون هیچ خروجی رد می‌شود.
+          return pw.SizedBox();
         case 'sign_customer':
           if (signatureBytes != null && signatureBytes.isNotEmpty) {
             try {

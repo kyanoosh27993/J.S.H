@@ -40,6 +40,20 @@ Color statusColor(String status) {
 class CalendarPage extends StatefulWidget {
   const CalendarPage({super.key});
 
+  /// UX-106 (v3.6.1) — رنگ پس‌زمینه سلول روز متناسب با روشنایی تم —
+  /// قبلاً سلول‌ها همیشه سفید/خاکستری روشن بودند و در تم تاریک هم
+  /// سفید می‌ماندند (کنتراست صفحه تاریک را می‌شکستند).
+  static Color dayCellColor(ColorScheme cs,
+      {required bool holiday, required bool thursday}) {
+    if (holiday) return cs.surfaceContainerHighest;
+    if (thursday) return cs.surfaceContainerHigh;
+    return cs.surfaceContainer;
+  }
+
+  /// UX-106 — رنگ عدد روز: متن روی سلول با کنتراست کافی در هر دو تم
+  static Color dayNumberColor(ColorScheme cs, {required bool holiday}) =>
+      holiday ? cs.onSurfaceVariant : cs.onSurface;
+
   @override
   State<CalendarPage> createState() => _CalendarPageState();
 }
@@ -274,21 +288,20 @@ class _CalendarPageState extends State<CalendarPage> {
     final tickets = byDay['${date.year}-${date.month}-${date.day}'] ?? [];
     final cancelled = cancelledByDay['${date.year}-${date.month}-${date.day}'] ?? [];
 
-    // بند ۱۶ — روزهای عادی سفید؛ تعطیلات رسمی/جمعه خاکستری خیلی کمرنگ
+    // بند ۱۶ — روزهای عادی سطح تم؛ تعطیلات رسمی/جمعه سطح بالاتر —
+    // UX-106 (v3.6.1): رنگ‌ها از ColorScheme می‌آیند (تم تاریک = سلول تاریک)
     final isHoliday = holiday != null || friday;
+    final cs = Theme.of(context).colorScheme;
     return InkWell(
       onTap: () => _dayDialog(date, tickets, cancelled),
       child: Container(
         margin: const EdgeInsets.all(2),
         decoration: BoxDecoration(
-          color: isHoliday
-              ? Colors.grey.shade200
-              : thursday
-                  ? Colors.grey.shade100
-                  : Colors.white,
+          color: CalendarPage.dayCellColor(cs,
+              holiday: isHoliday, thursday: thursday),
           border: isToday
-              ? Border.all(color: Colors.blue, width: 1.6)
-              : Border.all(color: Colors.grey.shade300, width: 0.5),
+              ? Border.all(color: cs.primary, width: 1.6)
+              : Border.all(color: cs.outlineVariant, width: 0.5),
           borderRadius: BorderRadius.circular(7),
         ),
         child: Column(
@@ -302,16 +315,15 @@ class _CalendarPageState extends State<CalendarPage> {
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.bold,
-                        color: isHoliday
-                            ? Colors.grey.shade600
-                            : Colors.black87,
+                        color: CalendarPage.dayNumberColor(cs,
+                            holiday: isHoliday),
                       )),
                   const Spacer(),
                   if (holiday != null)
                     Tooltip(
                       message: holiday,
                       child: Icon(Icons.celebration,
-                          size: 11, color: Colors.grey.shade500),
+                          size: 11, color: cs.onSurfaceVariant),
                     ),
                 ],
               ),
@@ -321,7 +333,7 @@ class _CalendarPageState extends State<CalendarPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 5),
                 child: Text(holiday,
                     style: TextStyle(
-                        fontSize: 7.5, color: Colors.grey.shade500),
+                        fontSize: 7.5, color: cs.onSurfaceVariant),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis),
               ),
@@ -369,8 +381,9 @@ class _CalendarPageState extends State<CalendarPage> {
                   if (tickets.length + cancelled.length > 3 && i == 3) {
                     return Text(
                         '+${toPersianDigits('${tickets.length + cancelled.length - 3}')} مورد دیگر',
-                        style: const TextStyle(
-                            fontSize: 8.5, color: Colors.blueGrey));
+                        style: TextStyle(
+                            fontSize: 8.5,
+                            color: Theme.of(context).colorScheme.onSurfaceVariant));
                   }
                   final t = tickets[i];
                   final color = statusColor(t.status);

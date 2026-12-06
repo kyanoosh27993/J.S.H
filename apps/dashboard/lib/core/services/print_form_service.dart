@@ -820,11 +820,20 @@ class PrintFormService {
 
   // ═══ رندر PDF از قالب ═══
   /// جای‌گذاری توکن‌های {…} در متن تایپی — v0.14.3 (اقرارنامه‌های فایل ورد)
+  /// UX-103 (v3.6.1) — یک‌دست‌سازی ارقام در چاپ: مقدار توکنی که فقط رقم و
+  /// جداکننده است با رقم فارسی نمایش می‌یابد؛ کدهای حرف‌دار (کد سفارش،
+  /// سریال دستگاه و شماره‌های ترکیبی) به‌شکل فنی لاتین می‌مانند. داده خام
+  /// دست‌نخورده می‌ماند — QR/بارکد هر دو موتور از همان data خام می‌خواند.
+  static String _displayValue(String v) {
+    if (v.isEmpty || RegExp(r'[A-Za-z]').hasMatch(v)) return v;
+    return toPersianDigits(v);
+  }
+
   static String _interpolate(String s, Map<String, String> data) {
     if (!s.contains('{')) return s;
     var out = s;
     for (final e in data.entries) {
-      out = out.replaceAll(e.key, e.value);
+      out = out.replaceAll(e.key, _displayValue(e.value));
     }
     return out;
   }
@@ -1397,14 +1406,24 @@ class PrintFormService {
       }
     }
 
-    final stackChildren = <pw.Widget>[];
+    // UX-102 (v3.6.1) — چندصفحه‌ای: بلوک‌هایی که y از ۱۰۰٪ فراتر رفته به
+    // صفحه بعد می‌روند (قبلاً clamp می‌شد و محتوا بی‌صدا حذف می‌شد). قالب‌های
+    // تک‌صفحه‌ای موجود دقیقاً همان خروجی قبلی را دارند.
+    final pageBands = <List<pw.Widget>>[
+      <pw.Widget>[]
+    ];
     for (final b in t.blocks) {
-      // کلیپ به ناحیه محتوا — y/h هرگز از حاشیه‌ها بیرون نمی‌زند
+      final pageIdx = (b.y / 100).floor().clamp(0, 1 << 30);
+      while (pageBands.length <= pageIdx) {
+        pageBands.add(<pw.Widget>[]);
+      }
+      final bandTop = b.y - pageIdx * 100;
+      // کلیپ به ناحیه محتوا — x هرگز از حاشیه‌ها بیرون نمی‌زند
       final left = (b.x / 100 * contentW).clamp(0.0, contentW);
-      final top = (b.y / 100 * contentH).clamp(0.0, contentH);
+      final top = (bandTop / 100 * contentH).clamp(0.0, contentH);
       final w = (b.w / 100 * contentW).clamp(0.0, contentW - left);
       final h = (b.h / 100 * contentH).clamp(0.0, contentH - top);
-      stackChildren.add(pw.Positioned(
+      pageBands[pageIdx].add(pw.Positioned(
         left: left,
         top: top,
         child: pw.SizedBox(
@@ -1418,12 +1437,14 @@ class PrintFormService {
     // نسخه ۳ — فاز ۲ (بند ۳ گزارش کاربر): ریشه حروف جدا/چپ‌به‌راست —
     // صفحه قالب بدون textDirection بود؛ موتور pdf همه متن‌ها را LTR می‌چید.
     // با Directionality سراسری RTL، همه Text/Row/Alignment زیرمجموعه درست می‌شوند.
-    doc.addPage(pw.Page(
-      textDirection: pw.TextDirection.rtl,
-      pageFormat: pageFormat,
-      margin: pw.EdgeInsets.fromLTRB(m[2], m[0], m[3], m[1]),
-      build: (ctx) => pw.Stack(children: stackChildren),
-    ));
+    for (final band in pageBands) {
+      doc.addPage(pw.Page(
+        textDirection: pw.TextDirection.rtl,
+        pageFormat: pageFormat,
+        margin: pw.EdgeInsets.fromLTRB(m[2], m[0], m[3], m[1]),
+        build: (ctx) => pw.Stack(children: band),
+      ));
+    }
 
     final dir = await PdfService.receiptsDir();
     await Directory(dir).create(recursive: true);

@@ -12,11 +12,14 @@ String toPersianDigits(String s) {
   return s;
 }
 
+/// UX-107 (v3.6.1) — ارقام فارسی و عربی-هندی هر دو به انگلیسی می‌روند؛
+/// قبلاً ارقام عربی (٠-٩) نادیده گرفته می‌شدند و پارس عدد روی آن‌ها می‌شکست.
 String toEnglishDigits(String s) {
   const en = ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
   const fa = ['۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹'];
+  const ar = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩'];
   for (var i = 0; i < 10; i++) {
-    s = s.replaceAll(fa[i], en[i]);
+    s = s.replaceAll(fa[i], en[i]).replaceAll(ar[i], en[i]);
   }
   return s;
 }
