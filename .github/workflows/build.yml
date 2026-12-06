@@ -142,6 +142,20 @@ jobs:
           flutter-version: 3.35.0
           cache: true
       - run: flutter pub get
+      - name: راه‌اندازی امضای release در صورت وجود Secrets (REL-001/REL-002)
+        env:
+          JSH_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          JSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          JSH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          JSH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$JSH_KEYSTORE_BASE64" ]; then
+            echo "$JSH_KEYSTORE_BASE64" | base64 --decode > android/keystore.jks
+            printf 'storeFile=keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$JSH_KEYSTORE_PASSWORD" "$JSH_KEY_ALIAS" "$JSH_KEY_PASSWORD" > android/keystore.properties
+            echo "امضای release فعال است — APK با کلید سازنده امضا می‌شود"
+          else
+            echo "هشدار REL-001: Secrets امضا تنظیم نشده — APK با کلید debug امضا می‌شود (راهنما: tools/keystore-gen)"
+          fi
       - run: flutter build apk --release
       - name: تغییر نام APK
         run: cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/jsh-android.apk"
