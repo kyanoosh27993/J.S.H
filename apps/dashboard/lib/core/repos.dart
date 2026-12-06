@@ -861,13 +861,14 @@ class InvoiceRepo {
       upd['updated_at'] = DateTime.now().toIso8601String();
       await db.update('invoices', upd, where: 'id = ?', whereArgs: [id]);
       // v3.5 (BUG-01) — sync بدهکاری دفتر حساب با مبلغ جدید فاکتور قطعی
+      // FIN-009 (v3.6.1) — بدهکاری = خالص (کل − تخفیف) — دفتر با فاکتور سازگار
       if (kind == 'final') {
         await _syncSaleLedger(
             invoiceId: id,
             ticketId: ticket.id!,
             customerId: ticket.customerId,
             customerName: await _customerNameOf(ticket.customerId),
-            total: total);
+            netAmount: total - disc);
       }
       return id;
     }
@@ -893,13 +894,14 @@ class InvoiceRepo {
       'updated_at': DateTime.now().toIso8601String(),
     });
     // v3.5 (BUG-01) — بدهکاریِ فروش قطعی به دفتر حساب مشتری پست می‌شود
+    // FIN-009 (v3.6.1) — بدهکاری = خالص (کل − تخفیف)
     if (kind == 'final') {
       await _syncSaleLedger(
           invoiceId: id,
           ticketId: ticket.id!,
           customerId: ticket.customerId,
           customerName: await _customerNameOf(ticket.customerId),
-          total: total);
+          netAmount: total - discount);
     }
     await AuditRepo.log('invoice_create',
         'ساخت ${kind == kindPre ? 'پیش‌فاکتور' : 'فاکتور'} $number برای سفارش #${ticket.id}');
@@ -930,17 +932,32 @@ class InvoiceRepo {
     required int ticketId,
     required int? customerId,
     required String customerName,
-    required int total,
+    required int netAmount, // FIN-009 — بدهکاری = خالص (کل − تخفیف)
   }) async {
     // v3.5 — dedup داخل خود postSaleInvoice است (تک‌منبع)؛ مستقیم صدا زده می‌شود
     await AccountingService.postSaleInvoice(
       customerId: customerId,
       customerName: customerName,
-      netAmount: total,
+      netAmount: netAmount,
       date: DateTime.now(),
       ticketId: ticketId,
       invoiceId: invoiceId,
     );
+  }
+
+  /// FIN-009 (v3.6.1) — مشتریِ سفارش برای sync دفتر پس از تغییر تخفیف
+  static Future<int?> _customerIdOfTicket(int ticketId) async {
+    if (ticketId <= 0) return null;
+    final db = await Db.instance();
+    final r = await db.query('tickets',
+        columns: ['customer_id'], where: 'id=?', whereArgs: [ticketId], limit: 1);
+    return r.isEmpty ? null : (r.first['customer_id'] as int?);
+  }
+
+  /// FIN-009 (v3.6.1) — نام مشتریِ سفارش برای sync دفتر
+  static Future<String> _customerNameOfTicket(int ticketId) async {
+    final cid = await _customerIdOfTicket(ticketId);
+    return _customerNameOf(cid);
   }
 
   /// مانده واقعی فاکتور — نسخه ۴ (فاز ۲): با لحاظ برگشت از فروش
@@ -1130,23 +1147,48 @@ class InvoiceRepo {
             'ابتدا تحویل را با مجوز و ثبت دلیل برگشت بزنید (فاز ۸)';
       }
     }
-    final items = await db.query('ticket_items',
-        columns: ['id'], where: 'ticket_id = ?', whereArgs: [ticketId]);
-    for (final it in items) {
-      await db.delete('warranties',
-          where: 'ticket_item_id = ?', whereArgs: [it['id']]);
-    }
-    await db.delete('warranty_records', where: 'ticket_id = ?', whereArgs: [ticketId]);
-    await db.delete('attachments', where: 'ticket_id = ?', whereArgs: [ticketId]);
-    await db.delete('reminders', where: 'ticket_id = ?', whereArgs: [ticketId]);
-    await db.delete('ticket_status_log',
-        where: 'ticket_id = ?', whereArgs: [ticketId]);
-    await db.delete('ticket_items', where: 'ticket_id = ?', whereArgs: [ticketId]);
-    await db.delete('payments', where: 'ticket_id = ?', whereArgs: [ticketId]);
-    await db.delete('invoices', where: 'id = ?', whereArgs: [id]);
-    await AuditRepo.log('invoice_delete',
-        'حذف کامل فاکتور #$id و همه اثرهای سفارش #$ticketId — توسط ${actor.username}');
-    return null;
+    // FIN-011 (v3.6.1) — حذف کامل اتمیک شد + وارون مالی: عملیات صندوق متصل
+    // به پرداخت‌های سفارش وارون می‌شود (منبع + دفتر + ops) و بدهکاری دفترِ
+    // فاکتور پاک می‌شود — دیگر «پول جمع شده، دفتر بدهکار مانده» وجود ندارد
+    return db.transaction((txn) async {
+      final items = await txn.query('ticket_items',
+          columns: ['id'], where: 'ticket_id = ?', whereArgs: [ticketId]);
+      for (final it in items) {
+        await txn.delete('warranties',
+            where: 'ticket_item_id = ?', whereArgs: [it['id']]);
+      }
+      await txn.delete('warranty_records',
+          where: 'ticket_id = ?', whereArgs: [ticketId]);
+      await txn.delete('attachments', where: 'ticket_id = ?', whereArgs: [ticketId]);
+      await txn.delete('reminders', where: 'ticket_id = ?', whereArgs: [ticketId]);
+      await txn.delete('ticket_status_log',
+          where: 'ticket_id = ?', whereArgs: [ticketId]);
+      await txn.delete('ticket_items', where: 'ticket_id = ?', whereArgs: [ticketId]);
+      // وارون عملیات صندوق متصل به پرداخت‌های این سفارش (قبل از حذف payments)
+      final pays = await txn.query('payments',
+          where: 'ticket_id = ?', whereArgs: [ticketId]);
+      for (final p in pays) {
+        final opId = p['op_id'];
+        if (opId == null) continue;
+        final ops = await txn.query('account_ops',
+            where: 'id = ?', whereArgs: [opId], limit: 1);
+        if (ops.isNotEmpty) {
+          await AccountingService.reverseOpInside(txn, ops.first);
+        }
+      }
+      // پرداخت‌های بدون op — فقط حذف ردیف (اثر صندوق نداشته‌اند)
+      await txn.delete('payments', where: 'ticket_id = ?', whereArgs: [ticketId]);
+      // بدهکاری دفترِ فاکتور فروش — پاک می‌شود
+      await txn.delete('ledger',
+          where: "ref_kind='sale' AND ref_id=?", whereArgs: [id]);
+      await txn.delete('invoices', where: 'id = ?', whereArgs: [id]);
+      // لاگ حسابرسی بیرون از تراکنش — AuditRepo از Db.instance می‌خواند و
+      // داخل تراکنش قفل مرگبار می‌سازد
+      return null;
+    }).then((_) async {
+      await AuditRepo.log('invoice_delete',
+          'حذف کامل فاکتور #$id و همه اثرهای سفارش #$ticketId (وارون مالی کامل — FIN-011) — توسط ${actor.username}');
+    });
   }
 
   /// افزودن قلم به فاکتور سفارش (صندوق — بند ۱۴) و به‌روزرسانی جمع
@@ -1215,6 +1257,17 @@ class InvoiceRepo {
           returned: ((r['returned'] ?? 0) as num).toInt(),
           refunded: ((r['refunded'] ?? 0) as num).toInt()),
     }, where: 'id = ?', whereArgs: [invoiceId]);
+    // FIN-009 (v3.6.1) — تخفیف فروش به دفتر هم پست می‌شود: بدهکاری ردیف
+    // دفتر با مبلغ خالص جدید (کل − تخفیف) sync می‌شود تا سه نما (فاکتور،
+    // دفتر حساب، گزارش سود) دیگر ناسازگار نباشند — فقط فاکتور قطعی
+    if ((r['kind'] ?? '') == 'final') {
+      await _syncSaleLedger(
+          invoiceId: invoiceId,
+          ticketId: ticketId ?? ((r['ticket_id'] ?? 0) as int),
+          customerId: await _customerIdOfTicket((r['ticket_id'] ?? 0) as int),
+          customerName: await _customerNameOfTicket((r['ticket_id'] ?? 0) as int),
+          netAmount: total - newDiscount);
+    }
     await AuditRepo.log('invoice_discount',
         'تخفیف $newDiscount تومان روی فاکتور #$invoiceId');
     if (recordApproval) {

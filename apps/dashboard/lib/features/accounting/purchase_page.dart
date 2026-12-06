@@ -8,6 +8,7 @@ import '../../core/db/db.dart';
 import '../../core/services/app_session.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/repos_accounting.dart';
+import '../../core/services/sync_service.dart' show SyncService;
 import '../../core/services/supervisor_service.dart' show AuditRepo;
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
@@ -21,6 +22,8 @@ class PurchasePage extends StatefulWidget {
 }
 
 class _PurchasePageState extends State<PurchasePage> {
+  // RT-002 (v3.6.1) — ضدف دوبار-زنی ثبت عملیات مالی
+  bool _submitting = false;
   bool loading = true;
   List<Map<String, Object?>> invoices = [];
   List<Map<String, Object?>> vendors = [];
@@ -193,6 +196,8 @@ class _PurchasePageState extends State<PurchasePage> {
         break;
       }
     }
+    if (_submitting) return; // RT-002 — دوبار-زنی بی‌اثر
+    _submitting = true;
     try {
       await AccountingService.addOverhead(
         invoiceId: inv['id'] as int,
@@ -214,6 +219,8 @@ class _PurchasePageState extends State<PurchasePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('خطا: $e')));
+    } finally {
+      _submitting = false; // RT-002 — آزادسازی قفل
     }
   }
 
@@ -298,6 +305,8 @@ class _PurchasePageState extends State<PurchasePage> {
     if (ok != true) return;
     final amt = int.tryParse(toEnglishDigits(amount.text)) ?? 0;
     if (amt <= 0) return;
+    if (_submitting) return; // RT-002 — دوبار-زنی بی‌اثر
+    _submitting = true;
     try {
       await AccountingService.payPurchaseInvoice(
         invoiceId: inv['id'] as int,
@@ -308,6 +317,7 @@ class _PurchasePageState extends State<PurchasePage> {
         sourceId: sourceId,
         fishNo: fish.text.trim(),
         date: DateTime.now(),
+        clientUuid: SyncService.newClientUuid(), // RT-002 — ایده‌مپوتنت
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -315,6 +325,7 @@ class _PurchasePageState extends State<PurchasePage> {
               'پرداخت ثبت شد — حساب فروشنده و موجودی منبع به‌صورت خودکار همگام شد')));
       _load();
     } catch (e) {
+      _submitting = false;
       if (!mounted) return;
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('خطا: $e')));
@@ -584,6 +595,8 @@ class NewPurchaseInvoiceDialog extends StatefulWidget {
 }
 
 class _NewPurchaseInvoiceDialogState extends State<NewPurchaseInvoiceDialog> {
+  // RT-002 (v3.6.1) — ضدف دوبار-زنی ثبت فاکتور خرید
+  bool _saving = false;
   Map<String, Object?>? vendor;
   final numberCtrl = TextEditingController();
   final noteCtrl = TextEditingController();
@@ -967,6 +980,8 @@ class _NewPurchaseInvoiceDialogState extends State<NewPurchaseInvoiceDialog> {
                   content: Text('فروشنده و حداقل یک قلم لازم است')));
               return;
             }
+            if (_saving) return; // RT-002 — دوبار-زنی بی‌اثر
+            _saving = true;
             try {
               final pays = <Map<String, Object?>>[];
               final payAmt =
@@ -998,6 +1013,8 @@ class _NewPurchaseInvoiceDialogState extends State<NewPurchaseInvoiceDialog> {
               if (!mounted) return;
               ScaffoldMessenger.of(context)
                   .showSnackBar(SnackBar(content: Text('خطا: $e')));
+            } finally {
+              _saving = false; // RT-002 — آزادسازی قفل
             }
           },
         ),

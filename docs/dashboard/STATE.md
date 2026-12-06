@@ -7,7 +7,16 @@
       خود-ارتقا در UserRepo — RT-007 entitlement از توکن امضاشده — RT-008 revalidate نشست (بستن فوری +
       اعمال تغییر نقش بدون restart) — گارد: test/v3_6_1_phase1_security_test.dart ۲۰ تست + به‌روزرسانی
       قرارداد تست‌های mobile_link/v3_phase4_sync به هدر-token)
-- [ ] فاز ۲ مالی اتمیک — RT-001/FIN-002 تراکنش‌دار کردن ۵ مسیر + RT-002 client_uuid+debounce + FIN-009 پست تخفیف + FIN-008/010/011 + FIN-003
+- [x] فاز ۲ مالی اتمیک — RT-001/FIN-002 تراکنش‌دار کردن ۵ مسیر + RT-002 client_uuid+debounce + FIN-009 پست تخفیف + FIN-008/010/011 + FIN-003
+      (RT-001/FIN-002: createPurchaseInvoice/payPurchaseInvoice/receiveFromCustomer/addOverhead/reverseOp/
+      consumePart همه داخل db.transaction با DatabaseExecutor — گارد rollback با شکست میانی |
+      RT-002: client_uuid روی account_ops + dedupe در receive/pay + قفل _submitting در cash_ops_page و
+      purchase_page | FIN-009: بدهکاری دفتر = خالص (کل−تخفیف) در createFromTicket + sync در applyDiscount |
+      FIN-010: سقف دریافت ≤ مانده فاکتور در سرویس | FIN-011: deleteFully اتمیک + وارون مالی کامل
+      (صندوق/دفتر/ops) — لاگ audit بیرون تراکنش (قاتل قفل) | FIN-008: همگام‌سازی فاکتور پس از برگشت op
+      از مرجع درست (payments→ticket_id→فاکتور قطعی، بازمحاسبه paidSum) | FIN-003: آشتی‌دهندهٔ
+      باقیماندهٔ تقسیم صحیح سربار روی آخرین قلم |
+      گارد: test/v3_6_1_phase2_finance_test.dart ۸ تست)
 - [ ] فاز ۳ RBAC سرویس‌لایه — RBAC-001 پوشش همه entry-pointها + RBAC-003/004 تک‌منبع رجیستری
 - [ ] فاز ۴ DB/Restore — DB-003 finally + DB-004/005/009 + DB-011 schema_migrations
 - [ ] فاز ۵ UX/چاپ — UX-102..109

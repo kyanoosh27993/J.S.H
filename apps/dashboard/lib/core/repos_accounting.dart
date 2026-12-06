@@ -426,10 +426,14 @@ class AccountingService {
     int? userId,
   }) async {
     final db = await Db.instance();
+    // RT-001/FIN-002 (v3.6.1) — ثبت فاکتور خرید اتمیک شد: فاکتور + اقلام +
+    // گردش انبار + بهای قطعات + دفتر فروشنده + پرداخت‌های اولیه همه داخل یک
+    // تراکنش — هر خطای میانی همه را برمی‌گرداند (نه فاکتور بدون قلم)
+    return db.transaction((txn) async {
     final total =
         items.fold<int>(0, (s, it) => s + ((it['qty'] as num?)?.toInt() ?? 1) * ((it['unitCost'] as num?)?.toInt() ?? 0));
-    final wh = warehouseId ?? await AccountingRepo.defaultCentralWarehouse();
-    final invId = await db.insert('purchase_invoices', {
+    final wh = warehouseId ?? await _defaultCentralWarehouseTxn(txn);
+    final invId = await txn.insert('purchase_invoices', {
       'number': number,
       'vendor_id': vendorId,
       'vendor_name': vendorName,
@@ -451,7 +455,7 @@ class AccountingService {
       final partId = it['partId'] as int?;
       final itemWh =
           (it['warehouseId'] as int?) ?? warehouseId ?? wh;
-      await db.insert('purchase_items', {
+      await txn.insert('purchase_items', {
         'invoice_id': invId,
         'part_id': partId,
         'name': it['name'],
@@ -476,7 +480,7 @@ class AccountingService {
         'note': it['note'] ?? '',
       });
       // انبار مقصد همان قلم: ورود کالا
-      await db.insert('inventory_moves', {
+      await txn.insert('inventory_moves', {
         'warehouse_id': itemWh,
         'kind': 'in',
         'part_id': partId,
@@ -492,12 +496,12 @@ class AccountingService {
       });
       // قطعه موجود: افزایش موجودی + میانگین موزون بهای خرید
       if (partId != null) {
-        await _partReceive(partId, qty, unitCost);
+        await _partReceive(txn, partId, qty, unitCost);
       }
     }
     // بستانکار شدن فروشنده — مانده منفی یعنی از ما طلبکار است
     await _post(
-      db: db,
+      db: txn,
       partyType: 'supplier',
       partyId: vendorId ?? 0,
       partyName: vendorName,
@@ -508,11 +512,12 @@ class AccountingService {
       refId: invId,
       userId: userId,
     );
-    // پرداخت‌های اولیه در لحظه ثبت
+    // پرداخت‌های اولیه در لحظه ثبت — داخل همان تراکنش (RT-001)
     for (final pay in initialPays) {
       final amount = ((pay['amount'] as num?)?.toInt() ?? 0);
       if (amount <= 0) continue;
-      await payPurchaseInvoice(
+      await _payPurchaseInvoiceTxn(
+        txn,
         invoiceId: invId,
         vendorId: vendorId,
         vendorName: vendorName,
@@ -528,11 +533,22 @@ class AccountingService {
       );
     }
     return invId;
+    });
+  }
+
+  /// RT-001 — انبار مرکزی پیش‌فرض با executor تراکنش (بدون اتصال موازی)
+  static Future<int> _defaultCentralWarehouseTxn(DatabaseExecutor db) async {
+    final ws = await db.query('warehouses');
+    for (final w in ws) {
+      if (w['kind'] == 'central') return w['id'] as int;
+    }
+    return ws.isEmpty ? 0 : (ws.first['id'] as int);
   }
 
   /// ورود قطعه به بانک قطعات با میانگین موزون — منبع: anbaronline.ir/p/1764
-  static Future<void> _partReceive(int partId, int qty, int unitCost) async {
-    final db = await Db.instance();
+  /// RT-001 — با executor تراکنش کار می‌کند (نه اتصال مستقل)
+  static Future<void> _partReceive(
+      DatabaseExecutor db, int partId, int qty, int unitCost) async {
     final rows =
         await db.query('parts', where: 'id=?', whereArgs: [partId], limit: 1);
     if (rows.isEmpty) return;
@@ -549,6 +565,7 @@ class AccountingService {
   }
 
   /// خروج قطعه از انبار هنگام فاکتور فروش/سفارش
+  /// RT-001 (v3.6.1) — اتمیک: گردش انبار + کاهش موجودی قطعه در یک تراکنش
   static Future<void> consumePart({
     required int? partId,
     required String name,
@@ -561,7 +578,22 @@ class AccountingService {
     int? warehouseId,
   }) async {
     final db = await Db.instance();
-    final wh = warehouseId ?? await AccountingRepo.defaultCentralWarehouse();
+    return db.transaction((txn) =>
+        _consumePartTxn(txn, partId: partId, name: name, qty: qty, costPrice: costPrice, date: date, ticketId: ticketId, userId: userId, warehouseId: warehouseId));
+  }
+
+  static Future<void> _consumePartTxn(
+    DatabaseExecutor db, {
+    required int? partId,
+    required String name,
+    required int qty,
+    required int costPrice,
+    required DateTime date,
+    required int ticketId,
+    int? userId,
+    int? warehouseId,
+  }) async {
+    final wh = warehouseId ?? await _defaultCentralWarehouseTxn(db);
     await db.insert('inventory_moves', {
       'warehouse_id': wh,
       'kind': 'out',
@@ -598,6 +630,37 @@ class AccountingService {
     int? userId,
   }) async {
     final db = await Db.instance();
+    // RT-001/FIN-002 (v3.6.1) — اتمیک: سربار + فاکتور + منبع + صندوق + تخصیص
+    return db.transaction((txn) => _addOverheadTxn(
+          txn,
+          invoiceId: invoiceId,
+          title: title,
+          amount: amount,
+          payFrom: payFrom,
+          sourceId: sourceId,
+          sourceName: sourceName,
+          payee: payee,
+          date: date,
+          fishNo: fishNo,
+          note: note,
+          userId: userId,
+        ));
+  }
+
+  static Future<void> _addOverheadTxn(
+    DatabaseExecutor db, {
+    required int invoiceId,
+    required String title,
+    required int amount,
+    required String payFrom,
+    required int? sourceId,
+    required String sourceName,
+    required String payee,
+    required DateTime date,
+    String fishNo = '',
+    String note = '',
+    int? userId,
+  }) async {
     await db.insert('overhead_costs', {
       'invoice_id': invoiceId,
       'title': title,
@@ -635,13 +698,14 @@ class AccountingService {
       'user_id': userId,
       'created_at': date.toIso8601String(),
     });
-    // تخصیص سربار به بهای تمام‌شده اقلام
-    await _reallocateOverhead(invoiceId);
+    // تخصیص سربار به بهای تمام‌شده اقلام — داخل همان تراکنش
+    await _reallocateOverhead(db, invoiceId);
   }
 
   /// بازمحاسبه cost_price همه اقلام فاکتور: سهم سربار به نسبت مبلغ قلم
-  static Future<void> _reallocateOverhead(int invoiceId) async {
-    final db = await Db.instance();
+  /// RT-001 — با executor تراکنش کار می‌کند
+  static Future<void> _reallocateOverhead(
+      DatabaseExecutor db, int invoiceId) async {
     final items = await db.query('purchase_items',
         where: 'invoice_id=?', whereArgs: [invoiceId]);
     final inv = await db.query('purchase_invoices',
@@ -667,9 +731,36 @@ class AccountingService {
           'purchase_items', {'cost_price': costPrice},
           where: 'id=?', whereArgs: [it['id']]);
     }
+    // FIN-003 (v3.6.1) — باقیماندهٔ تقسیم صحیح سهم سربار (share ~/ qty)
+    // روی آخرین قلم گرد می‌شود تا Σ(qty × cost_price) تا حد واحد آخر دقیقاً
+    // برابر بهای کل + سربار شود
+    final after = await db.query('purchase_items',
+        where: 'invoice_id=?', whereArgs: [invoiceId]);
+    if (after.isNotEmpty) {
+      var spent = 0;
+      var target = overhead;
+      for (final it in after) {
+        final q = ((it['qty'] ?? 1) as num).toInt();
+        final uc = ((it['unit_cost'] ?? 0) as num).toInt();
+        final cp = ((it['cost_price'] ?? 0) as num).toInt();
+        spent += q * cp;
+        target += q * uc;
+      }
+      if (spent != target) {
+        final last = after.last;
+        final q = ((last['qty'] ?? 1) as num).toInt();
+        final cp = ((last['cost_price'] ?? 0) as num).toInt();
+        final fix = ((target - spent) / q).round();
+        await db.update('purchase_items',
+            {'cost_price': cp + fix},
+            where: 'id=?', whereArgs: [last['id']]);
+      }
+    }
   }
 
   /// پرداخت به فروشنده (تسویه فاکتور خرید) از صندوق/بانک
+  /// RT-001/FIN-002 (v3.6.1) — اتمیک: منبع + paid + account_ops + ledger + وضعیت
+  /// RT-002 (v3.6.1) — idempotency با client_uuid (دوبار-زنی بی‌اثر)
   static Future<void> payPurchaseInvoice({
     required int invoiceId,
     required int? vendorId,
@@ -681,8 +772,47 @@ class AccountingService {
     required DateTime date,
     String note = '',
     int? userId,
+    String clientUuid = '',
   }) async {
     final db = await Db.instance();
+    return db.transaction((txn) => _payPurchaseInvoiceTxn(
+          txn,
+          invoiceId: invoiceId,
+          vendorId: vendorId,
+          vendorName: vendorName,
+          amount: amount,
+          source: source,
+          sourceId: sourceId,
+          fishNo: fishNo,
+          date: date,
+          note: note,
+          userId: userId,
+          clientUuid: clientUuid,
+        ));
+  }
+
+  static Future<void> _payPurchaseInvoiceTxn(
+    DatabaseExecutor db, {
+    required int invoiceId,
+    required int? vendorId,
+    required String vendorName,
+    required int amount,
+    required String source,
+    required int? sourceId,
+    required String fishNo,
+    required DateTime date,
+    String note = '',
+    int? userId,
+    String clientUuid = '',
+  }) async {
+    // RT-002 (v3.6.1) — همان client_uuid قبلاً ثبت شده = درخواست تکراری؛ بی‌اثر
+    if (clientUuid.isNotEmpty) {
+      final dup = await db.query('account_ops',
+          where: "client_uuid=? AND ref_kind='purchase' AND kind='pay'",
+          whereArgs: [clientUuid],
+          limit: 1);
+      if (dup.isNotEmpty) return;
+    }
     // فاز ۵ Commercial 3.0 — گارد پرداخت: مبلغ مثبت و ≤ مانده خالص نسخه ۴
     // (کل − تخفیف − برگشتی) − (پرداختی − وجه‌برگشتی) — پرداخت تکراری/بیش از
     // مانده هرگز ثبت نمی‌شود (کشف‌شده با تطبیق مستقل فاز ۵)
@@ -724,6 +854,7 @@ class AccountingService {
       'note': note,
       'user_id': userId,
       'created_at': date.toIso8601String(),
+      if (clientUuid.isNotEmpty) 'client_uuid': clientUuid, // RT-002
     });
     await _post(
       db: db,
@@ -761,6 +892,9 @@ class AccountingService {
   /// دریافت از مشتری (فاکتور فروش/سفارش) — هماهنگ با جدول payments موجود
   /// [ticketId] اختیاری؛ اگر داده شود ردیف payments هم ثبت می‌شود تا صفحات
   /// فعلی صندوق/سود بدون اختلال کار کنند.
+  /// RT-001/FIN-002 (v3.6.1) — اتمیک: منبع + account_ops + payments + ledger
+  /// RT-002 (v3.6.1) — idempotency با client_uuid (دوبار-زنی بی‌اثر)
+  /// FIN-010 (v3.6.1) — سقف دریافت: بیش از مانده فاکتور رد می‌شود
   static Future<int> receiveFromCustomer({
     required int? customerId,
     required String customerName,
@@ -775,8 +909,70 @@ class AccountingService {
     int? userId,
     // v2.2 — نوع پرداخت ثبت‌شده در جدول payments (بیعانه/نهایی)
     String paymentKind = 'settle',
+    String clientUuid = '',
   }) async {
     final db = await Db.instance();
+    return db.transaction((txn) => _receiveFromCustomerTxn(
+          txn,
+          customerId: customerId,
+          customerName: customerName,
+          amount: amount,
+          source: source,
+          sourceId: sourceId,
+          fishNo: fishNo,
+          date: date,
+          ticketId: ticketId,
+          invoiceId: invoiceId,
+          note: note,
+          userId: userId,
+          paymentKind: paymentKind,
+          clientUuid: clientUuid,
+        ));
+  }
+
+  static Future<int> _receiveFromCustomerTxn(
+    DatabaseExecutor db, {
+    required int? customerId,
+    required String customerName,
+    required int amount,
+    required String source,
+    required int? sourceId,
+    required String fishNo,
+    required DateTime date,
+    int? ticketId,
+    int? invoiceId,
+    String note = '',
+    int? userId,
+    String paymentKind = 'settle',
+    String clientUuid = '',
+  }) async {
+    // RT-002 (v3.6.1) — همان client_uuid قبلاً ثبت شده = درخواست تکراری؛
+    // شناسه عملیات موجود برگردانده می‌شود (بدون ثبت دوباره)
+    if (clientUuid.isNotEmpty) {
+      final dup = await db.query('account_ops',
+          where: "client_uuid=? AND kind='receive'",
+          whereArgs: [clientUuid],
+          limit: 1);
+      if (dup.isNotEmpty) return dup.first['id'] as int;
+    }
+    // FIN-010 (v3.6.1) — سقف دریافت: مبلغ نمی‌تواند مانده فاکتور را ببلعد
+    // (فرمول نسخه ۴: کل − تخفیف − برگشتی − پرداختی خالص)
+    if (invoiceId != null && amount > 0) {
+      final inv = await db.query('invoices',
+          where: 'id=?', whereArgs: [invoiceId], limit: 1);
+      if (inv.isNotEmpty) {
+        final r = inv.first;
+        final remaining = (((r['total'] ?? 0) as num).toInt() -
+                ((r['discount'] ?? 0) as num).toInt() -
+                ((r['returned'] ?? 0) as num).toInt()) -
+            (((r['paid'] ?? 0) as num).toInt() -
+                ((r['refunded'] ?? 0) as num).toInt());
+        if (amount > remaining) {
+          throw ArgumentError(
+              'دریافت بیش از مانده فاکتور — مانده: $remaining، درخواست: $amount');
+        }
+      }
+    }
     final srcName = await _applySource(db, source, sourceId, amount);
     final opId = await db.insert('account_ops', {
       'kind': 'receive',
@@ -794,6 +990,7 @@ class AccountingService {
       'note': note,
       'user_id': userId,
       'created_at': date.toIso8601String(),
+      if (clientUuid.isNotEmpty) 'client_uuid': clientUuid, // RT-002
     });
     if (ticketId != null) {
       // v2.2 — ردیف payments با مقصد دقیق واریز + شماره فیش + نوع پرداخت
@@ -871,8 +1068,20 @@ class AccountingService {
   }
 
   /// حذف اثر یک عملیات حسابداری (ویرایش/حذف عملیات صندوق) — فقط برای ops دستی
+  /// RT-001/FIN-002 (v3.6.1) — اتمیک: منبع + دفتر + فاکتور + payments + ops
   static Future<void> reverseOp(Map<String, Object?> op) async {
     final db = await Db.instance();
+    return db.transaction((txn) => _reverseOpTxn(txn, op));
+  }
+
+  /// FIN-011 (v3.6.1) — وارون عملیات مالی داخل تراکنش جاری (مثلاً حذف کامل
+  /// فاکتور) — بدون بازکردن تراکنش تازه (قاتل قفل)
+  static Future<void> reverseOpInside(
+          DatabaseExecutor db, Map<String, Object?> op) =>
+      _reverseOpTxn(db, op);
+
+  static Future<void> _reverseOpTxn(
+      DatabaseExecutor db, Map<String, Object?> op) async {
     final amount = ((op['amount'] ?? 0) as num).toInt();
     final source = (op['source'] ?? 'cashbox') as String;
     final sourceId = op['source_id'] as int?;
@@ -909,7 +1118,7 @@ class AccountingService {
   }
 
   // ── ابزارهای داخلی ──
-  static Future<String> _applySource(Database db, String source,
+  static Future<String> _applySource(DatabaseExecutor db, String source,
       int? sourceId, int delta) async {
     String name = source == 'bank' ? 'حساب بانکی' : 'صندوق';
     if (sourceId != null) {
@@ -934,7 +1143,7 @@ class AccountingService {
 
   /// ثبت یک قلم دفتر حساب — بدهکار یا بستانکار
   static Future<int> _post({
-    required Database db,
+    required DatabaseExecutor db,
     required String partyType,
     required int partyId,
     required String partyName,

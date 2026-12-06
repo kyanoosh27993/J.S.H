@@ -9,7 +9,8 @@ import '../../core/db/db.dart';
 import '../../core/services/app_session.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/repos_accounting.dart';
-import '../../core/repos.dart' show InvoiceRepo;
+import '../../core/services/sync_service.dart' show SyncService;
+import '../../core/repos.dart' show InvoiceRepo, PaymentRepo;
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
@@ -22,6 +23,8 @@ class CashOpsPage extends StatefulWidget {
 }
 
 class _CashOpsPageState extends State<CashOpsPage> {
+  // RT-002 (v3.6.1) — ضدف دوبار-زنی: ثبت هم‌زمان دوباره ممنوع
+  bool _submitting = false;
   int tab = 0;
   bool loading = true;
   List<Map<String, Object?>> openPurchases = [];
@@ -103,6 +106,8 @@ class _CashOpsPageState extends State<CashOpsPage> {
     if (!ok) return;
     final amt = int.tryParse(toEnglishDigits(amount.text)) ?? 0;
     if (amt <= 0) return;
+    if (_submitting) return; // RT-002 — دوبار-زنی بی‌اثر
+    _submitting = true;
     try {
       await AccountingService.payPurchaseInvoice(
         invoiceId: r['id'] as int,
@@ -113,6 +118,7 @@ class _CashOpsPageState extends State<CashOpsPage> {
         sourceId: sourceId,
         fishNo: fish.text.trim(),
         date: DateTime.now(),
+        clientUuid: SyncService.newClientUuid(), // RT-002 — ایده‌مپوتنت
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -121,6 +127,8 @@ class _CashOpsPageState extends State<CashOpsPage> {
       _load();
     } catch (e) {
       _err(e);
+    } finally {
+      _submitting = false; // RT-002 — آزادسازی قفل ضد دوبار-زنی
     }
   }
 
@@ -155,6 +163,8 @@ class _CashOpsPageState extends State<CashOpsPage> {
     if (!ok) return;
     final amt = int.tryParse(toEnglishDigits(amount.text)) ?? 0;
     if (amt <= 0) return;
+    if (_submitting) return; // RT-002 — دوبار-زنی بی‌اثر
+    _submitting = true;
     try {
       await AccountingService.receiveFromCustomer(
         customerId: r['customer_id'] as int?,
@@ -167,6 +177,7 @@ class _CashOpsPageState extends State<CashOpsPage> {
         ticketId: r['tid'] as int,
         invoiceId: r['id'] as int,
         note: 'فاکتور ${r['number']}',
+        clientUuid: SyncService.newClientUuid(), // RT-002 — ایده‌مپوتنت
       );
       // همگام‌سازی ستون paid/remaining فاکتور موجود
       final db = await Db.instance();
@@ -196,6 +207,8 @@ class _CashOpsPageState extends State<CashOpsPage> {
       _load();
     } catch (e) {
       _err(e);
+    } finally {
+      _submitting = false; // RT-002 — آزادسازی قفل ضد دوبار-زنی
     }
   }
 
@@ -311,30 +324,35 @@ class _CashOpsPageState extends State<CashOpsPage> {
     if (ok != true) return;
     try {
       await AccountingService.reverseOp(op);
-      // برگشت paid فاکتور فروش همگام با reverseOp
+      // FIN-008 (v3.6.1) — همگام‌سازی فاکتور فروش از مرجع درست:
+      // op → ردیف payments (ticket_id) → فاکتور قطعی همان سفارش؛
+      // paid از جمع پرداخت‌های باقی‌مانده بازمحاسبه می‌شود (نه کسر کور
+      // از ref_id — که بین ticket_id و invoice_id برخورد می‌ساخت)
       if (op['kind'] == 'receive' && op['ref_kind'] == 'sale') {
         final db = await Db.instance();
-        final invId = op['ref_id'] as int?;
-        if (invId != null) {
-          await db.rawUpdate(
-              'UPDATE invoices SET paid = MAX(0, paid - ?) WHERE id = ?',
-              [op['amount'], invId]);
-          final row = await db.query('invoices',
-              where: 'id=?', whereArgs: [invId], limit: 1);
-          if (row.isNotEmpty) {
-            // نسخه ۴ — مانده با فرمول فاز ۲ (برگشت از فروش لحاظ می‌شود)
-            final r0 = row.first;
-            final paid = ((r0['paid'] ?? 0) as num).toInt();
+        final payRow = await db.query('payments',
+            where: 'op_id = ?', whereArgs: [op['id']], limit: 1);
+        final tid = payRow.isEmpty ? null : (payRow.first['ticket_id'] as int?);
+        if (tid != null) {
+          final invRows = await db.query('invoices',
+              where: 'ticket_id = ? AND kind = ?',
+              whereArgs: [tid, 'final'],
+              limit: 1);
+          if (invRows.isNotEmpty) {
+            final iid = invRows.first['id'] as int;
+            final paidSum = await PaymentRepo.paidSum(tid);
+            final r0 = invRows.first;
             final remaining = InvoiceRepo.remainingOf(
               total: ((r0['total'] ?? 0) as num).toInt(),
               discount: ((r0['discount'] ?? 0) as num).toInt(),
-              paid: paid,
+              paid: paidSum,
               returned: ((r0['returned'] ?? 0) as num).toInt(),
               refunded: ((r0['refunded'] ?? 0) as num).toInt(),
             ).clamp(0, 1 << 62);
             await db.update('invoices', {
+              'paid': paidSum,
               'remaining': remaining,
-            }, where: 'id=?', whereArgs: [invId]);
+            }, where: 'id=?', whereArgs: [iid]);
           }
         }
       }
