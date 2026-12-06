@@ -12,6 +12,7 @@ import 'package:jsh_service_dashboard/core/models.dart';
 import 'package:jsh_service_dashboard/core/repos.dart';
 import 'package:jsh_service_dashboard/core/repos_accounting.dart';
 import 'package:jsh_service_dashboard/core/services/backup_service.dart';
+import 'package:jsh_service_dashboard/core/services/service_guard.dart';
 
 class _FakePathProvider extends PathProviderPlatform {
   final String base;
@@ -30,6 +31,8 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('jsh_accounting_test');
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     await Db.instance();
+    // RT-003: بای‌پس بدون نشست حالا صریح است — این فایل تست نشست نمی‌سازد
+    ServiceGuard.testUnauthenticatedBypass = true;
   });
 
   tearDownAll(() async {

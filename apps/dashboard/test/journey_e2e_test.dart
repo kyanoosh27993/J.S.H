@@ -18,6 +18,7 @@ import 'package:jsh_service_dashboard/core/services/calendar_export_service.dart
 import 'package:jsh_service_dashboard/core/services/install_report_service.dart';
 import 'package:jsh_service_dashboard/core/services/pdf_service.dart';
 import 'package:jsh_service_dashboard/core/services/reminder_service.dart';
+import 'package:jsh_service_dashboard/core/services/service_guard.dart';
 import 'package:jsh_service_dashboard/core/services/supervisor_service.dart';
 import 'package:jsh_service_dashboard/core/utils.dart';
 import 'package:jsh_service_dashboard/shared/data/holidays.dart';
@@ -44,6 +45,8 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('jsh_e2e');
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     await Db.instance(); // ساخت بانک واقعی
+    // RT-003: بای‌پس بدون نشست حالا صریح است — این فایل تست نشست نمی‌سازد
+    ServiceGuard.testUnauthenticatedBypass = true;
   });
 
   tearDownAll(() async {

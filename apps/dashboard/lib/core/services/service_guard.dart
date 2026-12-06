@@ -2,9 +2,10 @@
 /// هدف: مجوز حساس‌ترین عملیات باید علاوه بر UI (PermGuard/دکمه)، در
 /// نقطه اجرای واقعی عملیات هم کنترل شود — مخفی‌کردن دکمه هرگز کافی نیست.
 ///
-/// قاعده سازگاری تست: در حالت بدون نشست (تست‌ها/فراخوانی مستقل سرویس) گارد
-/// فعال نمی‌شود و فقط لاگ می‌گذارد؛ در اجرای واقعی برنامه همیشه کاربر
-/// واردشده وجود دارد و گارد سخت است. این تصمیم در DECISIONS.md ثبت شده.
+/// RT-003 (v3.6.1 — بستن یافتهٔ رد تیم): بای‌پس بدون نشست دیگر **ضمنی نیست**.
+/// پیش‌فرض fail-closed است: هر فراخوانی بدون نشست = رد + لاگ audit.
+/// فقط تست‌ها با تنظیم صریح `ServiceGuard.testUnauthenticatedBypass = true`
+/// از گارد عبور می‌کنند (آگاهانه و قابل ردیابی در فایل تست).
 library;
 
 import 'app_session.dart';
@@ -21,12 +22,22 @@ class ServicePermissionException implements Exception {
 class ServiceGuard {
   ServiceGuard._();
 
+  /// RT-003: تنها درِ عبور برای تست‌های بدون نشست — **صریح و پیش‌فرض خاموش**.
+  /// در اجرای واقعی برنامه هرگز true نمی‌شود؛ هر مسیر بدون نشست رد می‌شود.
+  static bool testUnauthenticatedBypass = false;
+
   /// کنترل مجوز برای عملیات حساس — بی‌مجوزی = استثنا + لاگ audit
   static Future<void> require(String permKey, String label) async {
     final user = AppSession.I.currentUser;
     if (user == null) {
-      // حالت تست/مستقل — بای‌پس مستند؛ در اجرای واقعی هرگز رخ نمی‌دهد
-      return;
+      if (testUnauthenticatedBypass) return; // فقط تست صریح — RT-003
+      try {
+        await AuditRepo.log('perm_denied_service',
+            '$label — بدون نشست رد شد (fail-closed — RT-003)');
+      } catch (_) {
+        // ثبت لاگ هرگز نباید مسیر رد را باز کند یا خودش کرش کند
+      }
+      throw ServicePermissionException(permKey, label);
     }
     if (user.can(permKey)) return; // قانون ۱۴: admin/سازنده همیشه باز
     await AuditRepo.log(
@@ -37,10 +48,17 @@ class ServiceGuard {
   }
 
   /// کنترل سوپروایزر برای عملیات تخریبی (پاک‌سازی کامل)
-  /// بدون نشست (تست) بای‌پس مستند؛ در اجرای واقعی سوپروایزر باید فعال باشد.
+  /// RT-003: بدون نشست = fail-closed (پیش‌فرض) — فقط با فلگ صریح تست‌ها باز می‌شود.
   static Future<void> requireSupervisor(String label) async {
     final user = AppSession.I.currentUser;
-    if (user == null) return; // حالت تست/مستقل — بای‌پس مستند
+    if (user == null) {
+      if (testUnauthenticatedBypass) return; // فقط تست صریح — RT-003
+      try {
+        await AuditRepo.log('perm_denied_service',
+            '$label — بدون نشست رد شد (fail-closed — RT-003)');
+      } catch (_) {}
+      throw ServicePermissionException('supervisor', label);
+    }
     if (SupervisorService.active) return;
     if (user.role == 'creator') return; // سازنده هم‌ارز سوپروایزر (قاعده ۱۲)
     await AuditRepo.log('perm_denied_service',

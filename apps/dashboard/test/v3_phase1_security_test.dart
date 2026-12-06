@@ -2,7 +2,7 @@
 ///   ۱) قفل پایدار ورود — ری‌استارت (پاک‌سازی حافظه) قفل را دور نمی‌زند
 ///   ۲) مقایسه زمان‌ثابت — رفتار درست روی برابر/نابرابر/طول متفاوت
 ///   ۳) زنجیره هش audit_log — دست‌کاری رکورد قابل کشف است
-///   ۴) ServiceGuard — کاربر بی‌مجوز رد می‌شود، admin باز است، بدون نشست بای‌پس مستند
+///   ۴) ServiceGuard — بدون نشست fail-closed (RT-003)؛ کاربر بی‌مجوز رد می‌شود، admin باز است
 ///   ۵) SafePath — رد مسیر مطلق و '..' (Zip Slip / Path Traversal)
 ///   ۶) FileGuard — پسوند و اندازه پیوست
 ///   ۷) مانیفست آینه بک‌آپ — فایل دست‌کاری‌شده بازیابی نمی‌شود
@@ -112,10 +112,32 @@ void main() {
     expect(brokenId, rows.first['id'] as int);
   });
 
-  test('۴ — ServiceGuard: بدون نشست بای‌پس مستند؛ کاربر بی‌مجوز رد؛ admin باز',
+  test('۴ — ServiceGuard: بدون نشست fail-closed (RT-003)؛ بای‌پس فقط صریح؛ کاربر بی‌مجوز رد؛ admin باز',
       () async {
-    // بدون نشست — بای‌پس مستند (حالت تست)
-    await ServiceGuard.require('page.dbmanager', 'تست بدون نشست');
+    // RT-003 — پیش‌فرض: بدون نشست = رد + لاگ (fail-closed)
+    AppSession.I.currentUser = null;
+    ServiceGuard.testUnauthenticatedBypass = false;
+    await expectLater(
+      ServiceGuard.require('page.dbmanager', 'بدون نشست باید رد شود'),
+      throwsA(isA<ServicePermissionException>()),
+    );
+    await expectLater(
+      ServiceGuard.requireSupervisor('بدون نشست باید رد شود'),
+      throwsA(isA<ServicePermissionException>()),
+    );
+    // اثر audit — رد بدون نشست ثبت شده
+    final deniedNoSession = await AuditRepo.recent(limit: 5);
+    expect(
+      deniedNoSession.any((r) =>
+          r['action'] == 'perm_denied_service' &&
+          (r['detail'] as String).contains('fail-closed')),
+      isTrue,
+    );
+    // بای‌پس فقط با فلگ صریح (تنها برای تست‌ها) باز می‌شود
+    ServiceGuard.testUnauthenticatedBypass = true;
+    await ServiceGuard.require('page.dbmanager', 'عبور صریح تست');
+    await ServiceGuard.requireSupervisor('عبور صریح تست');
+    ServiceGuard.testUnauthenticatedBypass = false; // بازگردانی پیش‌فرض
     // کاربر عادی بی‌مجوز
     final db = await Db.instance();
     final salt = AuthService.randomSalt();
@@ -145,9 +167,12 @@ void main() {
     final (admin, _) = await AuthService.login('admin', 'admin');
     AppSession.I.currentUser = admin;
     await ServiceGuard.require('page.dbmanager', 'بازیابی بک‌آپ با admin');
-    // بدون نشست دوباره
+    // بدون نشست دوباره — fail-closed (پیش‌فرض خاموش)
     AppSession.I.currentUser = null;
-    await ServiceGuard.requireSupervisor('پاک‌سازی کامل دیتابیس');
+    await expectLater(
+      ServiceGuard.requireSupervisor('پاک‌سازی کامل دیتابیس'),
+      throwsA(isA<ServicePermissionException>()),
+    );
   });
 
   test('۵ — SafePath: رد مسیر مطلق و ..؛ پذیرش مسیر عادی', () {
