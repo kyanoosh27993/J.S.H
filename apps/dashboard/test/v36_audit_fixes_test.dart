@@ -21,12 +21,21 @@ void main() {
         reason: 'بدون INTERNET، جفت‌سازی/سینک/چاپ TCP در بیلد release کار نمی‌کند');
   });
 
-  test('V36-03 | نسخه سه‌نقطه 3.6.0 است', () {
+  test('V36-03 | نسخه سه‌نقطه هم‌گام است (v3.6.1+)', () {
+    // v3.6.1 — گارد از «تساوی نسخه ثابت» به «هم‌گامی سه نقطه» ارتقا یافت تا
+    // هر ریلیز بعدی این گارد را قرمز نکند؛ هم‌گامی خود نسخه‌ها گارد جدا دارد
     final pub = File('pubspec.yaml').readAsStringSync();
     final iss = File('../../installer/jsh_dashboard.iss').readAsStringSync();
     final c = File('lib/core/constants.dart').readAsStringSync();
-    expect(pub.contains('version: 3.6.0'), isTrue);
-    expect(iss.contains('#define MyAppVersion "3.6.0"'), isTrue);
-    expect(c.contains("String version = '3.6.0'"), isTrue);
+    final m = RegExp(r'^version:\s*(\d+\.\d+\.\d+)\s*$', multiLine: true)
+        .firstMatch(pub);
+    expect(m, isNotNull, reason: 'نسخه در pubspec.yaml');
+    final ver = m!.group(1)!;
+    expect(ver.compareTo('3.6.1'), greaterThanOrEqualTo(0),
+        reason: 'نسخه نباید عقب‌تر از 3.6.1 برگردد');
+    expect(iss.contains('#define MyAppVersion "$ver"'), isTrue,
+        reason: 'نصب‌کننده Inno باید هم‌گام pubspec باشد');
+    expect(c.contains("String version = '$ver'"), isTrue,
+        reason: 'AppInfo باید هم‌گام pubspec باشد');
   });
 }
