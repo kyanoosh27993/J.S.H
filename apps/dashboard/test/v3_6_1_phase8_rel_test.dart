@@ -1,0 +1,115 @@
+/// v3.6.1 — فاز ۸: سخت‌سازی ریلیز (گارد فاز)
+/// REL-003: همه اکشن‌های GitHub با SHA کامل پین شده‌اند (نه تگ متغیر).
+/// REL-005: checksums sha256 + SBOM به هر ریلیز پیوست می‌شود.
+/// REL-006: نسخه Flutter در همه jobها = 3.35.0 (هم‌نسخه CI/محلی).
+/// REL-007: هسته لایسنس نسخه ۲ پیش‌نیاز بیلد ریلیز است.
+library;
+
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+final _shaRe = RegExp(r'@[0-9a-f]{40}');
+
+List<String> _workflowFiles() => [
+      '../../.github/workflows/build.yml',
+      '../../.github/workflows/status-sync.yml',
+      '../../.github/workflows/license_gen_build.yml',
+    ];
+
+void main() {
+  group('REL-003 — پین SHA اکشن‌ها', () {
+    test('هیچ uses: با تگ متغیر باقی نمانده است', () async {
+      for (final f in _workflowFiles()) {
+        final src = await File(f).readAsString();
+        final uses = RegExp(r'uses:\s*(\S+)').allMatches(src)
+            .map((m) => m.group(1)!)
+            .toList();
+        expect(uses, isNotEmpty, reason: '$f بدون uses است');
+        for (final u in uses) {
+          expect(_shaRe.hasMatch(u), isTrue,
+              reason: 'در $f اکشن «$u» با SHA پین نشده است');
+        }
+      }
+    });
+
+    test('هیچ اکشنی به شاخه متحرک (main/master) اشاره نمی‌کند', () async {
+      for (final f in _workflowFiles()) {
+        final src = await File(f).readAsString();
+        expect(src.contains(RegExp(r'uses:\s*\S+@(main|master)\b')), isFalse,
+            reason: 'پین به شاخه متحرک معادل بدون پین است');
+      }
+    });
+  });
+
+  group('REL-006 — پین نسخه Flutter', () {
+    test('هر flutter-action دارای flutter-version: 3.35.0 است', () async {
+      final src = await File('../../.github/workflows/build.yml').readAsString();
+      final blocks = src
+          .split('- uses: subosito/flutter-action')
+          .skip(1)
+          .toList();
+      expect(blocks.length, 4,
+          reason: 'build.yml باید ۴ مرحله flutter-action داشته باشد');
+      for (final b in blocks) {
+        expect(b.contains('flutter-version: 3.35.0'), isTrue,
+            reason: 'هر flutter-action باید به 3.35.0 پین باشد');
+      }
+    });
+
+    test('workflow مولد لایسنس هم پین است', () async {
+      final src =
+          await File('../../.github/workflows/license_gen_build.yml').readAsString();
+      expect(src.contains('flutter-version: 3.35.0'), isTrue);
+    });
+  });
+
+  group('REL-007 — زنجیره needs بیلد ریلیز', () {
+    test('بیلد ویندوز و اندروید هر دو به license-v2-test وابسته‌اند', () async {
+      final src = await File('../../.github/workflows/build.yml').readAsString();
+      expect(
+          src.contains(
+              'needs: [flutter-test, license-core-test, license-v2-test]'),
+          isTrue,
+          reason: 'هر دو job بیلد باید هسته لایسنس نسخه ۲ را پیش‌نیاز داشته باشند');
+      final count = RegExp(
+              r'needs: \[flutter-test, license-core-test, license-v2-test\]')
+          .allMatches(src)
+          .length;
+      expect(count, 2, reason: 'build-windows و build-android');
+    });
+  });
+
+  group('REL-005 — checksums + SBOM', () {
+    test('job release-hardening با sha256sum و SBOM تعریف شده است', () async {
+      final src = await File('../../.github/workflows/build.yml').readAsString();
+      expect(src.contains('release-hardening:'), isTrue);
+      expect(src.contains('sha256sum'), isTrue,
+          reason: 'checksums همه دارایی‌ها');
+      expect(src.contains('gen_sbom.py'), isTrue, reason: 'ساخت SBOM');
+      expect(src.contains('gh release upload'), isTrue,
+          reason: 'پیوست به Release');
+      // زنجیره — بعد از هر دو بیلد
+      expect(src.contains('needs: [build-windows, build-android]'), isTrue);
+    });
+
+    test('اسکریپت SBOM موجود و خروجی معتبر می‌سازد', () async {
+      final script = await File('../../scripts/gen_sbom.py').readAsString();
+      expect(script.contains('pubspec.lock'), isTrue);
+      // اجرای واقعی
+      final res = await Process.run('python3', [
+        '../../scripts/gen_sbom.py',
+        '--tag',
+        'v-guard-test',
+        '--out',
+        '/tmp/jsh_guard_sbom.json',
+      ]);
+      expect(res.exitCode, 0, reason: '${res.stderr}');
+      final json = await File('/tmp/jsh_guard_sbom.json').readAsString();
+      expect(json.contains('"components"'), isTrue);
+      expect(json.contains('"componentCount"'), isTrue);
+      expect(json.contains('"releaseTag": "v-guard-test"'), isTrue);
+      await File('/tmp/jsh_guard_sbom.json').delete();
+    });
+  });
+}
