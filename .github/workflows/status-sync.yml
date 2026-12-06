@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  administration: write  # قانون ۲۲ — به‌روزرسانی «About» مخزن (توضیح نسخه‌دار)
 
 concurrency:
   group: status-sync
@@ -30,6 +31,11 @@ jobs:
         run: python3 scripts/check_readme_sync.py
       - name: بازنویسی بلوک وضعیت
         run: python3 scripts/update_readme_status.py
+      # قانون ۲۲ — توضیح مخزن (About) هم از همان ورودی‌ها هم‌گام می‌شود؛ هرگز دستی نسخه‌دار نمی‌ماند
+      - name: هم‌گام‌سازی About مخزن با آخرین ریلیز
+        run: python3 scripts/sync_repo_about.py
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - name: کامیت و پوش در صورت تغییر
         run: |
           git config user.name "jsh-status-bot"

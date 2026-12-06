@@ -11,6 +11,7 @@
 ## تست
 - رگرسیون کامل **۷۵۲ تست سبز** + analyze صفر خطا + هم‌گامی سه‌نقطه نسخه (pubspec/AppInfo/نصب‌ساز)
 - قانون ۲۲ — هم‌گامی مستندات ریلیز (README/CHANGELOG/STATE) با گارد تست version_sync و گیت CI (`scripts/check_readme_sync.py` در build.yml و status-sync.yml)
+- قانون ۲۲ — توضیح مخزن (About گیت‌هاب) هم‌گام‌شونده با هر پوش (`scripts/sync_repo_about.py`) + اصلاح توضیح قدیمی v2.5.1 و تاریخچه VERSION_ALIGNMENT تا 3.5.0
 
 # [3.4.0] — ۱۴۰۵/۰۹/۱۴ (پرامپت 3.4 — سیستم حرکت زنده برنامه)
 ## افزوده

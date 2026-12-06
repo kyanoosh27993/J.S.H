@@ -16,11 +16,11 @@
 
 **آخرین کارهای تکمیل‌شده:**
 
+- اصلاح توضیح مخزن گیت‌هاب به v3.5.0 + ثبت ۱۲ توپیک
+- scripts/sync_repo_about.py در status-sync.yml — About از همان ورودی‌های قانون ۲۲ با هر پوش هم‌گام می‌شود
+- docs/v3/VERSION_ALIGNMENT.md — تاریخچه تا 3.5.0 + ثبت سطوح تکمیلی قانون ۲۲
+- README: پرانتز قدیمی «تا v2.5.0» در فهرست اسناد پاک شد
 - قانون ۲۲ در docs/RULES.md
-- گارد تست: version_sync_test — هم‌گامی CHANGELOG head و STATE «نسخه جاری» با pubspec
-- گیت CI: scripts/check_readme_sync.py در build.yml
-- ردیف «قوانین حاکم» بلوک README اکنون قانون ۲۲ را هم ذکر می‌کند
-- فاز A — ممیزی عمیق ۴ حوزه + ۱۰ مشورت مستقل + اسناد AUDIT_35_*
 
 <!-- JSH-STATUS:END -->
 
@@ -53,7 +53,7 @@
 | `docs/RULES.md` | قوانین همیشگی پروژه (الزامی برای همه مشارکت‌کنندگان) |
 | `docs/dashboard/STATE.md` | لنگر ادامه‌کار — قبل از هر کاری خوانده و بعد از هر فاز به‌روز می‌شود |
 | `docs/dashboard/CHANGELOG.md` | تاریخچه نسخه‌ها |
-| `docs/dashboard/PHASES_V4.md` | نقشه فازهای نسخه ۴ (همه تیک‌خورده تا v2.5.0) |
+| `docs/dashboard/PHASES_V4.md` | نقشه فازهای نسخه ۴ (همه تیک‌خورده) |
 | `docs/testing/pdf/` + `docs/testing/screenshots/` | نمونه خروجی واقعی اسناد و اسکرین‌شات‌های ارزیابی |
 | `test/manual_first_user_flow_test.dart` | سناریوی سرتاسری «کاربر اول» — ثبت فروشگاه تا چاپ ۴۰ خروجی |
 
