@@ -468,7 +468,18 @@ CREATE TABLE IF NOT EXISTS inventory_moves (
   is_deleted INTEGER DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_moves_part ON inventory_moves(part_id);
+-- DB-011 (v3.6.1) — رجیستری مهاجرت‌های اعمال‌شده: هر تغییر شماتیک یک
+-- شناسه یکتا ثبت می‌کند تا شناسه‌های سنگین فقط یک‌بار اجرا شوند و تاریخچه
+-- شماتیک هر نصب قابل ردیابی باشد.
+CREATE TABLE IF NOT EXISTS schema_migrations (
+  id TEXT PRIMARY KEY,
+  applied_at TEXT NOT NULL
+);
 ''';
+
+/// DB-005 (v3.6.1) — نسخه شماتیک بانک؛ با OpenDatabaseOptions(version: 1)
+/// هم‌خوان است. بازیابی بک‌آپِ ساخته‌شده روی شماتیک جدیدتر باید صریحاً رد شود.
+const int kDbSchemaVersion = 1;
 
 class Db {
   static Database? _db;
@@ -487,6 +498,22 @@ class Db {
       if (!await d.exists()) await d.create(recursive: true);
     } catch (_) {}
     final path = p.join(baseDir, 'jsh_dashboard.db');
+    // DB-004 (v3.6.1) — خودترمیمی پنجره rename بازیابی: اگر ترمیم وسط
+    // «دو مرحله‌ای rename» قطع شده باشد (برق/کرش)، بانک اصلی غایب است؛
+    // نسخه قبلی سالم (restore_old) یا نسخه تاییدشده (restore_tmp) بازگردانده
+    // می‌شود تا برنامه هرگز بدون بانک بالا نیاید.
+    try {
+      final mainFile = File(path);
+      final oldFile = File('$path.restore_old');
+      final tmpFile = File('$path.restore_tmp');
+      if (!await mainFile.exists() && await oldFile.exists()) {
+        await oldFile.rename(path);
+      } else if (!await mainFile.exists() && await tmpFile.exists()) {
+        await tmpFile.rename(path);
+      }
+    } catch (_) {
+      // خودترمیمی هرگز باز شدن عادی بانک را نمی‌شکند
+    }
     final Database db;
     try {
       db = await databaseFactory.openDatabase(
@@ -787,6 +814,13 @@ class Db {
     // شاخص یکتا (تضمین همیشگی) — گارد: test/audit_deep_v252_test.dart
     try {
       await _dedupDefaultSeeds(db);
+      // DB-011 (v3.6.1) — ثبت مهاجرت سنگین پاک‌سازی تکراری‌ها (فقط بار اول)
+      try {
+        await db.insert('schema_migrations', {
+          'id': '001_dedup_default_seeds',
+          'applied_at': DateTime.now().toIso8601String(),
+        });
+      } catch (_) {}
       await db.execute(
           "INSERT OR IGNORE INTO warehouses(name, kind, note) VALUES('انبار مرکزی','central','')");
       await db.execute(
@@ -860,6 +894,27 @@ SELECT id, ticket_id, number, total, discount, paid, remaining, issued_at, pdf_p
     // فاز ۸ — بند ۰: همان منطق resolveBaseDir (پرتابل → پوشه نصب)
     final dir = await InstallPaths.resolveBaseDir();
     return p.join(dir, 'jsh_dashboard.db');
+  }
+
+  /// DB-011 (v3.6.1) — آیا مهاجرت با این شناسه قبلاً اعمال شده؟
+  static Future<bool> hasMigration(Database db, String id) async {
+    try {
+      final r = await db.query('schema_migrations',
+          where: 'id = ?', whereArgs: [id], limit: 1);
+      return r.isNotEmpty;
+    } catch (_) {
+      return false; // جدول نبود = اعمال نشده
+    }
+  }
+
+  /// DB-011 (v3.6.1) — ثبت مهاجرت اعمال‌شده (ایده‌مپوتنت)
+  static Future<void> recordMigration(Database db, String id) async {
+    try {
+      await db.insert('schema_migrations', {
+        'id': id,
+        'applied_at': DateTime.now().toIso8601String(),
+      });
+    } catch (_) {}
   }
 
   /// بستن بانک برای بازیابی/جایگزینی فایل

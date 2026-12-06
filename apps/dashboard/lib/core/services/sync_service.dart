@@ -226,25 +226,30 @@ class SyncService {
     final canonical = (res['canonical'] ?? {}) as Map<String, dynamic>;
 
     // جایگزینی ردیف‌های موقت با نسخه قطعی PC — در یک تراکنش
+    // DB-003 (v3.6.1): PRAGMA foreign_keys=OFF همیشه در finally به ON برمی‌گردد —
+    // شکست تراکنش هرگز اتصال را با FK خاموش رها نمی‌کند.
     await db.execute('PRAGMA foreign_keys = OFF');
-    await db.transaction((txn) async {
-      for (final t in kSyncPushTables) {
-        final map = (ids[t] ?? {}) as Map<String, dynamic>;
-        if (map.isEmpty) continue;
-        // حذف نسخه محلی موقت
-        for (final temp in map.keys) {
-          await txn.delete(t, where: 'id = ?', whereArgs: [int.tryParse(temp)]);
+    try {
+      await db.transaction((txn) async {
+        for (final t in kSyncPushTables) {
+          final map = (ids[t] ?? {}) as Map<String, dynamic>;
+          if (map.isEmpty) continue;
+          // حذف نسخه محلی موقت
+          for (final temp in map.keys) {
+            await txn.delete(t, where: 'id = ?', whereArgs: [int.tryParse(temp)]);
+          }
+          // درج نسخه قطعی سرور
+          for (final r in ((canonical[t] ?? []) as List)) {
+            final row = Map<String, Object?>.from(r as Map);
+            row['synced'] = 1;
+            await txn.insert(t, row,
+                conflictAlgorithm: ConflictAlgorithm.replace);
+          }
         }
-        // درج نسخه قطعی سرور
-        for (final r in ((canonical[t] ?? []) as List)) {
-          final row = Map<String, Object?>.from(r as Map);
-          row['synced'] = 1;
-          await txn.insert(t, row,
-              conflictAlgorithm: ConflictAlgorithm.replace);
-        }
-      }
-    });
-    await db.execute('PRAGMA foreign_keys = ON');
+      });
+    } finally {
+      await db.execute('PRAGMA foreign_keys = ON');
+    }
     return total;
   }
 
@@ -258,50 +263,54 @@ class SyncService {
     final tables = (res['tables'] ?? {}) as Map<String, dynamic>;
     final db = await Db.instance();
     var count = 0;
+    // DB-003 (v3.6.1): بازگشت تضمینی foreign_keys=ON با finally
     await db.execute('PRAGMA foreign_keys = OFF');
-    await db.transaction((txn) async {
-      // حذف فرزند→والد؛ ردیف‌های منتظر push حفظ می‌شوند
-      for (final t in kSyncPullTables) {
-        try {
-          final isPushTable = kSyncPushTables.contains(t);
-          if (isPushTable) {
-            await txn.execute(
-                "DELETE FROM $t WHERE NOT (COALESCE(client_uuid,'') <> '' "
-                "AND COALESCE(synced,0) = 0)");
-          } else {
-            await txn.execute('DELETE FROM $t');
-          }
-        } catch (_) {}
-      }
-      // درج ردیف‌های سرور به همان ترتیب فرزند→والد
-      for (final t in kSyncPullTables) {
-        final rows = (tables[t] ?? []) as List;
-        for (final r in rows) {
-          final row = Map<String, Object?>.from(r as Map);
+    try {
+      await db.transaction((txn) async {
+        // حذف فرزند→والد؛ ردیف‌های منتظر push حفظ می‌شوند
+        for (final t in kSyncPullTables) {
           try {
-            // ردیف‌های PC با synced=1 ثبت می‌شوند تا در اختم بعدی
-            // به‌عنوان محلی اختم نشوند (بدون برگشت تکراری به PC)
-            if (kSyncPushTables.contains(t) && row['synced'] == null) {
-              row['synced'] = 1;
+            final isPushTable = kSyncPushTables.contains(t);
+            if (isPushTable) {
+              await txn.execute(
+                  "DELETE FROM $t WHERE NOT (COALESCE(client_uuid,'') <> '' "
+                  "AND COALESCE(synced,0) = 0)");
+            } else {
+              await txn.execute('DELETE FROM $t');
             }
-            await txn.insert(t, row,
-                conflictAlgorithm: ConflictAlgorithm.replace);
-            count++;
           } catch (_) {}
         }
-      }
-      // تنظیمات همگام — فقط کلیدهای مجاز
-      final settings = (tables['settings'] ?? []) as List;
-      for (final s in settings) {
-        final row = Map<String, Object?>.from(s as Map);
-        final key = row['key']?.toString() ?? '';
-        if (kSyncSettingKeys.contains(key)) {
-          await txn.insert('settings', row,
-              conflictAlgorithm: ConflictAlgorithm.replace);
+        // درج ردیف‌های سرور به همان ترتیب فرزند→والد
+        for (final t in kSyncPullTables) {
+          final rows = (tables[t] ?? []) as List;
+          for (final r in rows) {
+            final row = Map<String, Object?>.from(r as Map);
+            try {
+              // ردیف‌های PC با synced=1 ثبت می‌شوند تا در اختم بعدی
+              // به‌عنوان محلی اختم نشوند (بدون برگشت تکراری به PC)
+              if (kSyncPushTables.contains(t) && row['synced'] == null) {
+                row['synced'] = 1;
+              }
+              await txn.insert(t, row,
+                  conflictAlgorithm: ConflictAlgorithm.replace);
+              count++;
+            } catch (_) {}
+          }
         }
-      }
-    });
-    await db.execute('PRAGMA foreign_keys = ON');
+        // تنظیمات همگام — فقط کلیدهای مجاز
+        final settings = (tables['settings'] ?? []) as List;
+        for (final s in settings) {
+          final row = Map<String, Object?>.from(s as Map);
+          final key = row['key']?.toString() ?? '';
+          if (kSyncSettingKeys.contains(key)) {
+            await txn.insert('settings', row,
+                conflictAlgorithm: ConflictAlgorithm.replace);
+          }
+        }
+      });
+    } finally {
+      await db.execute('PRAGMA foreign_keys = ON');
+    }
     return count;
   }
 }

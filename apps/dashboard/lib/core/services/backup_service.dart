@@ -14,6 +14,7 @@ import '../db/db.dart';
 import '../repos.dart';
 import 'file_guard.dart';
 import 'service_guard.dart';
+import 'supervisor_service.dart' show AuditRepo;
 
 enum BackupKind { manual, auto }
 
@@ -401,6 +402,49 @@ class BackupService {
     if (await f.exists()) await f.delete();
   }
 
+  /// DB-005 (v3.6.1) — بررسی سازگاری نسخه بک‌آپ با شماتیک برنامه:
+  /// (الف) فایل باید بانک برنامه J.S.H باشد (جدول settings موجود)
+  /// (ب) user_version بک‌آپ نباید جدیدتر از kDbSchemaVersion برنامه باشد —
+  /// بازیابی بک‌آپِ نسخه جدیدتر روی برنامه قدیمی = خرابی اجتناب‌ناپذیر؛ صریحاً رد می‌شود.
+  /// خروجی: (ok, پیام خطا یا '', هشدار احتمالی)
+  static Future<(bool, String, String)> _checkBackupCompatibility(
+      String path) async {
+    final tmp = Directory.systemTemp.createTempSync('jsh_compat');
+    final dbFile = File(p.join(tmp.path, 'compat.db'));
+    try {
+      await File(path).copy(dbFile.path);
+      final db = await openDatabase(dbFile.path);
+      final v = ((await db.rawQuery('PRAGMA user_version')).first.values.first
+              as int?) ??
+          0;
+      // شناسایی بانک برنامه — جدول settings هسته همه نسخه‌ها است
+      final tbl = await db.rawQuery(
+          "SELECT name FROM sqlite_master WHERE type='table' AND name='settings'");
+      await db.close();
+      if (tbl.isEmpty) {
+        return (false, 'فایل انتخابی بانک برنامه J.S.H نیست (جدول settings یافت نشد)', '');
+      }
+      if (v > kDbSchemaVersion) {
+        return (
+          false,
+          'این بک‌آپ با نسخه جدیدتری از برنامه ساخته شده (شماتیک $v روی $kDbSchemaVersion) — '
+              'ابتدا برنامه را به‌روز کنید و سپس بازیابی را انجام دهید',
+          ''
+        );
+      }
+      final warn = v < kDbSchemaVersion
+          ? 'بک‌آپ متعلق به شماتیک قدیمی‌تر ($v) است؛ مهاجرت‌ها هنگام باز شدن خودکار اعمال می‌شوند'
+          : '';
+      return (true, '', warn);
+    } catch (e) {
+      return (false, 'بررسی سازگاری بک‌آپ ناموفق بود: $e', '');
+    } finally {
+      try {
+        tmp.deleteSync(recursive: true);
+      } catch (_) {}
+    }
+  }
+
   /// بازیابی کامل (v0.14.1) — بانک + فایل‌های اتچ، با بررسی سلامت قبلی
   /// اتمیک: ابتدا در فایل موقت کپی و سپس rename — قطع وسط کار بانک را خراب نمی‌کند
   /// خروجی: گزارش شفاف شمارش رکوردها/اتچمنتها برای نمایش به کاربر
@@ -415,11 +459,19 @@ class BackupService {
       throw Exception(
           'فایل بک‌آپ سالم نیست (integrity_check ناموفق) — بازیابی انجام نشد');
     }
+    // DB-005 (v3.6.1) — سازگاری نسخه بک‌آپ قبل از هر تعویضی
+    final (ok, err, compatWarn) = await _checkBackupCompatibility(path);
+    if (!ok) throw Exception(err);
     // v3.5 (فاز E) — بک‌آپ اضطراری از وضعیت فعلی قبل از تعویض بانک؛
     // اگر بازیابی ناموفق بود یا پشیمان شد، راه بازگشت همیشه موجود است
+    // DB-009 (v3.6.1): شکست بک‌آپ اضطراری بازیابی را قطع نمی‌کند ولی
+    // در گزارش هشدار صریح می‌آید (برخلاف پاک‌سازی کامل که abort می‌شود)
+    var emergencyOk = true;
     try {
       await manualBackup();
-    } catch (_) {}
+    } catch (_) {
+      emergencyOk = false;
+    }
     await Db.reset();
     final target = await Db.dbPath();
     final tmp = File('$target.restore_tmp');
@@ -428,9 +480,24 @@ class BackupService {
     for (final side in [File('$target-wal'), File('$target-shm')]) {
       if (await side.exists()) await side.delete();
     }
-    if (await File(target).exists()) await File(target).delete();
+    // DB-004 (v3.6.1) — دو مرحله‌ای rename: نسخه فعلی اول به restore_old
+    // می‌رود، بعد tmp روی جای بانک می‌نشیند؛ پنجره بدون بانک حذف شد و
+    // حتی کرش بین دو rename با خودترمیمی Db.instance بازگردانی می‌شود.
+    final oldFile = File('$target.restore_old');
+    if (await oldFile.exists()) {
+      try {
+        await oldFile.delete();
+      } catch (_) {}
+    }
+    if (await File(target).exists()) {
+      await File(target).rename(oldFile.path);
+    }
     await tmp.rename(target);
     final db = await Db.instance();
+    // DB-004 (v3.6.1) — بانک جدید سالم باز شد؛ نسخه قبلی (restore_old) حذف می‌شود
+    try {
+      await File('$target.restore_old').delete();
+    } catch (_) {}
     // گام ۲ — بازیابی فایل‌های اتچ (عکس‌ها و اسناد) از آینه کنار بک‌آپ
     var attRestored = 0;
     try {
@@ -453,6 +520,10 @@ class BackupService {
       attachmentsRestored: attRestored,
       attachmentsMirrorFound: mirrorFound,
       warnings: [
+        if (!emergencyOk)
+          'بک‌آپ اضطراری از وضعیت قبل از بازیابی ساخته نشد؛ اگر پشیمان شد '
+              'از فایل‌های بک‌آپ قبلی استفاده کنید (DB-009).',
+        if (compatWarn.isNotEmpty) compatWarn,
         if (!mirrorFound)
           'آینه فایل‌های اتچ کنار این بک‌آپ یافت نشد؛ دیتابیس بازیابی شد '
               'ولی عکس‌ها/اسناد از این بک‌آپ برگردانده نشدند.',
@@ -469,6 +540,17 @@ class BackupService {
   static Future<void> wipeAllData() async {
     // فاز ۱ — پاک‌سازی کامل فقط با سوپروایزر/سازنده — گارد در سرویس
     await ServiceGuard.requireSupervisor('پاک‌سازی کامل دیتابیس');
+    // DB-009 (v3.6.1) — بک‌آپ اضطراری قبل از پاک‌سازی باید واقعا ساخته شود؛
+    // شکست آن = abort (قبلاً خطا swallow می‌شد و داده بدون نسخه امن نابود می‌شد)
+    try {
+      await manualBackup();
+    } catch (e) {
+      await AuditRepo.log('wipe_abort',
+          'پاک‌سازی کامل انجام نشد — ساختن بک‌آپ اضطراری ناموفق بود: $e');
+      throw Exception(
+          'پاک‌سازی انجام نشد: نسخه پشتیبان اضطراری ساخته نشد ($e) — '
+              'برای جلوگیری از از‌دست‌رفتن داده، عملیات متوقف شد (DB-009).');
+    }
     final db = await Db.instance();
     // v0.15.1 — ترتیب FK-امن کامل: inventory_moves.ticket_id به tickets
     // ارجاع دارد و باید قبل از tickets حذف شود (علت خطای پاک‌سازی)

@@ -520,8 +520,11 @@ class MobileLinkService {
           }
         }
       }
+      // DB-003 (v3.6.1): بازگشت تضمینی foreign_keys=ON با finally —
+      // شکست تراکنش پوش هرگز اتصال سرور را با FK خاموش رها نمی‌کند.
       await db.execute('PRAGMA foreign_keys = OFF');
-      await db.transaction((txn) async {
+      try {
+        await db.transaction((txn) async {
         for (final table in order) {
           final list = (rows[table] ?? []) as List;
           ids[table] = {};
@@ -605,8 +608,10 @@ class MobileLinkService {
             ids[table]![tempId?.toString() ?? ''] = serverId;
           }
         }
-      });
-      await db.execute('PRAGMA foreign_keys = ON');
+        });
+      } finally {
+        await db.execute('PRAGMA foreign_keys = ON');
+      }
       // ردیف‌های قطعی برای جایگزینی روی گوشی
       for (final table in order) {
         final serverIds = ids[table]!.values.toList();
