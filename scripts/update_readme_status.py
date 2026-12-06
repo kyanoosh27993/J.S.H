@@ -64,7 +64,8 @@ def state_done(limit: int = 5) -> list[str]:
                 t = t[:p]
             t = re.sub(r'\*\*', '', t).strip().rstrip(':—-، ')
             items.append(t)
-    return items[-limit:]
+    # STATE.md جدیدترین بخش را در صدر می‌گذارد؛ «آخرین کارها» یعنی نخستین آیتم‌های تیک‌خورده فایل
+    return items[:limit]
 
 
 def build_block() -> str:
