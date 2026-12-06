@@ -28,7 +28,7 @@ def api(method: str, path: str, payload: dict) -> tuple[int, str]:
         data=json.dumps(payload).encode(),
         method=method,
         headers={
-            'Authorization': f"Bearer {os.environ.get('GITHUB_TOKEN', '')}",
+            'Authorization': f"Bearer {os.environ.get('GITHUB_TOKEN', '')}",  # secret توکن-دار یا خالی
             'Accept': 'application/vnd.github+json',
             'Content-Type': 'application/json',
         })
@@ -52,7 +52,7 @@ def main() -> None:
         print(f'✓ توضیح مخزن هم‌گام نسخه {ver} شد — قانون ۲۲')
     else:
         print(f'⚠ به‌روزرسانی توضیح مخزن انجام نشد (HTTP {code}) — '
-              'به مجوز administration در workflow نیاز است؛ هم‌گامی README ادامه می‌یابد')
+              'secret JSH_ABOUT_TOKEN تنظیم نشده یا مجوز ندارد؛ هم‌گامی README ادامه می‌یابد')
 
     code, _ = api('PUT', f'repos/{REPO}/topics', {'names': TOPICS})
     if code in (200, 204):

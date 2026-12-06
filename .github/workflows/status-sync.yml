@@ -10,7 +10,6 @@ on:
 
 permissions:
   contents: write
-  administration: write  # قانون ۲۲ — به‌روزرسانی «About» مخزن (توضیح نسخه‌دار)
 
 concurrency:
   group: status-sync
@@ -35,7 +34,7 @@ jobs:
       - name: هم‌گام‌سازی About مخزن با آخرین ریلیز
         run: python3 scripts/sync_repo_about.py
         env:
-          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ secrets.JSH_ABOUT_TOKEN }}
       - name: کامیت و پوش در صورت تغییر
         run: |
           git config user.name "jsh-status-bot"
