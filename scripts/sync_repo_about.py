@@ -45,7 +45,13 @@ def main() -> None:
     desc = (f'نرم‌افزار تجاری مدیریت فروشگاه تعمیرات موبایل — ویندوز + اندروید، '
             f'آفلاین با SQLite، فارسی RTL — نسخه فعلی v{ver} — {title} — '
             f'{tests} تست سبز')
-    assert len(desc) <= 350, f'توضیح مخزن بلندتر از حد گیت‌هاب است: {len(desc)}'
+    # v3.6.6 — گارد سقف ۳۵۰ گیت‌هاب: عنوان بلند CHANGELOG با «…» کوتاه می‌شود
+    # تا هم‌گامی About هرگز کل ورک‌فلو را قرمز نکند (هرگز دستی نسخه‌دار نمی‌ماند)
+    if len(desc) > 350:
+        desc = desc[:348].rstrip() + '…'
+        if len(desc) > 350:
+            desc = desc[:350]
+        print(f'ℹ توضیح مخزن برای سقف گیت‌هاب کوتاه شد: {len(desc)} نویسه')
 
     code, _ = api('PATCH', f'repos/{REPO}', {'description': desc})
     if code in (200, 204):
