@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-12-05T20:23:04",
+ "generated_at": "2026-12-07T12:45:13",
  "stats": {
   "files": 133,
-  "loc": 54442,
+  "loc": 54762,
   "edges": 204
  },
  "modules": {
@@ -450,7 +450,7 @@
   {
    "path": "lib/features/activation/pair_page.dart",
    "module": "features/activation",
-   "loc": 233
+   "loc": 365
   },
   {
    "path": "lib/features/activity/activity_page.dart",
@@ -540,7 +540,7 @@
   {
    "path": "lib/features/mobile_link/mobile_link_page.dart",
    "module": "features/mobile_link",
-   "loc": 243
+   "loc": 364
   },
   {
    "path": "lib/features/mobile_link/scanner_page.dart",
@@ -600,7 +600,7 @@
   {
    "path": "lib/features/shell/shell.dart",
    "module": "features/shell",
-   "loc": 1424
+   "loc": 1491
   },
   {
    "path": "lib/features/support/blocked.dart",

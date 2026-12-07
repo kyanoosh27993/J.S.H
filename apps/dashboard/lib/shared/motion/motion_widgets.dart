@@ -56,11 +56,17 @@ class _MotionHoverState extends State<MotionHover> {
     return MouseRegion(
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
-      child: AnimatedSlide(
-        // شیفت paint-only — بدون تغییر layout (قاعده عملکرد سند §۵)
-        offset: _hovered ? Offset(shift, 0) : Offset.zero,
+      child: TweenAnimationBuilder<Offset>(
+        // K-15 (v3.6.3) — شیفت پیکسلی واقعی. قبلاً AnimatedSlide بود که آفست
+        // را «کسری» (ضربدر اندازه فرزند) تفسیر می‌کند؛ با hoverShiftDx=۲ کاشی
+        // هاورشده ~۲ برابر عرض خودش (~۴۰۸px) به کنار می‌پرید — همان باگ صاحب
+        // برنامه: «منو از زیر موس غیب می‌شود و زیر فرم‌ها محو می‌شود».
+        // Transform.translate پیکسل است، paint-only و بدون تغییر layout.
+        tween: Tween(end: _hovered ? Offset(shift, 0) : Offset.zero),
         duration: widget.duration,
         curve: tokens.hoverCurve,
+        builder: (c, off, child) =>
+            Transform.translate(offset: off, child: child),
         child: Stack(
           children: [
             widget.child,

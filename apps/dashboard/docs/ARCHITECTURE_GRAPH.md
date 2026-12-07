@@ -1,7 +1,7 @@
 # نقشه گراف معماری برنامه (Graphify)
 
-**آخرین به‌روزرسانی:** 2026-12-05T20:23:04
-**فایل‌های Dart:** 133 — **خطوط کد:** 54442 — **لبه‌های وابستگی داخلی:** 204
+**آخرین به‌روزرسانی:** 2026-12-07T12:45:13
+**فایل‌های Dart:** 133 — **خطوط کد:** 54762 — **لبه‌های وابستگی داخلی:** 204
 
 ## چطور استفاده کنم؟
 قبل از هر اصلاح، فایل هدف را در گراف پیدا کن؛ مسیر وابستگی‌هایش نشان می‌دهد چه چیزهایی تحت‌تأثیر قرار می‌گیرد. بعد از اصلاح، دوباره graphify اجرا کن (اسکیل واچر).
@@ -17,7 +17,7 @@
 | features/settings | 4 | 2719 |
 | features/intake | 2 | 1592 |
 | features/home | 2 | 1487 |
-| features/shell | 1 | 1424 |
+| features/shell | 1 | 1491 |
 | core/repos | 1 | 1229 |
 | core/theme | 3 | 1228 |
 | core/services/thermal_printer | 4 | 1210 |
@@ -33,10 +33,10 @@
 | features/dbmanager | 2 | 811 |
 | shared/charts | 1 | 776 |
 | features/board | 1 | 745 |
-| features/mobile_link | 2 | 663 |
+| features/mobile_link | 2 | 784 |
 | features/calendar | 1 | 517 |
 | core/models | 1 | 491 |
-| features/activation | 2 | 451 |
+| features/activation | 2 | 583 |
 | features/activity | 1 | 418 |
 | features/reminders | 1 | 385 |
 | features/onboarding | 1 | 361 |
@@ -377,7 +377,7 @@ flowchart TD
 | lib/features/accounting/reports_page.dart | features/accounting | 1185 |
 | lib/features/accounting/warehouse_reports_page.dart | features/accounting | 1342 |
 | lib/features/activation/activation_page.dart | features/activation | 218 |
-| lib/features/activation/pair_page.dart | features/activation | 233 |
+| lib/features/activation/pair_page.dart | features/activation | 365 |
 | lib/features/activity/activity_page.dart | features/activity | 418 |
 | lib/features/assistant/assistant_page.dart | features/assistant | 291 |
 | lib/features/attachments/desktop_camera_page.dart | features/attachments | 225 |
@@ -395,7 +395,7 @@ flowchart TD
 | lib/features/invoices/purchase_tabs.dart | features/invoices | 753 |
 | lib/features/invoices/return_forms.dart | features/invoices | 1155 |
 | lib/features/invoices/return_tabs.dart | features/invoices | 470 |
-| lib/features/mobile_link/mobile_link_page.dart | features/mobile_link | 243 |
+| lib/features/mobile_link/mobile_link_page.dart | features/mobile_link | 364 |
 | lib/features/mobile_link/scanner_page.dart | features/mobile_link | 420 |
 | lib/features/onboarding/onboarding.dart | features/onboarding | 361 |
 | lib/features/orders/barcode_scanner.dart | features/orders | 164 |
@@ -407,7 +407,7 @@ flowchart TD
 | lib/features/settings/print_forms.dart | features/settings | 1028 |
 | lib/features/settings/settings.dart | features/settings | 369 |
 | lib/features/settings/theme_settings.dart | features/settings | 920 |
-| lib/features/shell/shell.dart | features/shell | 1424 |
+| lib/features/shell/shell.dart | features/shell | 1491 |
 | lib/features/support/blocked.dart | features/support | 110 |
 | lib/features/support/support.dart | features/support | 202 |
 | lib/features/tickets/ticket_detail.dart | features/tickets | 1029 |

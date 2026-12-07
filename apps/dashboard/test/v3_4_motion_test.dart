@@ -190,7 +190,7 @@ void main() {
   });
 
   // ═══ M5 — روشن = ویجت‌های حرکت در درخت ═══
-  testWidgets('M5-A — MotionHover روشن: MouseRegion + AnimatedSlide + پایان‌پذیر', (
+  testWidgets('M5-A — MotionHover روشن: MouseRegion + شیفت پیکسلی + پایان‌پذیر', (
       tester) async {
     await tester.pumpWidget(_host(const MotionHover(
         enabled: true, child: SizedBox(width: 50, height: 20))));
@@ -198,11 +198,25 @@ void main() {
         find.descendant(
             of: find.byType(MotionHover), matching: find.byType(MouseRegion)),
         findsOneWidget);
+    // K-15 (v3.6.3) — AnimatedSlide آفست کسری است و با توکن پیکسلی
+    // hoverShiftDx کاشی را ۲ برابر عرضش می‌پراند؛ شیفت حالا پیکسلی است
+    // (TweenAnimationBuilder + Transform.translate) و باید یکی باشد.
+    expect(
+        find.descendant(
+            of: find.byType(MotionHover),
+            matching: find.byType(TweenAnimationBuilder<Offset>)),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(MotionHover),
+            matching: find.byType(Transform)),
+        findsWidgets);
     expect(
         find.descendant(
             of: find.byType(MotionHover),
             matching: find.byType(AnimatedSlide)),
-        findsOneWidget);
+        findsNothing,
+        reason: 'AnimatedSlide کسری است — دیگر نباید در MotionHover باشد');
     await tester.pumpAndSettle(
         const Duration(milliseconds: 100),
         EnginePhase.sendSemanticsUpdate,

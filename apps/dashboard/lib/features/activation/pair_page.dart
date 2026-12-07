@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../../core/constants.dart';
 import '../../core/services/app_session.dart';
@@ -140,6 +141,20 @@ class _PairFormState extends State<PairForm> {
     }
   }
 
+  /// K-13 (v3.6.3) — اسکن QR جفت‌سازی از صفحه PC و جفت‌سازی خودکار:
+  /// همان رفتاری که صاحب برنامه می‌خواهد — «با اسکن بارکد وارد برنامه شوم»
+  Future<void> _scanPairQr() async {
+    final r = await Navigator.of(context).push<PairResult>(
+      MaterialPageRoute(builder: (_) => const _PairQrScanner()),
+    );
+    if (!mounted) return;
+    if (r != null && r.ok) {
+      widget.onPaired();
+    } else if (r != null && r.error.isNotEmpty) {
+      setState(() => _error = r.error);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -206,26 +221,143 @@ class _PairFormState extends State<PairForm> {
                   label: Text(_busy ? 'در حال اتصال…' : 'اتصال به کامپیوتر'),
                 ),
                 const SizedBox(height: 8),
+                // K-13 (v3.6.3) — اسکن واقعی QR جفت‌سازی؛ قبلاً دکمه‌ای با آیکن
+                // اسکنر فقط verify می‌کرد و می‌گفت «اول متصل شو» — متناقض و بی‌استفاده
                 OutlinedButton.icon(
+                  onPressed: _busy ? null : _scanPairQr,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('اسکن QR جفت‌سازی (دوربین)'),
+                ),
+                const SizedBox(height: 6),
+                TextButton.icon(
                   onPressed: _busy
                       ? null
                       : () async {
-                          // جفت‌ساز قبلی را دور بزن و مستقیم اسکنر را امتحان کن —
-                          // اگر PC در شبکه باشد، اسکنر هم اتصال را تأیید می‌کند
+                          // فقط برای گوشی‌ای که قبلاً جفت شده — توکن ذخیره‌شده را دوباره تأیید می‌کند
                           final r = await PairService.verify();
                           if (r.ok && mounted) {
                             widget.onPaired();
                           } else if (mounted) {
-                            setState(() => _error =
-                                '${r.error}\nبرای اسکن بارکد/QR اول باید به PC وصل شوید.');
+                            setState(() => _error = r.error);
                           }
                         },
-                  icon: const Icon(Icons.qr_code_scanner),
-                  label: const Text('تلاش مجدد اتصال'),
+                  icon: const Icon(Icons.refresh, size: 17),
+                  label: const Text('تلاش مجدد اتصال (گوشی جفت‌شده قبلی)',
+                      style: TextStyle(fontSize: 12)),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'کد جفت‌سازی روی PC فقط ۵ دقیقه اعتبار دارد و یک‌بارمصرف است؛'
+                  'اگر رد شد، روی PC دکمه «کد تازه» را بزنید و دوباره تلاش کنید.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 11, color: Colors.grey.shade600),
                 ),
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// K-13 (v3.6.3) — اسکنر QR جفت‌سازی: QR نمایش‌داده‌شده در صفحه «اتصال موبایل»
+/// PC (قالب JSH-PAIR:http://ip:port|کد|کلیدعمومی) را می‌خواند و بلافاصله
+/// جفت‌سازی امن را اجرا می‌کند — آدرس/کد/کلید عمومی یک‌جا و بدون تایپ.
+class _PairQrScanner extends StatefulWidget {
+  const _PairQrScanner();
+
+  @override
+  State<_PairQrScanner> createState() => _PairQrScannerState();
+}
+
+class _PairQrScannerState extends State<_PairQrScanner> {
+  final MobileScannerController _camera = MobileScannerController(
+      formats: const <BarcodeFormat>[BarcodeFormat.qrCode]);
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _camera.dispose();
+    super.dispose();
+  }
+
+  Future<void> _onDetect(BarcodeCapture cap) async {
+    if (_busy) return;
+    final raw = cap.barcodes.isEmpty ? null : cap.barcodes.first.rawValue;
+    if (raw == null || raw.isEmpty) return;
+    final parsed = PairService.parsePairingQr(raw);
+    if (parsed == null) return; // QR دیگر (مثل QR آدرس) — نادیده
+    final (host, code, pub) = parsed;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final r = await PairService.pair(host, code, serverPubFromQr: pub);
+    if (!mounted) return;
+    if (r.ok) {
+      Navigator.of(context).pop(r);
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _error = '${r.error}\n'
+          'کد را روی PC تازه کنید و همان QR جدید را اسکن کنید.';
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(title: const Text('اسکن QR جفت‌سازی')),
+        body: Stack(
+          children: [
+            MobileScanner(controller: _camera, onDetect: _onDetect),
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 16,
+              child: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.65),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text(
+                      'QR نمایش‌داده‌شده در صفحه «اتصال موبایل» برنامه ویندوز را اسکن کنید '
+                      '(QR دارای برچسب «QR جفت‌سازی»).',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white, fontSize: 12.5),
+                    ),
+                    if (_busy) ...[
+                      const SizedBox(height: 10),
+                      const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)),
+                        SizedBox(width: 10),
+                        Text('در حال جفت‌سازی…', style: TextStyle(color: Colors.white)),
+                      ]),
+                    ],
+                    if (_error != null) ...[
+                      const SizedBox(height: 10),
+                      Text(_error!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(color: Colors.amberAccent, fontSize: 12)),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

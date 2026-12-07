@@ -246,11 +246,16 @@ class SchemaValidator {
 }
 
 /// کد جفت‌سازی یک‌بارمصرف — تولید و مصرف
+/// K-11/v3.6.3 — TTL قابل تنظیم (تست) + وضعیت شفاف برای صفحه «اتصال موبایل»:
+/// قبلاً کد ۵ دقیقه اعتبار داشت ولی صفحه PC همان کدِ منقضی/مصرف‌شده را بی‌پایان
+/// نشان می‌داد و راهی برای «کد تازه» نبود → حلقه «جفت‌سازی نامعتبر» (باگ کاربر).
 class OneTimePairing {
+  OneTimePairing({this.ttl = defaultTtl});
+  static const Duration defaultTtl = Duration(minutes: 5);
+  final Duration ttl;
   String _code = '';
   DateTime _issuedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _consumed = true;
-  static const Duration _ttl = Duration(minutes: 5);
 
   /// کد تازه — کد قبلی باطل می‌شود
   String issue() {
@@ -263,10 +268,26 @@ class OneTimePairing {
 
   String get current => _code;
 
-  /// مصرف — فقط یک‌بار و تا ۵ دقیقه معتبر
+  /// کد قبلی مصرف شده است؟
+  bool get consumed => _consumed;
+
+  /// کد صادرشده از TTL عبور کرده است؟
+  bool get expired => DateTime.now().difference(_issuedAt) > ttl;
+
+  /// کد فعلی قابل استفاده است؟ (تازه صادرشده و هنوز مصرف/منقضی نشده)
+  bool get valid => !_consumed && !expired;
+
+  /// ثانیه باقی‌مانده تا انقضا — صفر اگر قابل استفاده نیست
+  int get remainingSeconds {
+    if (_consumed || expired) return 0;
+    final left = ttl - DateTime.now().difference(_issuedAt);
+    return left.inSeconds < 0 ? 0 : left.inSeconds;
+  }
+
+  /// مصرف — فقط یک‌بار و تا TTL (پیش‌فرض ۵ دقیقه) معتبر
   bool consume(String input) {
     if (_consumed) return false;
-    if (DateTime.now().difference(_issuedAt) > _ttl) return false;
+    if (expired) return false;
     if (input.trim() != _code) return false;
     _consumed = true;
     return true;

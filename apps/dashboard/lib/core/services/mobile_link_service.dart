@@ -39,6 +39,10 @@ class MobileLinkState {
   final String? lanIp;
   final List<String> ips; // نسخه ۳ — بند ۶: همه IPهای شبکه برای انتخاب درست
   final String pairingCode;
+  // K-11 (v3.6.3) — شفافیت وضعیت کد جفت‌سازی: قبلاً کد ۵ دقیقه‌ای که منقضی
+  // یا مصرف شده بود هم روی صفحه می‌ماند و کاربر در حلقه «جفت‌سازی نامعتبر» می‌افتاد
+  final bool codeValid; // کد فعلی قابل استفاده است؟
+  final int codeRemainingSec; // ثانیه تا انقضا (۰ = نامعتبر)
   final String pubB64; // فاز ۳ — کلید عمومی اphemeral سرور برای جفت‌سازی امن
   final List<String> devices;
   final List<String> log;
@@ -49,6 +53,8 @@ class MobileLinkState {
     this.lanIp,
     this.ips = const [],
     required this.pairingCode,
+    this.codeValid = false,
+    this.codeRemainingSec = 0,
     this.pubB64 = '',
     this.devices = const [],
     this.log = const [],
@@ -100,6 +106,8 @@ class MobileLinkService {
       lanIp: running ? _cachedIp : state.value.lanIp,
       ips: running ? List<String>.from(_ips) : const [],
       pairingCode: _pairingCode,
+      codeValid: _oneTime.valid,
+      codeRemainingSec: _oneTime.remainingSeconds,
       pubB64: _pubB64(),
       devices: _devices.values.toList(),
       log: List<String>.from(_log.take(40)),
@@ -229,6 +237,15 @@ class MobileLinkService {
     await _loadLinkSessions();
     final server = await HttpServer.bind(InternetAddress.anyIPv4, port);
     _server = server;
+    // K-11 (v3.6.3) — چرخش خودکار کد جفت‌سازی: هر ۱۵ ثانیه بررسی می‌شود؛
+    // اگر کد منقضی/مصرف‌شده بود، کد تازه صادر و روی صفحه هم‌زمان نو می‌شود
+    _codeRenewTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (_server == null) return;
+      if (!_oneTime.valid) {
+        regeneratePairingCode(
+            'کد قبلی منقضی/مصرف‌شده بود — کد تازه خودکار صادر شد');
+      }
+    });
     // نسخه ۳ — بند ۶: همه IPها + فایروال (علت باز نشدن آدرس در گوشی)
     _ips
       ..clear()
@@ -243,10 +260,22 @@ class MobileLinkService {
   }
 
   static Future<void> stop() async {
+    _codeRenewTimer?.cancel();
+    _codeRenewTimer = null;
     await _server?.close(force: true);
     _server = null;
     _emit(false, 3000);
   }
+
+  /// K-11 (v3.6.3) — صدور کد جفت‌سازی تازه (دکمه «کد تازه» صفحه + چرخش خودکار +
+  /// پس از هر جفت‌سازی موفق). کد قبلی بلافاصله باطل می‌شود.
+  static String regeneratePairingCode([String reason = 'کد جفت‌سازی تازه صادر شد']) {
+    _pairingCode = _oneTime.issue();
+    _addLog(reason);
+    return _pairingCode;
+  }
+
+  static Timer? _codeRenewTimer;
 
   // ── پاسخ‌های JSON کمکی ──
   static void _json(HttpRequest req, int status, Object? obj) {
@@ -718,14 +747,16 @@ class MobileLinkService {
     final code = (b['pcCode'] ?? '').toString().trim();
     final rawName = (b['deviceName'] ?? 'گوشی').toString().trim();
     final name = rawName.length > 60 ? rawName.substring(0, 60) : rawName;
-    if (!_oneTime.consume(code)) {
-      _addLog('جفت‌سازی امن ناموفق — کد نامعتبر/مصرف‌شده از ${req.connectionInfo?.remoteAddress.address ?? '?'}');
-      return _json(req, 401, {'ok': false, 'error': 'کد جفت‌سازی نامعتبر یا مصرف‌شده است — کد تازه بگیرید'});
-    }
+    // K-11 (v3.6.3) — اعتبارسنجی کلید عمومی «قبل از» مصرف کد؛ قبلاً کلید بد
+    // کد را می‌سوزاند و کاربر باید دوباره کد می‌گرفت
     final clientPubB64 = (b['pub'] ?? '').toString();
     final clientPub = _decodeB64u(clientPubB64);
     if (clientPub == null || clientPub.length != 32 || _linkKeys == null) {
       return _json(req, 400, {'ok': false, 'error': 'کلید عمومی نامعتبر است'});
+    }
+    if (!_oneTime.consume(code)) {
+      _addLog('جفت‌سازی امن ناموفق — کد نامعتبر/مصرف‌شده از ${req.connectionInfo?.remoteAddress.address ?? '?'}');
+      return _json(req, 401, {'ok': false, 'error': 'کد جفت‌سازی نامعتبر یا مصرف‌شده است — روی PC دکمه «کد تازه» را بزنید'});
     }
     // ثبت نصب گوشی (بند ۲۵) — همان مسیر قدیمی
     final phoneFp = (b['fingerprint'] ?? '').toString().trim();
@@ -752,6 +783,9 @@ class MobileLinkService {
       'version': AppInfo.version,
     });
     _addLog('جفت‌سازی امن موفق: $name (sid کوتاه‌شده)');
+    // K-11 (v3.6.3) — بلافاصله کد تازه صادر می‌شود تا گوشی دوم هم بی‌درنگ
+    // بتواند جفت شود (قبلاً کد مصرف‌شده روی صفحه می‌ماند و جفت‌سازی بعدی رد می‌شد)
+    regeneratePairingCode('جفت‌سازی انجام شد — کد تازه برای دستگاه بعدی آماده است');
     _json(req, 200, sealed);
   }
 
@@ -1002,16 +1036,28 @@ class MobileLinkService {
   }
 
   /// صفحه وضعیت — با مرورگر گوشی هم باز می‌شود تا صحت شبکه سریع‌تر چک شود
+  /// K-14 (v3.6.3) — راهنمای مرحله‌به‌مرحله کامل؛ قبلاً فقط یک جمله بود و
+  /// کاربر نمی‌دانست قدم بعدی چیست (باگ «فقط می‌گوید آدرس را وارد کنید»)
   static void _statusPage(HttpRequest req) {
     req.response.headers.contentType = ContentType.html;
     req.response.write('''
 <!DOCTYPE html><html dir="rtl" lang="fa"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>J.S.H — اتصال موبایل</title></head>
-<body style="font-family:Tahoma;text-align:center;padding:24px">
-<h2>J.S.H — سرور اتصال موبایل فعال است</h2>
-<p>این آدرس را در برنامه موبایل وارد کنید و کد جفت‌سازی را از صفحه
-«اتصال موبایل» برنامه ویندوز بخوانید.</p>
+<body style="font-family:Tahoma;text-align:center;padding:24px;line-height:2">
+<h2>J.S.H — سرور اتصال موبایل فعال است ✓</h2>
+<p style="color:#0a7">آدرس شبکه درست است — گوشی و کامپیوتر به هم می‌رسند.</p>
+<p>این صفحه فقط برای آزمایش شبکه است؛ برنامه اصلی روی برنامه موبایل JSH است.</p>
+<div style="text-align:right;display:inline-block">
+<p><b>قدم بعدی — در برنامه گوشی:</b></p>
+<p>۱) برنامه JSH را روی گوشی باز کنید تا صفحه «جفت‌سازی» بیاید.</p>
+<p>۲) روی دکمه <b>«اسکن QR جفت‌سازی»</b> بزنید و QR نمایش‌داده‌شده در صفحه
+«اتصال موبایل» برنامه ویندوز را اسکن کنید — آدرس و کد خودکار پر می‌شود.</p>
+<p>۳) یا به‌جای اسکن، آدرس <b>همین صفحه</b> را در فیلد آدرس بنویسید و
+<b>کد جفت‌سازی ۶ رقمی</b> را از صفحه «اتصال موبایل» PC وارد کنید.</p>
+<p style="color:#a60">کد جفت‌سازی فقط ۵ دقیقه اعتبار دارد و یک‌بارمصرف است؛
+اگر رد شد، روی PC دکمه «کد تازه» را بزنید و دوباره تلاش کنید.</p>
+</div>
 </body></html>''');
     req.response.close();
   }

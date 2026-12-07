@@ -782,10 +782,18 @@ class _MainShellState extends State<MainShell> {
         drawer: isNarrow
             ? _mobileDrawer(cfg, MediaQuery.of(context).size.width)
             : null,
-        body: Row(
+        // K-15 (v3.6.3) — ریل به‌صورت لایه روی محتوا (Stack) نقاشی می‌شود، نه
+        // فرزند Row؛ باز/جمع شدن با موس دیگر محتوا را جابجا نمی‌کند و هیچ
+        // منویی از زیر موس «فرار» نمی‌کند. نوار ثابت ۸۴px (ریل جمع‌شده + حاشیه)
+        // همیشه برای ریل رزرو می‌ماند تا صفحات با بسته بودن ریل هم درست تراز باشند.
+        body: Stack(
           children: [
-            if (!isNarrow) _floatingRail(cfg),
-            Expanded(
+            Positioned.fill(
+              child: Row(
+                children: [
+                  if (!isNarrow)
+                    const SizedBox(key: Key('jsh-rail-strip'), width: 84),
+                  Expanded(
               child: AnimatedSwitcher(
                 // پرامپت 3.4 — گذار تعویض بخش زیر کلید motionTransitions کاربر
                 duration:
@@ -810,7 +818,18 @@ class _MainShellState extends State<MainShell> {
                       : _page(index),
                 ),
               ),
+              ),
+              ],
             ),
+            ),
+            // K-15 — ریل بعد از محتوا در Stack نقاشی می‌شود = همیشه روی محتوا؛
+            // با بسته‌شدن دقیقاً روی نوار رزروشده ۸۴px می‌نشیند و هیچ چیزی را
+            // نمی‌پوشاند؛ با باز شدن فقط به‌صورت موقت روی لبه محتوا می‌رود.
+            if (!isNarrow)
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _floatingRail(cfg),
+              ),
           ],
         ),
       ),
@@ -840,6 +859,7 @@ class _MainShellState extends State<MainShell> {
         railPinned = false;
       }),
       child: AnimatedContainer(
+        key: const Key('jsh-rail'),
         duration: Duration(milliseconds: cfg.animsEnabled ? 200 : 0),
         curve: Curves.easeOut,
         onEnd: () {
@@ -931,16 +951,25 @@ class _MainShellState extends State<MainShell> {
             // سه تم پیش‌فرض پایین سایدبار
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // v0.15.1 — در حالت جمع‌شده فقط نقطه تم فعال (رفع سرریز ۱۲px)
-                    for (final preset in ThemePreset.values)
-                      if (open || cfg.preset == preset.key)
-                        _themeDot(preset, cfg, open),
-                  ],
+              // K-15 (v3.6.3) — ارتفاع ثابت نوار نقاط تم؛ تعداد/اندازه نقطه‌ها
+              // بین باز/جمع فرق می‌کند ولی ارتفاع ردیف نباید تغییر کند تا
+              // فهرست منو به‌صورت عمودی جابجا نشود
+              child: SizedBox(
+                height: 30,
+                width: double.infinity,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        // v0.15.1 — در حالت جمع‌شده فقط نقطه تم فعال (رفع سرریز ۱۲px)
+                        for (final preset in ThemePreset.values)
+                          if (open || cfg.preset == preset.key)
+                            _themeDot(preset, cfg, open),
+                      ],
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1091,7 +1120,10 @@ class _MainShellState extends State<MainShell> {
           // (آیکن ثابت در عرض کم) بی‌سر وصدا بریده می‌شود، نه نوار زرد
           child: ClipRect(
             child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8, vertical: open ? 10 : 8),
+            // K-15 (v3.6.3) — ارتفاع آیتم گروه باید بین حالت باز/جمع ثابت باشد؛
+            // تغییر پدینگ عمودی هنگام باز شدن ریل، همه گروه‌های زیر موس را یکو
+            // پله پرت می‌کرد (باگ «منو از زیر موس غیب می‌شود»)
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
             child: Row(children: [
               Icon(_groupIcons[name], size: 21, color: color),
               // نسخه ۳ — بند ۷: متن فقط بعد از پایان انیمیشن رندر می‌شود
