@@ -103,15 +103,20 @@ class PairService {
             error: (r['body']['error'] ?? 'کد جفت‌سازی اشتباه است').toString());
       }
       // کلید عمومی سرور: از QR (کانال بصری — امن) یا از /api/pubkey (مسیر دستی)
+      // K-16 (v3.6.4) — مسیر دستی اول کلید «تازه» را از همین PC می‌گیرد؛
+      // مقدار ذخیره‌شدهٔ scanner_page مال نشست قبلی PC است (کلید سرور با هر
+      // شروع سرور نو می‌شود) و اگر اول خوانده می‌شد رمزگشایی پاسخ می‌سوخت و
+      // جفت‌سازی دستی با خطای «PC در دسترس نیست» رد می‌شد. ذخیرهٔ قدیمی فقط
+      // fallback است (وقتی fetch شبکه‌ای شکست بخورد).
       var serverPub = serverPubFromQr;
-      if (serverPub.isEmpty) {
-        serverPub = await SettingsRepo.get('mobile_link_server_pub', '');
-      }
       if (serverPub.isEmpty) {
         try {
           final pk = await _get('http://${normalizeHost(host)}/api/pubkey');
           serverPub = '${pk['body']['pub'] ?? ''}';
         } catch (_) {}
+      }
+      if (serverPub.isEmpty) {
+        serverPub = await SettingsRepo.get('mobile_link_server_pub', '');
       }
       if (serverPub.isEmpty) {
         return const PairResult(

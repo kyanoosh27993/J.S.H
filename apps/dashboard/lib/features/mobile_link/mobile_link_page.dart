@@ -29,7 +29,9 @@ class _MobileLinkPageState extends State<MobileLinkPage> {
   // نسخه ۳ — بند ۶: IP انتخابی برای QR — پیش‌فرض نخستین IP با احتمال درست
   String? selectedIp;
   String syncMsg = '';
-  // K-11 (v3.6.3) — تیک هر ثانیه برای شمارش معکوس اعتبار کد جفت‌سازی
+  // K-11 (v3.6.3) + K-17 (v3.6.4) — تیک هر ثانیه: state سرویس از مرجع واقعی
+  // (_oneTime) تازه می‌شود (tickSecond → _emit → listener) و چیپ مستقیم همان
+  // مقدار را نشان می‌دهد — دیگر شمارش محلی و prop کهنه وجود ندارد
   Timer? _codeTick;
 
   @override
@@ -37,9 +39,7 @@ class _MobileLinkPageState extends State<MobileLinkPage> {
     super.initState();
     MobileLinkService.state.addListener(_refresh);
     _codeTick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && MobileLinkService.state.value.running) {
-        setState(() {});
-      }
+      MobileLinkService.tickSecond();
     });
     _refresh();
   }
@@ -297,53 +297,25 @@ class _MobileLinkPageState extends State<MobileLinkPage> {
   }
 }
 
-/// K-11 (v3.6.3) — چیپ وضعیت کد جفت‌سازی: شمارش معکوس اعتبار (۵ دقیقه) با
-/// رنگ سبز/نارنجی؛ وقتی کد منقضی/مصرف‌شده است صریح می‌گوید «کد تازه بزنید»
-/// تا کاربر دیگر در حلقه «جفت‌سازی نامعتبر» نماند.
-class _PairCodeChip extends StatefulWidget {
+/// K-11 (v3.6.3) + K-17 (v3.6.4) — چیپ وضعیت کد جفت‌سازی: نمایشِ مستقیم
+/// remainingSec تازه از state (تیک ثانیه‌ای صفحه، state را از مرجع واقعی
+/// _oneTime تازه می‌کند). نسخه قبلی شمارش محلی + مقایسه با prop کهنهٔ بین
+/// دو emit داشت و هر ثانیه به ۵:۰۰ برمی‌گشت (باگ صاحب برنامه) — حذف شد؛
+/// فقط یک منبع حقیقت. رنگ سبز/نارنجی + عدد فارسی (قاعده ۱).
+class _PairCodeChip extends StatelessWidget {
   final bool valid;
   final int remainingSec;
   const _PairCodeChip({required this.valid, required this.remainingSec});
 
-  @override
-  State<_PairCodeChip> createState() => _PairCodeChipState();
-}
-
-class _PairCodeChipState extends State<_PairCodeChip> {
-  late int _left = widget.remainingSec;
-  Timer? _tick;
-
-  @override
-  void initState() {
-    super.initState();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_left > 0) setState(() => _left--);
-    });
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
-  }
-
-  @override
-  void didUpdateWidget(covariant _PairCodeChip old) {
-    super.didUpdateWidget(old);
-    // کد نو صادر شد (چرخش خودکار/دکمه «کد تازه») — شمارش معکوس از نو
-    if (widget.remainingSec > _left) _left = widget.remainingSec;
-  }
-
   String get _mmss {
-    final m = _left ~/ 60;
-    final s = _left % 60;
-    return '$m:${s.toString().padLeft(2, '0')}';
+    final m = remainingSec ~/ 60;
+    final s = remainingSec % 60;
+    return toPersianDigits('$m:${s.toString().padLeft(2, '0')}');
   }
 
   @override
   Widget build(BuildContext context) {
-    final ok = widget.valid && _left > 0;
+    final ok = valid && remainingSec > 0;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(

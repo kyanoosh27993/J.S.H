@@ -1,7 +1,7 @@
 # نقشه گراف معماری برنامه (Graphify)
 
-**آخرین به‌روزرسانی:** 2026-12-07T12:45:13
-**فایل‌های Dart:** 133 — **خطوط کد:** 54762 — **لبه‌های وابستگی داخلی:** 204
+**آخرین به‌روزرسانی:** 2026-12-07T14:37:04
+**فایل‌های Dart:** 133 — **خطوط کد:** 54991 — **لبه‌های وابستگی داخلی:** 204
 
 ## چطور استفاده کنم؟
 قبل از هر اصلاح، فایل هدف را در گراف پیدا کن؛ مسیر وابستگی‌هایش نشان می‌دهد چه چیزهایی تحت‌تأثیر قرار می‌گیرد. بعد از اصلاح، دوباره graphify اجرا کن (اسکیل واچر).
@@ -10,7 +10,7 @@
 
 | ماژول | فایل‌ها | خطوط |
 |---|---|---|
-| core/services | 47 | 15313 |
+| core/services | 47 | 15570 |
 | features/accounting | 7 | 5087 |
 | shared/widgets | 21 | 3792 |
 | features/invoices | 4 | 3016 |
@@ -33,7 +33,7 @@
 | features/dbmanager | 2 | 811 |
 | shared/charts | 1 | 776 |
 | features/board | 1 | 745 |
-| features/mobile_link | 2 | 784 |
+| features/mobile_link | 2 | 756 |
 | features/calendar | 1 | 517 |
 | core/models | 1 | 491 |
 | features/activation | 2 | 583 |
@@ -341,8 +341,8 @@ flowchart TD
 | lib/core/services/license_v2_service.dart | core/services | 96 |
 | lib/core/services/manager_stats_service.dart | core/services | 313 |
 | lib/core/services/menu_order.dart | core/services | 64 |
-| lib/core/services/mobile_link_service.dart | core/services | 1102 |
-| lib/core/services/pair_service.dart | core/services | 350 |
+| lib/core/services/mobile_link_service.dart | core/services | 1348 |
+| lib/core/services/pair_service.dart | core/services | 361 |
 | lib/core/services/pdf_service.dart | core/services | 464 |
 | lib/core/services/print_form_service.dart | core/services | 1746 |
 | lib/core/services/print_targets.dart | core/services | 58 |
@@ -395,7 +395,7 @@ flowchart TD
 | lib/features/invoices/purchase_tabs.dart | features/invoices | 753 |
 | lib/features/invoices/return_forms.dart | features/invoices | 1155 |
 | lib/features/invoices/return_tabs.dart | features/invoices | 470 |
-| lib/features/mobile_link/mobile_link_page.dart | features/mobile_link | 364 |
+| lib/features/mobile_link/mobile_link_page.dart | features/mobile_link | 336 |
 | lib/features/mobile_link/scanner_page.dart | features/mobile_link | 420 |
 | lib/features/onboarding/onboarding.dart | features/onboarding | 361 |
 | lib/features/orders/barcode_scanner.dart | features/orders | 164 |

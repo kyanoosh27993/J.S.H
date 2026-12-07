@@ -277,6 +277,16 @@ class MobileLinkService {
 
   static Timer? _codeRenewTimer;
 
+  /// K-17 (v3.6.4) — تیک ثانیه‌ای صفحه «اتصال موبایل»: state از مرجع واقعی
+  /// (_oneTime) تازه می‌شود تا شمارش معکوس همیشه با اعتبار واقعی کد یکی باشد.
+  /// باگ صاحب برنامه: چیپ شمارش محلی داشت که با propِ کهنهٔ بین دو emit
+  /// مقایسه می‌شد (مقدار کهنه ۳۰۰ همیشه بزرگ‌تر از شمارنده محلی ۲۹۹، ۲۹۸…) و
+  /// هر ثانیه به ۵:۰۰ برمی‌گشت — «یک ثانیه کم می‌شود و دوباره ۵ دقیقه».
+  /// از این به بعد فقط یک منبع حقیقت: state هر ثانیه از _oneTime بازخوانی می‌شود.
+  static void tickSecond() {
+    if (_server != null) _emit(true, _server!.port);
+  }
+
   // ── پاسخ‌های JSON کمکی ──
   static void _json(HttpRequest req, int status, Object? obj) {
     req.response.statusCode = status;
@@ -770,6 +780,13 @@ class MobileLinkService {
     final server = SecureChannel(key1, startCounter: 0);
     final token = _newToken();
     final sid = _newToken();
+    // K-16 (v3.6.4) — توکن جفت‌سازی امن باید «همان لحظه» در فهرست مجازها باشد؛
+    // قبلاً فقط در _devices می‌رفت و /api/verify بلافاصله ۴۰۱ می‌داد →
+    // حلقه بی‌پایان «جفت‌سازی نامعتبر است — دوباره جفت‌سازی کنید» با آدرس دستی
+    // و اسکن QR (باگ صاحب برنامه روی دستگاه واقعی v3.6.3). مسیر قدیمی _pair
+    // از اول _tokens.add را داشت؛ مسیر امن جا مانده بود و فقط پس از ری‌استارت
+    // PC (با _loadTokens) گوشی کار می‌کرد.
+    _tokens.add(token);
     _devices[token] = name;
     _linkSessions[sid] = {'token': token, 'name': name};
     _sidCounters[sid] = 0;
@@ -1067,9 +1084,13 @@ class MobileLinkService {
     final b = await _body(req);
     final code = (b['pcCode'] ?? '').toString().trim();
     final name = (b['deviceName'] ?? 'گوشی').toString();
-    if (code != _pairingCode) {
-      _addLog('جفت‌سازی ناموفق — کد اشتباه از $name');
-      return _json(req, 401, {'ok': false, 'error': 'کد جفت‌سازی اشتباه است'});
+    // K-16 (v3.6.4) — مسیر سازگاری هم از OneTimePairing می‌گذرد: یک‌بارمصرف +
+    // انقضای ۵ دقیقه دقیقاً مثل مسیر امن handshake (قبلاً فقط مقایسه رشته
+    // بود؛ کد منقضی پذیرفته می‌شد و مصرف، کد را باطل نمی‌کرد)
+    if (!_oneTime.consume(code)) {
+      _addLog('جفت‌سازی ناموفق — کد نامعتبر/منقضی/مصرف‌شده از $name');
+      return _json(req, 401,
+          {'ok': false, 'error': 'کد جفت‌سازی اشتباه یا منقضی است'});
     }
     final token = _newToken();
     _tokens.add(token);
@@ -1095,6 +1116,9 @@ class MobileLinkService {
     }
     _json(req, 200,
         {'ok': true, 'token': token, 'sid': sid, 'version': AppInfo.version});
+    // K-16 (v3.6.4) — هم‌خوان با K-11: پس از جفت‌سازی موفق کد تازه صادر
+    // می‌شود تا دستگاه بعدی بی‌درنگ بتواند جفت شود
+    regeneratePairingCode('جفت‌سازی (مسیر سازگاری) انجام شد — کد تازه صادر شد');
   }
 
   /// بررسی اعتبار توکن + وضعیت لایسنس PC (مرجع فعال‌سازی گوشی — بند ۴)

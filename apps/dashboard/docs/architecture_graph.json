@@ -1,8 +1,8 @@
 {
- "generated_at": "2026-12-07T12:45:13",
+ "generated_at": "2026-12-07T14:37:04",
  "stats": {
   "files": 133,
-  "loc": 54762,
+  "loc": 54991,
   "edges": 204
  },
  "modules": {
@@ -270,12 +270,12 @@
   {
    "path": "lib/core/services/mobile_link_service.dart",
    "module": "core/services",
-   "loc": 1102
+   "loc": 1348
   },
   {
    "path": "lib/core/services/pair_service.dart",
    "module": "core/services",
-   "loc": 350
+   "loc": 361
   },
   {
    "path": "lib/core/services/pdf_service.dart",
@@ -540,7 +540,7 @@
   {
    "path": "lib/features/mobile_link/mobile_link_page.dart",
    "module": "features/mobile_link",
-   "loc": 364
+   "loc": 336
   },
   {
    "path": "lib/features/mobile_link/scanner_page.dart",
