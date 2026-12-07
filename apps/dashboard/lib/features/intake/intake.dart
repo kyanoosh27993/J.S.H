@@ -25,6 +25,7 @@ import 'package:printing/printing.dart';
 import '../../core/constants.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
+import '../../core/repos_accounting.dart'; // v3.6.5 — جدول برچسب‌ها
 import '../../core/services/a5_receipt_service.dart';
 import '../../core/services/print_targets.dart'; // نسخه ۴ — فاز ۱
 import '../../core/services/receipt_print_service.dart'; // نسخه ۴ — فاز ۱
@@ -110,11 +111,17 @@ class _IntakePageState extends State<IntakePage> {
         .toList();
     final acc = await ShopSettingsService.loadAccessories();
     try {
-      final raw = await SettingsRepo.get('customer_tags', '[]');
-      final list = (jsonDecode(raw) as List<dynamic>)
-          .map((e) => e.toString())
-          .where((e) => e.trim().isNotEmpty)
-          .toList();
+      // v3.6.5 (آیتم ۲) — مرجع برچسب‌ها جدول متمرکز labels است؛ فهرست قدیمی
+      // «customer_tags» فقط fallback نصب‌های بسیار قدیمی (بذر خودکار هر بار
+      // باز شدن بانک برچسب‌های قدیمی را به جدول مدیریت می‌برد)
+      var list = await AccountingRepo.labelTitles('customer');
+      if (list.isEmpty) {
+        final raw = await SettingsRepo.get('customer_tags', '[]');
+        list = (jsonDecode(raw) as List<dynamic>)
+            .map((e) => e.toString())
+            .where((e) => e.trim().isNotEmpty)
+            .toList();
+      }
       if (mounted) setState(() => tagOptions = list);
     } catch (_) {}
     if (!mounted) return;
@@ -841,6 +848,10 @@ class _IntakePageState extends State<IntakePage> {
     if (ok != true) return;
     try {
       await SettingsRepo.set('customer_tags', jsonEncode(tagOptions));
+      // v3.6.5 (آیتم ۲) — هم‌گامی دوطرفه با جدول متمرکز برچسب‌ها
+      for (final t in tagOptions) {
+        await AccountingRepo.addLabel(t, 'customer');
+      }
     } catch (_) {}
     if (mounted) setState(() {});
   }

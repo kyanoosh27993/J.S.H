@@ -15,6 +15,7 @@ import '../../core/db/db.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
+import '../../core/services/list_print_service.dart'; // v3.6.5 — چاپ گارانتی (آیتم ۳)
 import '../../core/theme/theme_config.dart';
 import '../../core/utils.dart';
 import '../../core/warranty.dart';
@@ -326,6 +327,11 @@ class _WarrantyPageState extends State<WarrantyPage> {
                 onTap: () => Navigator.pop(ctx, 'invoice'),
               ),
               ListTile(
+                leading: const Icon(Icons.picture_as_pdf),
+                title: const Text('چاپ PDF گارانتی'),
+                onTap: () => Navigator.pop(ctx, 'print'),
+              ),
+              ListTile(
                 leading: Icon(Icons.content_cut,
                     color: Theme.of(ctx).colorScheme.error),
                 title: const Text('کاهش/ابطال گارانتی'),
@@ -352,6 +358,24 @@ class _WarrantyPageState extends State<WarrantyPage> {
         break;
       case 'invoice':
         await _showInvoice(r);
+        break;
+      case 'print':
+        // v3.6.5 (آیتم ۳) — چاپ PDF مشخصات گارانتی
+        await ListPrintService.printList(
+          context,
+          title: 'سند گارانتی — ${r.itemName}',
+          fileName: 'warranty_${r.ticketId}${r.itemId ?? ''}',
+          columns: ['مورد', 'مقدار'],
+          rows: [
+            ['سفارش', toPersianDigits(r.ticketCode)],
+            ['مشتری', r.customerName],
+            ['کالا', r.itemName],
+            ['مدت گارانتی', '${toPersianDigits('${r.months}')} ماه'],
+            ['شروع', shamsiDate(r.start)],
+            ['پایان', shamsiDate(r.baseEnd)],
+            ['وضعیت', r.voided ? 'ابطال‌شده' : 'فعال'],
+          ],
+        );
         break;
       case 'reduce':
         await _reduceOrVoid(r);
