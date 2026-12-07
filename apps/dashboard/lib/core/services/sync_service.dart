@@ -43,11 +43,21 @@ class SyncStatus {
 }
 
 /// جداولی که گوشی می‌سازد و به PC پوش می‌شوند — با temp_id برای نگاشت FK
+/// v3.6.6 (آیتم ۸) — پوش کامل شد: کالا، فروشنده، فاکتور و برگشت‌ها هم؛
+/// «هر کاری در برنامه اندروید انجام می‌شود فقط و فقط روی دیتابیس ویندوز
+/// ذخیره می‌شود» — شماره تکراری هم روی PC تخصیص تازه می‌گیرد (ضدتداخل).
 const List<String> kSyncPushTables = [
+  'parts',
+  'vendors',
   'customers',
   'devices',
   'tickets',
   'ticket_items',
+  'invoices',
+  'sales_returns',
+  'sales_return_items',
+  'purchase_returns',
+  'purchase_return_items',
   'payments',
   'reminders',
   'account_ops',
@@ -58,10 +68,14 @@ const List<String> kSyncPushTables = [
 /// هم دیگر users خود را در pull پاک نمی‌کند (ورود محلی گوشی سالم می‌ماند
 /// و هش رمز کاربران PC هرگز به گوشی نمی‌رسد)
 const List<String> kSyncPullTables = [
+  'sales_return_items',
+  'purchase_return_items',
   'ticket_items',
   'payments',
   'ticket_status_log',
   'invoices',
+  'sales_returns',
+  'purchase_returns',
   'reminders',
   'warranties',
   'warranty_records',

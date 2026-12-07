@@ -98,19 +98,27 @@ class AssistantRegistry {
   }
 
   /// تطبیق متن با اکشن‌های ثبت‌شده — اولویت با اکشن‌های کلیدواژه‌دار دقیق‌تر
+  /// v3.6.6 (آیتم ۱۱) — گارد پوشش: تطبیقِ خیلی جزئی در جمله‌های بلند رد
+  /// می‌شود؛ پیش‌تر کلمه‌ای مثل «گزارش» داخل یک سوال طولانی، اکشن اشتباه
+  /// را می‌ربود و برای دستورهای متفاوت خروجی یکسان می‌ساخت.
   static (AssistantRegistryAction, Map<String, String>)? match(String norm) {
     ensureSeeded();
     (AssistantRegistryAction, Map<String, String>)? best;
-    var bestLen = -1;
+    var bestScore = -1.0;
+    final words =
+        norm.split(RegExp(r'\s+')).where((w) => w.isNotEmpty).length;
     for (final a in items) {
       for (final re in a.patterns) {
         final m = re.firstMatch(norm);
         if (m == null) continue;
-        final params = a.extract(norm);
-        // طول الگوی تطبیق‌یافته = دقت بیشتر
-        if (m.end - m.start > bestLen) {
-          bestLen = m.end - m.start;
-          best = (a, params);
+        final span = m.end - m.start;
+        final cover = norm.isEmpty ? 0.0 : span / norm.length;
+        if (words >= 6 && cover < 0.25) continue; // تطبیق خیلی ضعیف — رد
+        // طول الگوی تطبیق‌یافته + پاداش پوشش بالا = دقت بیشتر
+        final score = span * (cover >= 0.6 ? 1.5 : 1.0);
+        if (score > bestScore) {
+          bestScore = score;
+          best = (a, a.extract(norm));
         }
       }
     }

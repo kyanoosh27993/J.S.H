@@ -34,6 +34,8 @@ import '../../core/services/app_session.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/services/attach_service.dart';
 import '../../core/services/customer_signature_service.dart'; // v3.6.5 — امضای مشتری
+import '../../core/services/docx_template_service.dart'; // v3.6.6 (آیتم ۹) — چاپ از فایل ورد کاربر
+import '../../core/services/print_form_service.dart'; // v3.6.6 — داده توکن‌های ورد
 import '../../core/services/reminder_service.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/utils.dart';
@@ -461,6 +463,22 @@ class _IntakePageState extends State<IntakePage> {
                           'رسید در فرمت ${fmt.label} از قالب پیش‌فرض نسخه ۴ ساخته می‌شود.',
                           style: const TextStyle(fontSize: 11.5, color: Colors.blueGrey)),
                     ),
+                  // v3.6.6 (آیتم ۹) — اگر کاربر فایل ورد این قالب/کاغذ را ویرایش
+                  // کرده باشد، چاپ از همان فایل انجام می‌شود (نه موتور داخلی).
+                  FutureBuilder<bool>(
+                    future: DocxTemplateService.isUserEdited('intake', fmt),
+                    builder: (c, snap) => (snap.data == true)
+                        ? Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                                'این رسید از فایل ورد ویرایش‌شده شما چاپ می‌شود (پوشه قالب‌های ورد).',
+                                style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: Colors.green,
+                                    fontWeight: FontWeight.bold)),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
                   const Divider(height: 12),
                   const Text('تصاویر فروشگاه در سربرگ (بند ۶):',
                       style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12.5)),
@@ -497,8 +515,42 @@ class _IntakePageState extends State<IntakePage> {
                     : () async {
                         setDState(() => generating = true);
                         try {
-                          // نسخه ۴ — فاز ۱: A5 از موتور سه‌برگی، بقیه از موتور جدید
-                          final Uint8List bytes = (fmt == PrintFormat.a5)
+                          // v3.6.6 (آیتم ۹) — اولویت فایل ورد ویرایش‌شده کاربر:
+                          // اگر فایل ورد رسید پذیرش (همین کاغذ) ویرایش شده باشد،
+                          // از همان فایل ورد چاپ می‌شود — «برنامه بر اساس همین
+                          // فایل ورد چاپ می‌کند». خطای فایل هم موتور داخلی را
+                          // نمی‌شکند و به موتور پیش‌فرض برمی‌گردد.
+                          Uint8List? docxBytes;
+                          try {
+                            if (await DocxTemplateService.isUserEdited(
+                                'intake', fmt)) {
+                              final f = File(await DocxTemplateService.docxPath(
+                                  'intake', fmt));
+                              Uint8List? custSig;
+                              try {
+                                if (ticket.signaturePath.isNotEmpty) {
+                                  custSig =
+                                      await File(ticket.signaturePath).readAsBytes();
+                                }
+                              } catch (_) {}
+                              docxBytes = await DocxTemplateService.renderDocxBytes(
+                                docxBytes: await f.readAsBytes(),
+                                format: fmt,
+                                data: await PrintFormService.intakeData(
+                                    ticket: ticket,
+                                    customer: customer,
+                                    device: device),
+                                items: await PrintFormService.invoiceItemsRows(
+                                    ticket.id ?? 0),
+                                signatureBytes: custSig,
+                              );
+                            }
+                          } catch (e) {
+                            debugPrint('docx intake receipt fallback: $e');
+                            docxBytes = null;
+                          }
+                          final Uint8List bytes = docxBytes ??
+                              ((fmt == PrintFormat.a5)
                               ? await A5ReceiptService.buildBytes(
                                   shop: shop,
                                   ticket: ticket,
@@ -522,7 +574,7 @@ class _IntakePageState extends State<IntakePage> {
                                   withStamp: withStamp,
                                   withSignature: withSignature,
                                   selectedAccessories: accessories.toList(),
-                                );
+                                ));
                           if (directPrint) {
                             await Printing.layoutPdf(onLayout: (_) => bytes);
                             setDState(() => generating = false);
@@ -785,84 +837,29 @@ class _IntakePageState extends State<IntakePage> {
     if (picked != null && mounted) setState(() => cTag.text = picked.value);
   }
 
-  /// مدیریت لیست برچسب‌ها — افزودن/حذف و ذخیره در تنظیمات
-  /// v2.1: بدون StatefulBuilder تو در تو؛ افزودن فوری با دکمه، همه
-  /// عملیات با گارد خطا تا هیچ Null check ای به فرم نشت کند.
+  /// v3.6.6 (آیتم ۷) — مدیریت واقعی برچسب‌ها: ویرایش/حذف/افزودن از
+  /// دیالوگ متمرکز برچسب‌ها؛ تغییر نام/حذف روی رکوردهای دارای برچسب هم
+  /// اعمال می‌شود. فهرست قدیمی settings برای سازگاری بک‌آپ قدیمی هم‌گام می‌ماند.
   Future<void> _manageTags() async {
-    final ctrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: StatefulBuilder(
-          builder: (ctx, setD) => AlertDialog(
-            title: const Text('مدیریت لیست برچسب‌ها'),
-            content: SizedBox(
-              width: 340,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 4,
-                  children: [
-                    for (final t in tagOptions)
-                      InputChip(
-                        label: Text(t, style: const TextStyle(fontSize: 12)),
-                        onDeleted: () => setD(() => tagOptions.remove(t)),
-                      ),
-                    if (tagOptions.isEmpty)
-                      const Text('هنوز برچسبی ثبت نشده است',
-                          style: TextStyle(fontSize: 12)),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(children: [
-                  Expanded(
-                    child: TextField(
-                      controller: ctrl,
-                      onSubmitted: (v) => _addTag(v, setD, ctrl),
-                      decoration: const InputDecoration(
-                          labelText: 'برچسب جدید'),
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  IconButton.filled(
-                    tooltip: 'افزودن برچسب جدید',
-                    icon: const Icon(Icons.add),
-                    onPressed: () => _addTag(ctrl.text, setD, ctrl),
-                  ),
-                ]),
-              ]),
-            ),
-            actions: [
-              TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('انصراف')),
-              FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('ذخیره')),
-            ],
-          ),
-        ),
-      ),
-    );
-    if (ok != true) return;
+    // v3.6.6 (آیتم ۷) — پیش‌بارگذاری فهرست قبل از باز کردن دیالوگ تا
+    // باز شدن دیالوگ هرگز روی I/O قفل نشود
+    List<Map<String, Object?>> preload = [];
     try {
-      await SettingsRepo.set('customer_tags', jsonEncode(tagOptions));
-      // v3.6.5 (آیتم ۲) — هم‌گامی دوطرفه با جدول متمرکز برچسب‌ها
-      for (final t in tagOptions) {
-        await AccountingRepo.addLabel(t, 'customer');
-      }
+      preload = await AccountingRepo.labels(scope: 'customer');
     } catch (_) {}
-    if (mounted) setState(() {});
-  }
-
-  void _addTag(String raw, StateSetter setD, TextEditingController tagCtrl) {
-    final v = raw.trim();
-    if (v.isEmpty) return;
-    if (!tagOptions.contains(v)) {
-      setD(() => tagOptions.add(v));
-    }
-    tagCtrl.clear();
+    if (!mounted) return;
+    await showLabelManagerDialog(
+      context,
+      scope: 'customer',
+      title: 'مدیریت برچسب‌های مشتری',
+      initialRows: preload,
+    );
+    try {
+      final fresh = await AccountingRepo.labelTitles('customer');
+      if (!mounted) return;
+      setState(() => tagOptions = fresh);
+      await SettingsRepo.set('customer_tags', jsonEncode(fresh));
+    } catch (_) {}
   }
 
   // ── بخش زمان‌بندی ──

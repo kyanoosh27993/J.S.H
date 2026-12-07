@@ -737,8 +737,35 @@ class _DebtorsPageState extends State<DebtorsPage> {
     _load();
   }
 
+  /// v3.6.6 (آیتم ۵) — نقشه تماس طرف‌حساب‌ها برای اکسل بدهکاران/بستانکاران
+  Map<String, Map<String, String>> _partyContacts() {
+    return {
+      for (final c in _cachedCustomers)
+        'customer#${c['id']}': {
+          'phone': '${c['phone'] ?? ''}',
+          'nid': '${c['national_id'] ?? ''}',
+        },
+      for (final v in _cachedVendors)
+        'supplier#${v['id']}': {
+          'phone': '${v['phone'] ?? ''}',
+          'nid': '${v['national_id'] ?? ''}',
+        },
+    };
+  }
+
+  List<Map<String, Object?>> _cachedCustomers = const [];
+  List<Map<String, Object?>> _cachedVendors = const [];
+
   Future<void> _load() async {
     setState(() => loading = true);
+    // v3.6.6 (آیتم ۵) — کش تماس‌ها برای اکسل بدهکاران/بستانکاران
+    try {
+      final db0 = await Db.instance();
+      _cachedCustomers = await db0.query('customers',
+          columns: ['id', 'phone', 'national_id']);
+      _cachedVendors = await db0.query('vendors',
+          columns: ['id', 'phone', 'national_id']);
+    } catch (_) {}
     final all = await AccountingRepo.allParties();
     // v2.3 (مورد ۸) — بدهی فاکتورهای باز (پیش‌فاکتور/فاکتور، حتی پذیرش بدون
     // تحویل) به فهرست بدهکاران اضافه می‌شود؛ مانده = مبلغ نهایی باقی‌مانده
@@ -845,19 +872,28 @@ class _DebtorsPageState extends State<DebtorsPage> {
             //  وارون‌سازی اسناد از خود اسناد (فاکتورها/عملیات صندوق) انجام می‌شود)
             onPrint: (_) => _printList(mode == 0 ? 'بدهکاران' : 'بستانکاران',
                 mode == 0 ? 'debtors' : 'creditors'),
-            excelRows: (rs) => excelTable(
-              ['شخص', 'نوع', 'بدهکاری', 'بستانکاری', 'مانده'],
-              [
-                for (final r in rs)
-                  [
-                    '${r['party_name']}',
-                    r['party_type'] == 'supplier' ? 'فروشنده' : 'مشتری',
-                    '${(r['d'] ?? 0)}',
-                    '${(r['c'] ?? 0)}',
-                    '${(r['balance'] ?? 0)}',
-                  ],
-              ],
-            ),
+            // v3.6.6 (آیتم ۵) — خروجی کامل با تلفن/شناسه ملی طرف حساب
+            excelRows: (rs) {
+              final contacts = _partyContacts();
+              return excelTable(
+                const [
+                  'شخص', 'نوع', 'تلفن', 'کد/شناسه ملی',
+                  'بدهکاری', 'بستانکاری', 'مانده',
+                ],
+                [
+                  for (final r in rs)
+                    [
+                      '${r['party_name']}',
+                      r['party_type'] == 'supplier' ? 'فروشنده' : 'مشتری',
+                      '${contacts['${r['party_type']}#${r['party_id']}']?['phone'] ?? ''}',
+                      '${contacts['${r['party_type']}#${r['party_id']}']?['nid'] ?? ''}',
+                      '${(r['d'] ?? 0)}',
+                      '${(r['c'] ?? 0)}',
+                      '${(r['balance'] ?? 0)}',
+                    ],
+                ],
+              );
+            },
             actions: const [],
             columns: [
               ProColumn(label: 'شخص', display: (r) => '${r['party_name']}', width: 160),

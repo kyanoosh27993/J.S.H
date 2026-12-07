@@ -1,14 +1,24 @@
-/// صفحه ورود کاربر — فاز ۲ (بند ۸)
-/// ورود اولیه پیش‌فرض admin/admin از قبل در فرم پر است تا کاربر بلافاصله وارد شود؛
-/// پس از ورود باید از مدیریت کاربران رمز خود را تغییر دهد.
+/// صفحه ورود کاربر — فاز ۲ (بند ۸) + اصلاحات v3.6.6 (آیتم‌های ۳، ۴ و ۶)
+///
+/// آیتم ۳ — پیش‌پر کردن admin/admin فقط تا وقتی رمز پیش‌فرض عوض نشده؛
+///           پس از تغییر رمز در اولین ورود، فرم خالی می‌آید و hint پیش‌فرض
+///           حذف می‌شود + گزینه «ذخیره رمز عبور» برای ورود سریع بعدی.
+/// آیتم ۴ — کلید کنار «نام کاربری»: فهرست جستجودار کاربران ثبت‌شده
+///           (اکانت سازنده هرگز در این فهرست نشان داده نمی‌شود).
+/// آیتم ۶ — پیام قفل با زمان باقی‌مانده (دقیقه/ثانیه).
 library;
+
+import 'dart:async';
 
 import 'package:flutter/material.dart';
 
 import '../../core/constants.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
+import '../../core/services/auth_service.dart';
+import '../../core/services/saved_login_service.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/searchable_pick.dart';
 
 class LoginPage extends StatefulWidget {
   final AppSession session;
@@ -25,20 +35,103 @@ class _LoginPageState extends State<LoginPage> {
   bool busy = false;
   String error = '';
   bool obscure = true;
+  // آیتم ۳ — ذخیره رمز
+  bool remember = false;
+  bool remembered = false; // آیا ورود ذخیره‌شده بازیابی شده است؟
+  bool adminDefault = false; // رمز پیش‌فرض هنوز عوض نشده؟
+  // آیتم ۶ — تایمر نمایش زمان باقی‌مانده قفل
+  Timer? _lockTimer;
+  String lockLeft = '';
 
   @override
   void initState() {
     super.initState();
-    // بند ۸ — ورود پیش‌فرض admin/admin از قبل در فرم پر است
-    userCtrl = TextEditingController(text: 'admin');
-    passCtrl = TextEditingController(text: 'admin');
+    userCtrl = TextEditingController();
+    passCtrl = TextEditingController();
+    _prefill();
+  }
+
+  Future<void> _prefill() async {
+    // آیتم ۳ — اول رمز ذخیره‌شده (اگر کاربر تیک زده باشد)، بعد پیش‌فرض
+    final saved = await SavedLoginService.load();
+    if (saved != null) {
+      userCtrl.text = saved.$1;
+      passCtrl.text = saved.$2;
+      setState(() {
+        remembered = true;
+        remember = true;
+      });
+      return;
+    }
+    // بند ۸ قدیمی — فقط تا وقتی admin هنوز روی رمز پیش‌فرض است
+    final stillDefault = await AuthService.adminStillDefault();
+    if (!mounted) return;
+    setState(() {
+      adminDefault = stillDefault;
+      if (stillDefault) {
+        userCtrl.text = AuthService.defaultAdminUsername;
+        passCtrl.text = AuthService.defaultAdminPassword;
+      }
+    });
   }
 
   @override
   void dispose() {
+    _lockTimer?.cancel();
     userCtrl.dispose();
     passCtrl.dispose();
     super.dispose();
+  }
+
+  void _startLockTicker() {
+    _lockTimer?.cancel();
+    _lockTimer = Timer.periodic(const Duration(seconds: 1), (t) {
+      if (!mounted) return;
+      final left = AuthService.lockRemainingText();
+      setState(() => lockLeft = left);
+      if (left.isEmpty) t.cancel();
+    });
+  }
+
+  /// آیتم ۴ — فهرست جستجودار کاربران برای انتخاب نام کاربری
+  Future<void> _pickUser() async {
+    List<Map<String, Object?>> rows;
+    try {
+      rows = (await UserRepo.list())
+          .where((r) => ((r['is_active'] ?? 1) as int) == 1)
+          .toList();
+    } catch (_) {
+      rows = [];
+    }
+    if (!mounted) return;
+    // آیتم ۴ — نام کاربری سازنده هرگز در فهرست نیست
+    final options = <PickOption>[
+      for (final r in rows)
+        if ((r['role'] ?? '') as String != kRoleCreator)
+          PickOption(
+            value: '${r['username']}',
+            title: '${r['username']}',
+            subtitle: '${(r['display_name'] ?? '')}',
+          ),
+    ];
+    if (options.isEmpty) {
+      setState(() => error =
+          'هیچ کاربر ثبت‌شده‌ای برای انتخاب نیست — نام کاربری را تایپ کنید');
+      return;
+    }
+    final picked = await showSearchablePickDialog(
+      context,
+      title: 'انتخاب کاربر',
+      options: options,
+      searchHint: 'جستجوی نام کاربری یا نام…',
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      userCtrl.text = picked.value;
+      error = '';
+    });
+    // فوکوس روی رمز عبور — کاربر فقط رمز را وارد می‌کند
+    passCtrl.clear();
   }
 
   Future<void> _login() async {
@@ -49,12 +142,21 @@ class _LoginPageState extends State<LoginPage> {
     final err = await widget.session.loginWith(userCtrl.text, passCtrl.text);
     if (!mounted) return;
     if (err != null) {
+      // آیتم ۶ — اگر قفل شد تایمر شمارش معکوس ببینیم؛ وگرنه هم برای اطمینان
       setState(() {
         busy = false;
         error = err;
       });
+      _startLockTicker();
       return;
     }
+    // آیتم ۳ — ذخیره یا پاک کردن رمز بر اساس تیک کاربر
+    if (remember) {
+      await SavedLoginService.save(userCtrl.text.trim(), passCtrl.text);
+    } else {
+      await SavedLoginService.clear();
+    }
+    if (!mounted) return;
     // فاز ۱ Commercial 3.0 — تغییر رمز اجباری پس از ورود با رمز پیش‌فرض
     if (widget.session.mustChangePassword) {
       final changed = await _forceChangePassword();
@@ -195,12 +297,19 @@ class _LoginPageState extends State<LoginPage> {
                           style:
                               TextStyle(fontSize: 12.5, color: p.outline)),
                       const SizedBox(height: 20),
+                      // آیتم ۴ — کلید فهرست کاربران کنار نام کاربری
                       TextField(
                         controller: userCtrl,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'نام کاربری',
-                          prefixIcon: Icon(Icons.person_outline),
-                          border: OutlineInputBorder(),
+                          prefixIcon: const Icon(Icons.person_outline),
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            tooltip: 'فهرست کاربران (جستجو و انتخاب)',
+                            icon: const Icon(Icons.supervised_user_circle_outlined,
+                                size: 22),
+                            onPressed: _pickUser,
+                          ),
                         ),
                         onSubmitted: (_) => _login(),
                       ),
@@ -222,6 +331,24 @@ class _LoginPageState extends State<LoginPage> {
                         ),
                         onSubmitted: (_) => _login(),
                       ),
+                      const SizedBox(height: 4),
+                      // آیتم ۳ — گزینه ذخیره رمز عبور
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text('ذخیره رمز عبور (ورود سریع در اجرای بعدی)',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                color: Theme.of(context)
+                                    .textTheme
+                                    .bodyLarge
+                                    ?.color)),
+                        value: remember,
+                        onChanged: (v) =>
+                            setState(() => remember = v ?? false),
+                      ),
                       const SizedBox(height: 6),
                       if (error.isNotEmpty)
                         Padding(
@@ -229,6 +356,16 @@ class _LoginPageState extends State<LoginPage> {
                           child: AppText(error,
                               style: const TextStyle(
                                   color: Colors.red, fontSize: 12.5)),
+                        ),
+                      // آیتم ۶ — شمارش معکوس قفل
+                      if (lockLeft.isNotEmpty)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: AppText('زمان باقی‌مانده قفل: $lockLeft',
+                              style: TextStyle(
+                                  color: Colors.orange.shade800,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold)),
                         ),
                       const SizedBox(height: 12),
                       SizedBox(
@@ -242,18 +379,31 @@ class _LoginPageState extends State<LoginPage> {
                                   child: CircularProgressIndicator(
                                       strokeWidth: 2, color: Colors.white))
                               : const Icon(Icons.login),
-                          label: const Text('ورود'),
+                          label: Text(remembered
+                              ? 'ورود (رمز ذخیره‌شده)'
+                              : 'ورود'),
                         ),
                       ),
                       const SizedBox(height: 14),
                       Divider(color: p.outline.withValues(alpha: 0.3)),
-                      AppText(
-                        'ورود پیش‌فرض: admin / admin — پس از ورود، از بخش «کاربران» رمز خود را عوض کنید.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                            fontSize: 11.5, color: p.outline, height: 1.7),
-                      ),
-                      const SizedBox(height: 4),
+                      // آیتم ۳ — hint پیش‌فرض فقط تا وقتی رمز پیش‌فرض عوض نشده
+                      if (adminDefault) ...[
+                        AppText(
+                          'ورود پیش‌فرض: admin / admin — پس از ورود، از بخش «کاربران» رمز خود را عوض کنید.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 11.5, color: p.outline, height: 1.7),
+                        ),
+                        const SizedBox(height: 4),
+                      ] else if (remembered) ...[
+                        AppText(
+                          'رمز ذخیره‌شده از اجرای قبل بازیابی شد — برای ورود فقط «ورود» را بزنید.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 11.5, color: p.outline, height: 1.7),
+                        ),
+                        const SizedBox(height: 4),
+                      ],
                       AppText(
                         '${VendorInfo.companyName} — ${VendorInfo.phoneDisplay}',
                         textAlign: TextAlign.center,

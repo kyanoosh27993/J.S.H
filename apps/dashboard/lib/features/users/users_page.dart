@@ -28,6 +28,21 @@ class UsersPage extends StatefulWidget {
 class _UsersPageState extends State<UsersPage> {
   List<Map<String, Object?>> users = [];
   bool loading = true;
+  // v3.6.6 (آیتم ۲) — جستجوی لیست کاربران (نام کاربری/نام نمایشی/برچسب)
+  String _query = '';
+
+  List<Map<String, Object?>> get _filteredUsers {
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return users;
+    return users.where((u) {
+      final hay = [
+        '${u['username']}',
+        '${u['display_name']}',
+        '${u['tags'] ?? ''}',
+      ].join(' ').toLowerCase();
+      return hay.contains(q);
+    }).toList();
+  }
 
   @override
   void initState() {
@@ -192,9 +207,28 @@ class _UsersPageState extends State<UsersPage> {
     if (loading) {
       return const Center(child: CircularProgressIndicator());
     }
+    final list = _filteredUsers;
     return ListView(
       children: [
-        for (final u in users) _userCard(u),
+        // v3.6.6 (آیتم ۲) — کادر جستجوی کاربران
+        TextField(
+          onChanged: (v) => setState(() => _query = v),
+          decoration: const InputDecoration(
+            prefixIcon: Icon(Icons.search, size: 20),
+            hintText: 'جستجوی کاربر (نام کاربری، نام، برچسب)…',
+            isDense: true,
+            border: OutlineInputBorder(),
+          ),
+        ),
+        const SizedBox(height: 6),
+        for (final u in list) _userCard(u),
+        if (list.isEmpty)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(
+                child: Text('کاربری یافت نشد',
+                    style: TextStyle(color: Colors.grey))),
+          ),
         const SizedBox(height: 8),
         AppText(
           'راهنما: مدیر و سازنده به همه بخش‌ها دسترسی دارند. برای کاربر عادی از دکمه «دسترسی‌ها» تعیین کنید '
@@ -501,6 +535,7 @@ class _UserEditDialogState extends State<_UserEditDialog> {
                     initial: uTags,
                     onAddNew: (t) async =>
                         AccountingRepo.addLabel(t, 'user'),
+                    manageScope: 'user', // v3.6.6 (آیتم ۷)
                   );
                   if (sel != null) setState(() => uTags = sel);
                 },

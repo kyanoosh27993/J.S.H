@@ -24,6 +24,7 @@ import 'features/shell/shell.dart';
 import 'features/users/login_page.dart';
 import 'features/mobile_link/mobile_link_page.dart';
 import 'core/theme/theme_config.dart';
+import 'shared/widgets/glass_backdrop.dart';
 import 'features/support/blocked.dart';
 
 class JshDashboardApp extends StatefulWidget {
@@ -83,11 +84,19 @@ class _JshDashboardAppState extends State<JshDashboardApp> {
             // فاز ۱۲ (K-7) — هم‌ارز prefers-reduced-motion سیستم‌عامل
             MotionConfig.reducedMotion.value =
                 MediaQuery.of(context).disableAnimations;
+            // v3.6.6 (آیتم ۱) — پس‌زمینه شیشه‌ای سراسری: قبلاً فقط شل اصلی
+            // GlassBackdrop داشت؛ روت‌های تمام‌صفحه (گروه‌ها/جزئیات سفارش/
+            // فرم برگشت/…) پس‌زمینه مات می‌کشیدند و درخشندگی/انیمیشن موس
+            // حس نمی‌شد. اکنون backdrop پشت همه روت‌ها نقاشی می‌شود و
+            // Scaffold با رنگ شفاف (در تم شیشه‌ای) آن را می‌پوشاند.
+            final glassChild = cfg.isGlass
+                ? GlassBackdrop(child: child!)
+                : child!;
             return AppThemeScope(
               notifier: ThemeConfig.notifier,
               child: Directionality(
                 textDirection: TextDirection.rtl,
-                child: child!,
+                child: glassChild,
               ),
             );
           },

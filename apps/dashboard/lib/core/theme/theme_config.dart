@@ -628,7 +628,13 @@ class AppTheme {
         // پرامپت 3.4 فاز B — توکن‌های حرکت تم‌آگاه (سند MOTION_SYSTEM_34 §۲)
         MotionTokens.forConfig(cfg),
       ],
-      scaffoldBackgroundColor: p.background,
+      // v3.6.6 (آیتم ۱) — در تم شیشه‌ای، Scaffold شفاف است تا backdrop
+      // سراسری (app.dart) از پشت همه صفحه‌ها دیده شود؛ پیش‌تر Scaffoldهای
+      // تو‌درتو صفحات، پس‌زمینه مات روی شیشه می‌کشیدند و درخشندگی فقط در
+      // خانه/داشبورد حس می‌شد. Scaffoldهایی که پس‌زمینه اختصاصی لازم دارند
+      // (مثل اسکنر/دوربین) رنگ صریح دارند و تحت‌تأثیر قرار نمی‌گیرند.
+      scaffoldBackgroundColor:
+          cfg.isGlass ? Colors.transparent : p.background,
       fontFamily: cfg.effectiveTextFont,
       textTheme: baseText.apply(
         fontSizeFactor: cfg.fontScale,

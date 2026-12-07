@@ -26,11 +26,14 @@ import 'file_guard.dart';
 import 'secure_link.dart';
 import '../models.dart';
 import '../repos.dart';
+import '../repos_returns.dart';
 import '../constants.dart';
 import '../utils.dart';
 import 'activation_service.dart';
 import 'app_session.dart';
+import 'auth_service.dart';
 import 'license_service.dart';
+import 'supervisor_service.dart' show AuditRepo; // v3.6.6 — لاگ ورود گوشی
 
 /// وضعیت سرور اتصال موبایل — برای صفحه «اتصال موبایل»
 class MobileLinkState {
@@ -531,18 +534,29 @@ class MobileLinkService {
   }
 
   /// موتور مشترک پوش idempotent — مسیر قدیمی و مسیر امن هر دو از این می‌روند
+  /// v3.6.6 (آیتم ۸) — پوش کامل‌تر شد: کالاها، فروشنده‌ها، فاکتورها و
+  /// برگشت‌ها هم از گوشی به PC می‌روند؛ «همه ثبت‌ها روی دیتابیس ویندوز».
+  /// ضدتداخل: شماره سفارش/فاکتور/برگشتِ تکراری از گوشی، اینجا روی PC با
+  /// شماره جدید تخصیص می‌شود تا هرگز دو سند با شماره یکسان ثبت نشود.
   static Future<Map<String, Object?>> pushRows(
       Map<String, Object?> rows) async {
     try {
       final db = await Db.instance();
       final ids = <String, Map<String, int>>{};
       final canonical = <String, List<Map<String, Object?>>>{};
-      // نگاشت temp → server id به‌ترتیب وابستگی: مشتری → دستگاه → سفارش → اقلام/پرداخت
+      // نگاشت temp → server id به‌ترتیب وابستگی — v3.6.6: کالا/فروشنده/فاکتور/برگشت‌ها
       final order = [
+        'parts',
+        'vendors',
         'customers',
         'devices',
         'tickets',
         'ticket_items',
+        'invoices',
+        'sales_returns',
+        'sales_return_items',
+        'purchase_returns',
+        'purchase_return_items',
         'payments',
         'reminders',
         'account_ops',
@@ -556,16 +570,73 @@ class MobileLinkService {
         return mapped == null ? '$value' : '$mapped';
       }
 
-      // شماره سفارش‌های جاافتاده — بیرون از تراکنش (داخل تراکنش، کوئری
-      // روی همان اتصال با Db.instance قفل مرگبار می‌سازد)
+      // شماره سفارش‌های جاافتاده + شماره‌های تکراری — بیرون از تراکنش
+      // (داخل تراکنش، کوئری روی همان اتصال با Db.instance قفل مرگبار می‌سازد).
+      // آیتم ۸ — اگر کد سفارشِ گوشی با سفارش دیگری روی PC تصادم داشت
+      // (client_uuid متفاوت)، شماره تازه تخصیص می‌شود — دو سند هم‌شماره ممنوع.
       final ticketCodes = <String, String>{};
       for (final table in order) {
         if (table != 'tickets') continue;
         for (final raw in (rows[table] ?? []) as List) {
           final row = Map<String, Object?>.from(raw as Map);
-          if ((row['code'] ?? '').toString().trim().isEmpty) {
-            ticketCodes['${row['client_uuid'] ?? ''}'] =
-                await TicketRepo.nextCode();
+          final uuid = '${row['client_uuid'] ?? ''}';
+          final code = (row['code'] ?? '').toString().trim();
+          if (code.isEmpty) {
+            ticketCodes[uuid] = await TicketRepo.nextCode();
+            continue;
+          }
+          final db2 = await Db.instance();
+          final clash = await db2.rawQuery(
+              "SELECT id FROM tickets WHERE code = ? "
+              "AND COALESCE(client_uuid,'') <> ? LIMIT 1",
+              [code, uuid]);
+          if (clash.isNotEmpty) {
+            ticketCodes[uuid] = await TicketRepo.nextCode();
+          }
+        }
+      }
+      // آیتم ۸ — شماره فاکتور تکراری/خالی از گوشی → تخصیص تازه روی PC
+      final invoiceNumbers = <String, String>{};
+      {
+        final db2 = await Db.instance();
+        for (final raw in (rows['invoices'] ?? []) as List) {
+          final row = Map<String, Object?>.from(raw as Map);
+          final uuid = '${row['client_uuid'] ?? ''}';
+          final kind = (row['kind'] ?? 'pre').toString();
+          final number = (row['number'] ?? '').toString().trim();
+          if (number.isEmpty) {
+            invoiceNumbers[uuid] = await InvoiceRepo.nextNumber(kind);
+            continue;
+          }
+          final clash = await db2.rawQuery(
+              "SELECT id FROM invoices WHERE number = ? AND kind = ? "
+              "AND COALESCE(client_uuid,'') <> ? LIMIT 1",
+              [number, kind, uuid]);
+          if (clash.isNotEmpty) {
+            invoiceNumbers[uuid] = await InvoiceRepo.nextNumber(kind);
+          }
+        }
+        // شماره برگشت تکراری/خالی → تخصیص تازه (RTR-/PTR-)
+        final nowDt = DateTime.now();
+        for (final (tbl, mk) in [
+          ('sales_returns', () => SalesReturnRepo.nextNumber(nowDt)),
+          ('purchase_returns', () => PurchaseReturnRepo.nextNumber(nowDt)),
+        ]) {
+          for (final raw in (rows[tbl] ?? []) as List) {
+            final row = Map<String, Object?>.from(raw as Map);
+            final uuid = '${row['client_uuid'] ?? ''}';
+            final number = (row['number'] ?? '').toString().trim();
+            if (number.isEmpty) {
+              invoiceNumbers['$tbl/$uuid'] = await mk();
+              continue;
+            }
+            final clash = await db2.rawQuery(
+                "SELECT id FROM $tbl WHERE number = ? "
+                "AND COALESCE(client_uuid,'') <> ? LIMIT 1",
+                [number, uuid]);
+            if (clash.isNotEmpty) {
+              invoiceNumbers['$tbl/$uuid'] = await mk();
+            }
           }
         }
       }
@@ -585,20 +656,34 @@ class MobileLinkService {
             row.remove('temp_id');
             row.remove('table');
             row.remove('synced');
-            // نگاشت FKها با temp_id
-            final fkMap = <String, List<String>>{
-              'devices': ['customer_id'],
-              'tickets': ['customer_id', 'device_id'],
-              'ticket_items': ['ticket_id'],
-              'payments': ['ticket_id'],
-              'reminders': ['ticket_id'],
+            // نگاشت FKها با temp_id — v3.6.6: نقشه عمومی (ستون → جدول مرجع)
+            final fkMap = <String, Map<String, String>>{
+              'devices': {'customer_id': 'customers'},
+              'tickets': {'customer_id': 'customers', 'device_id': 'devices'},
+              'ticket_items': {'ticket_id': 'tickets'},
+              'payments': {'ticket_id': 'tickets'},
+              'reminders': {'ticket_id': 'tickets'},
+              'invoices': {'ticket_id': 'tickets'},
+              'sales_returns': {
+                'ticket_id': 'tickets',
+                'invoice_id': 'invoices',
+                'customer_id': 'customers',
+              },
+              'sales_return_items': {
+                'return_id': 'sales_returns',
+                'ticket_item_id': 'ticket_items',
+                'part_id': 'parts',
+              },
+              'purchase_returns': {'vendor_id': 'vendors'},
+              'purchase_return_items': {
+                'return_id': 'purchase_returns',
+                'part_id': 'parts',
+              },
             };
-            for (final fk in (fkMap[table] ?? const <String>[])) {
-              if (row.containsKey(fk)) {
-                row[fk] = int.tryParse(fkResolve(
-                    fk == 'device_id' ? 'devices' : 'customers',
-                    row[fk])) ??
-                    row[fk];
+            for (final e in (fkMap[table] ?? const <String, String>{}).entries) {
+              if (row.containsKey(e.key)) {
+                row[e.key] =
+                    int.tryParse(fkResolve(e.value, row[e.key])) ?? row[e.key];
               }
             }
             // مقادیر پیش‌فرض برای ستون‌های NOT NULL — ردیف‌های گوشی ممکن است
@@ -606,6 +691,8 @@ class MobileLinkService {
             final now = DateTime.now().toIso8601String();
             // ستون created_at در همه جدول‌ها نیست (مثلاً devices) —
             // فقط جداول دارای ستون مقدار پیش‌فرض می‌گیرند
+            // v3.6.6 (آیتم ۸) — فقط جداولی که واقعاً ستون created_at دارند
+            // (invoices ستون created_at ندارد — issued_at مرجع است)
             if (const [
               'customers',
               'tickets',
@@ -613,6 +700,9 @@ class MobileLinkService {
               'payments',
               'reminders',
               'account_ops',
+              'vendors',
+              'sales_returns',
+              'purchase_returns',
             ].contains(table)) {
               row.putIfAbsent('created_at', () => now);
             }
@@ -624,6 +714,11 @@ class MobileLinkService {
               row.putIfAbsent('status', () => 'intake');
               row.putIfAbsent('estimate_amount', () => 0);
               row.putIfAbsent('deposit_amount', () => 0);
+              // v3.6.6 — due_date NOT NULL؛ ردیف ناقص گوشی با تاریخ پذیرش پر می‌شود
+              row.putIfAbsent(
+                  'due_date',
+                  () =>
+                      (row['intake_date'] ?? DateTime.now().toIso8601String()));
               row.putIfAbsent('terms_accepted', () => 0);
               row.putIfAbsent('accessories', () => '[]');
               row.putIfAbsent('signature_path', () => '');
@@ -634,6 +729,47 @@ class MobileLinkService {
             }
             if (table == 'ticket_items' || table == 'payments') {
               row.putIfAbsent('created_at', () => now);
+            }
+            // v3.6.6 (آیتم ۸) — مقادیر پیش‌فرض جداول جدید پوش
+            if (table == 'invoices') {
+              row['number'] =
+                  invoiceNumbers['${row['client_uuid'] ?? ''}'] ?? row['number'];
+              row.putIfAbsent('kind', () => 'pre');
+              row.putIfAbsent('status', () => 'active');
+              row.putIfAbsent('total', () => 0);
+              row.putIfAbsent('discount', () => 0);
+              row.putIfAbsent('paid', () => 0);
+              row.putIfAbsent('remaining', () => 0);
+              row.putIfAbsent('cost', () => 0);
+              row.putIfAbsent('damage', () => 0);
+              row.putIfAbsent('profit_note', () => '');
+              row.putIfAbsent('issued_at', () => now);
+              row.putIfAbsent('pdf_path', () => '');
+              row.putIfAbsent('cancelled_at', () => '');
+              row.putIfAbsent('cancel_reason', () => '');
+              row.putIfAbsent('updated_at', () => now);
+            }
+            if (table == 'sales_returns' || table == 'purchase_returns') {
+              row['number'] = invoiceNumbers[
+                  '$table/${row['client_uuid'] ?? ''}'] ?? row['number'];
+              row.putIfAbsent('status', () => 'active');
+              row.putIfAbsent('goods_amount', () => 0);
+              row.putIfAbsent('refund_kind', () => 'credit');
+              row.putIfAbsent('refund_amount', () => 0);
+              row.putIfAbsent('refund_source', () => 'cashbox');
+              row.putIfAbsent('fish_no', () => '');
+              row.putIfAbsent('cancelled_at', () => '');
+              row.putIfAbsent('cancel_reason', () => '');
+              row.putIfAbsent('reason', () => ''); // NOT NULL
+              row.putIfAbsent('date', () => now); // NOT NULL
+              row.putIfAbsent('vendor_name', () => '');
+            }
+            if (table == 'sales_return_items' ||
+                table == 'purchase_return_items') {
+              row.putIfAbsent('qty', () => 1);
+              row.putIfAbsent('price', () => 0);
+              row.putIfAbsent('unit_name', () => 'عدد');
+              row.putIfAbsent('cost_price', () => 0);
             }
             // idempotent بر اساس client_uuid
             final existing = await txn.query(table,
@@ -857,6 +993,13 @@ class MobileLinkService {
         };
       case 'status':
         return {'ok': true, 'app': AppInfo.appName, 'version': AppInfo.version};
+      case 'login':
+        // v3.6.6 (آیتم ۸) — احراز هویت مرکزی: حکم رمز فقط روی جدول users
+        // همین PC صادر می‌شود؛ گوشی هرگز هش/نمک را نمی‌بیند (SEC-001).
+        // نتیجه مستقیم: تغییر رمز admin در ویندوز، بلافاصله روی گوشی هم
+        // اعمال می‌شود و رمز قدیمی دیگر کار نمی‌کند.
+        return _secureLogin(p);
+
       case 'license':
         final s = AppSession.I;
         return {
@@ -905,6 +1048,38 @@ class MobileLinkService {
       default:
         return {'ok': false, 'error': 'عملیات ناشناخته: $op'};
     }
+  }
+
+  /// v3.6.6 (آیتم ۸) — لاگین مرکزی گوشی روی PC
+  /// خروجی: پروفایل کاربر + مجوزهای مؤثر (خود کاربر ∪ گروه‌هایش)؛
+  /// هش رمز/نمک هرگز پاسخ نمی‌شود. قفل تلاش ناموفق هم همین‌جا برقرار می‌شود
+  /// (۲ دقیقه با رفع باگ آیتم ۶) و زمان باقی‌مانده به گوشی برمی‌گردد.
+  static Future<Map<String, Object?>> _secureLogin(Map<String, Object?> p) async {
+    final username = (p['username'] ?? '').toString();
+    final password = (p['password'] ?? '').toString();
+    final (user, err) = await AuthService.login(username, password);
+    if (user == null) {
+      return {
+        'ok': false,
+        'error': err.isEmpty ? 'نام کاربری یا رمز عبور اشتباه است' : err,
+        // آیتم ۶/۸ — ثانیه باقی‌مانده قفل برای شمارش معکوس روی گوشی
+        'lock_remaining': AuthService.lockRemainingSeconds,
+      };
+    }
+    await AuditRepo.log(
+        'mobile_login', 'ورود موفق از گوشی (حکم مرکزی): ${user.username}');
+    return {
+      'ok': true,
+      'user': {
+        'id': user.id,
+        'username': user.username,
+        'display_name': user.displayName,
+        'role': user.role,
+      },
+      'perms': user.perms.toList(),
+      'must_change_password': AuthService.lastLoginWasDefault,
+      'lock_remaining': AuthService.lockRemainingSeconds,
+    };
   }
 
   static Future<Map<String, Object?>> _secureSearch(String q) async {
@@ -1274,11 +1449,17 @@ class MobileLinkService {
 
   /// جداولی که سرور برای گوشی می‌فرستد — نسخه ۳ فاز ۴ (بند ۲۶)
   /// SEC-001: جدول users حذف شد — هش رمز و نمک کاربران هرگز به گوشی نمی‌رود
+  /// v3.6.6 (آیتم ۸): برگشت‌ها هم به pull اضافه شدند (PC مرجع؛ گوشی هم
+  /// برگشت‌های PC را می‌بیند) — گوشی برگشت خودش را push می‌کند.
   static const List<String> kSyncPullTablesServer = [
+    'sales_return_items',
+    'purchase_return_items',
     'ticket_items',
     'payments',
     'ticket_status_log',
     'invoices',
+    'sales_returns',
+    'purchase_returns',
     'reminders',
     'warranties',
     'warranty_records',

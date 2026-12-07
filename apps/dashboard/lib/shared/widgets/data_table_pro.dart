@@ -290,7 +290,10 @@ class _DataTableProState<T> extends State<DataTablePro<T>> {
   Widget _header(List<int> visibleIdx, ThemeConfig cfg, ThemePalette p) {
     return Container(
       decoration: BoxDecoration(
-        color: p.surfaceAlt,
+        // v3.6.6 (آیتم ۱) — در تم شیشه‌ای سطح نیمه‌شفاف تا backdrop دیده شود
+        color: cfg.isGlass
+            ? p.surfaceAlt.withValues(alpha: 0.72)
+            : p.surfaceAlt,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(10)),
         border: Border(bottom: BorderSide(color: p.primary.withValues(alpha: 0.5), width: 1.2)),
       ),
@@ -430,7 +433,10 @@ class _DataTableProState<T> extends State<DataTablePro<T>> {
       child: Material(
         elevation: 8,
         borderRadius: BorderRadius.circular(cfg.baseRadius * 0.8),
-        color: p.surface,
+        // v3.6.6 (آیتم ۱) — پنل فیلتر هم در تم شیشه‌ای نیمه‌شفاف می‌شود
+        color: cfg.isGlass
+            ? p.surface.withValues(alpha: 0.88)
+            : p.surface,
         child: Container(
           width: 240,
           constraints: const BoxConstraints(maxHeight: 300),

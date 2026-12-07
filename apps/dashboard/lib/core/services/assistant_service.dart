@@ -219,6 +219,53 @@ class AssistantService {
   };
 
   /// پردازش پیام کاربر — موتور نیت + اجرای عملیات
+  /// v3.6.6 (آیتم ۱۱) — اجرای مستقیم اکشن با کلید (بدون پردازش متن).
+  /// چیپ‌های «دستور سریع» صفحه دستیار با این مسیر دقیقاً اکشن واقعی خودشان
+  /// را اجرا می‌کنند؛ پیش‌تر عنوان فارسی اکشن به‌عنوان متن به موتور تطبیق
+  /// داده می‌شد و عنوان‌های کوتاه با الگوهای اکشن‌های دیگر تصادم می‌کردند —
+  /// همان باگ «برای دستورات مختلف، گزارشات یکسان».
+  static Future<AssistantReply> runByKey(String key) async {
+    AssistantRegistry.ensureSeeded();
+    final me = AppSession.I.currentUser;
+    AssistantRegistryAction? a;
+    for (final x in AssistantRegistry.items) {
+      if (x.key == key) {
+        a = x;
+        break;
+      }
+    }
+    if (a == null) {
+      return const AssistantReply(
+          'این دستور یافت نشد — از فهرست دستورهای سریع استفاده کنید.');
+    }
+    // گیت مجوز — همان قواعد مسیر متن
+    final perm = _modulePerm(a.module);
+    if (perm != null &&
+        me != null &&
+        !(me.canView(perm) || me.can('page.$perm'))) {
+      return const AssistantReply(
+          'دسترسی لازم را نداری — این بخش فقط برای کاربران مجاز باز است.');
+    }
+    final ap = a.permPageKey;
+    if (ap != null &&
+        me != null &&
+        !(me.canView(ap) || me.can('page.$ap'))) {
+      await _audit('assistant_denied', 'اکشن «${a.key}» — دسترسی رد شد');
+      return const AssistantReply(
+          'دسترسی لازم را نداری — این بخش فقط برای کاربران مجاز باز است.');
+    }
+    if (a.needsConfirm) {
+      AssistantRegistry.pendingConfirm = a;
+      AssistantRegistry.pendingParams = const {};
+      return AssistantReply(
+          'درخواست: ${a.titleFa}.\nبرای اجرا بنویسید: «تایید» — '
+          'یا دستور دیگری بدهید تا لغو شود.');
+    }
+    final res = await AssistantRegistry.run(a, const {});
+    await _audit('assistant_run', 'اکشن «${a.key}» از دستورهای سریع اجرا شد');
+    return AssistantReply(res.message);
+  }
+
   static Future<AssistantReply> handle(String input) async {
     final raw = input.trim();
     if (raw.isEmpty) {
@@ -1163,20 +1210,41 @@ class AssistantService {
       _dayStart(d).add(const Duration(days: 1));
 
   static AssistantReply _helpReply() {
-    return const AssistantReply(
-      'کارهایی که می‌توانم انجام بدهم:\n'
-      '• «پرینت فیش شماره RCP-14050904-001» — ساخت PDF رسید و باز شدن برای چاپ\n'
-      '• «وضعیت سفارش RCP-14050904-001» یا «وضعیت سفارش آقای رضایی»\n'
-      '• «خلاصه سفارش‌های باز» / «سفارش‌های امروز»\n'
-      '• «یادآوری‌های امروز»\n'
-      '• «فروش این ماه» / «سود خالص از ۱۴۰۵/۰۸/۰۱ تا ۱۴۰۵/۰۹/۰۱»\n'
-      '• «گزارش کامل امروز» — یادآوری + مالی + گارانتی\n'
-      '• «عملکرد کاربران» (فقط مدیر)\n'
-      '• «گارانتی‌های در هشدار» / «فاکتورهای ابطال‌شده»\n'
-      '• «بدهی RCP-14050904-001» یا «چقدر قابل وصول داریم؟»\n'
-      '• «بک‌آپ بگیر» — پشتیبان کامل و بی‌درنگ\n'
-      'همه پاسخ‌ها از دیتابیس محلی خود برنامه ساخته می‌شود؛ بدون نیاز به اینترنت.',
-    );
+    // v3.6.6 (آیتم ۱۱) — راهنمای زمینه‌ای: نزدیک‌ترین اکشن‌های رجیستری به
+    // کلیدواژه‌های متن کاربر پیشنهاد می‌شوند؛ پیش‌تر برای هر دستور ناشناخته
+    // یک متن ثابت می‌آمد (حس «نقشه‌ای برای این دستور نداری»).
+    AssistantRegistry.ensureSeeded();
+    final words = _lastNorm
+        .split(RegExp(r'\s+'))
+        .where((w) => w.length >= 3)
+        .toSet();
+    final scored = <(AssistantRegistryAction, int)>[];
+    for (final a in AssistantRegistry.items) {
+      var hit = 0;
+      final hay = '${a.titleFa} ${a.module}';
+      for (final w in words) {
+        if (hay.contains(w)) hit++;
+      }
+      scored.add((a, hit));
+    }
+    scored.sort((x, y) => y.$2.compareTo(x.$2));
+    final top = scored.where((e) => e.$2 > 0).take(8).toList();
+    final buf = StringBuffer(
+        'دستور را کامل متوجه نشدم. نزدیک‌ترین کارهایی که می‌توانم انجام بدهم:\n');
+    if (top.isEmpty) {
+      buf
+        ..writeln('• «پرینت فیش شماره RCP-14050904-001» — ساخت PDF رسید')
+        ..writeln('• «وضعیت سفارش RCP-14050904-001»')
+        ..writeln('• «فروش این ماه» / «سود خالص این ماه» / «چقدر قابل وصول داریم؟»')
+        ..writeln('• «گزارش کامل امروز» / «یادآوری‌های امروز» / «بک‌آپ بگیر»');
+    } else {
+      for (final (a, _) in top) {
+        buf.writeln('• ${a.titleFa} (${a.module})');
+      }
+    }
+    buf.writeln(
+        'همه دستورها: دکمه «فهرست دستورهای سریع» پایین صفحه — پاسخ‌ها از دیتابیس محلی خود برنامه ساخته می‌شود.');
+    return AssistantReply(buf.toString());
   }
 }
 

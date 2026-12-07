@@ -15,6 +15,8 @@ import '../../core/db/db.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
+import '../../core/services/xlsx_export_service.dart'; // v3.6.6 (آیتم ۵)
+import '../../core/services/export_saver.dart';
 import '../../core/services/list_print_service.dart'; // v3.6.5 — چاپ گارانتی (آیتم ۳)
 import '../../core/theme/theme_config.dart';
 import '../../core/utils.dart';
@@ -560,6 +562,70 @@ class _WarrantyPageState extends State<WarrantyPage> {
 
   // ── رابط کاربری ────────────────────────────────────────────────────────
 
+  /// v3.6.6 (آیتم ۵) — خروجی اکسل دفتر گارانتی (پیش‌تر اصلاً وجود نداشت)
+  Future<void> _exportExcel() async {
+    try {
+      if (showPurchase) {
+        final rows = _purchaseFiltered;
+        final bytes = await XlsxExportService.buildAsync(
+          'گارانتی‌های خریداری‌شده از فروشنده',
+          const ['ردیف', 'کد خرید', 'فروشنده', 'کالا', 'شروع', 'پایان', 'مدت (ماه)'],
+          [
+            for (var i = 0; i < rows.length; i++)
+              [
+                '${i + 1}',
+                '${rows[i].invoiceNumber}',
+                '${rows[i].vendorName}',
+                '${rows[i].itemName}',
+                shamsiDate(rows[i].date),
+                shamsiDate(rows[i].end),
+                '${rows[i].months}',
+              ]
+          ],
+        );
+        final path = await ExportSaver.saveBytes(context, bytes, 'warranty-purchase.xlsx');
+        if (path != null && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('اکسل ذخیره شد: $path')));
+        }
+        return;
+      }
+      final rows = _filtered;
+      final bytes = await XlsxExportService.buildAsync(
+        'دفتر گارانتی',
+        const [
+          'ردیف', 'کد سفارش', 'مشتری', 'قلم', 'نوع',
+          'شروع گارانتی', 'پایان پایه', 'مدت (ماه)', 'وضعیت',
+        ],
+        [
+          for (var i = 0; i < rows.length; i++)
+            [
+              '${i + 1}',
+              rows[i].ticketCode,
+              rows[i].customerName,
+              rows[i].itemName,
+              rows[i].isOrderLevel ? 'کل سفارش' : 'قلم',
+              shamsiDate(rows[i].start),
+              shamsiDate(rows[i].baseEnd),
+              '${rows[i].months}',
+              rows[i].inactive ? 'منقضی/غیرفعال' : 'فعال',
+            ]
+        ],
+      );
+      final path = await ExportSaver.saveBytes(context, bytes, 'warranty.xlsx');
+      if (path != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('اکسل ذخیره شد: $path')));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('خطا در ساخت اکسل: $e'),
+        backgroundColor: Colors.red,
+      ));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final cfg = AppThemeScope.of(context);
@@ -594,6 +660,12 @@ class _WarrantyPageState extends State<WarrantyPage> {
                   selected: {showPurchase},
                   onSelectionChanged: (s) =>
                       setState(() => showPurchase = s.first),
+                ),
+                // v3.6.6 (آیتم ۵) — خروجی اکسل دفتر گارانتی
+                OutlinedButton.icon(
+                  onPressed: _exportExcel,
+                  icon: const Icon(Icons.table_view, size: 17),
+                  label: const Text('خروجی اکسل'),
                 ),
               ],
             ),

@@ -357,10 +357,33 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
     final ticket = t;
     if (ticket == null) return;
     try {
+      // v3.6.6 (آیتم ۵) — خروجی کامل سفارش: مشخصات مشتری/دستگاه/تاریخ‌ها
+      // + جدول اقلام + مالی (پیش‌تر فقط اقلام بود)
+      final customer = await CustomerRepo.byId(ticket.customerId);
+      final device = await DeviceRepo.byId(ticket.deviceId);
+      final shamsi = shamsiDate;
       final bytes = await XlsxExportService.buildAsync(
         'سفارش ${ticket.code}',
-        ['شرح قلم', 'نوع', 'تعداد', 'قیمت واحد', 'جمع'],
+        ['بخش', 'مقدار', 'توضیح', 'تعداد/تاریخ', 'جمع'],
         [
+          ['— مشخصات سفارش —', '', '', '', ''],
+          ['کد سفارش', ticket.code, '', '', ''],
+          ['مشتری', customer?.name ?? '', '', '', ''],
+          ['تلفن مشتری', customer?.phone ?? '', '', '', ''],
+          ['کد/شناسه ملی', customer?.nationalId ?? '', '', '', ''],
+          ['دستگاه', device?.model ?? '', '', '', ''],
+          ['شماره سریال', device?.serial ?? '', '', '', ''],
+          ['عیب اعلامی', ticket.defect, '', '', ''],
+          ['وضعیت ظاهری', ticket.phoneState, '', '', ''],
+          ['تاریخ پذیرش', shamsi(ticket.intakeDate), '', '', ''],
+          ['تاریخ‌وساعت تحویل',
+              '${ticket.dueDate}'.isEmpty
+                  ? 'اعلام می‌گردد'
+                  : '${shamsi(ticket.dueDate)} — ${ticket.dueTime}',
+              '', '', ''],
+          ['بیعانه', '${ticket.depositAmount}', '', '', ''],
+          ['برآورد', '${ticket.estimateAmount}', '', '', ''],
+          ['— اقلام سفارش —', '', '', '', ''],
           for (final it in items)
             [
               it.description,
@@ -369,8 +392,8 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
                   : it.type == 'damage'
                       ? 'خسارت'
                       : (it.type == 'piece' ? 'قطعه' : 'خدمت'),
+              '',
               '${it.qty}',
-              '${it.price}',
               '${it.price * it.qty}',
             ],
           ['پرداخت‌شده', '', '', '', '$paid'],

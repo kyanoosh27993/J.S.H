@@ -10,6 +10,8 @@ import '../../core/repos.dart';
 import '../../core/repos_accounting.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/list_print_service.dart';
+import '../../core/services/xlsx_export_service.dart'; // v3.6.6 (آیتم ۵)
+import '../../core/services/export_saver.dart';
 import '../../shared/widgets/perm.dart';
 import '../../shared/widgets/searchable_pick.dart';
 import '../../core/utils.dart';
@@ -111,6 +113,44 @@ class _CustomersPageState extends State<CustomersPage> {
     );
   }
 
+  /// v3.6.6 (آیتم ۵) — خروجی اکسل کامل مشتریان (پیش‌تر اصلاً وجود نداشت)
+  Future<void> _exportExcel() async {
+    try {
+      final bytes = await XlsxExportService.buildAsync(
+        'فهرست مشتریان',
+        const [
+          'ردیف', 'نام و نام خانوادگی', 'نام پدر', 'تلفن', 'کد/شناسه ملی',
+          'آدرس', 'برچسب‌ها', 'یادداشت', 'تاریخ ثبت',
+        ],
+        [
+          for (var i = 0; i < list.length; i++)
+            [
+              '${i + 1}',
+              list[i].c.name,
+              list[i].c.fatherName,
+              list[i].c.phone,
+              list[i].c.nationalId,
+              list[i].c.address,
+              list[i].c.tags.isEmpty ? list[i].c.tag : list[i].c.tags,
+              list[i].c.note,
+              shamsiDate(DateTime.tryParse(list[i].c.createdAt) ?? DateTime.now()),
+            ]
+        ],
+      );
+      final path = await ExportSaver.saveBytes(context, bytes, 'customers.xlsx');
+      if (path != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('اکسل ذخیره شد: $path')));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('خطا در ساخت اکسل: $e'),
+        backgroundColor: Colors.red,
+      ));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
@@ -142,6 +182,13 @@ class _CustomersPageState extends State<CustomersPage> {
                   ),
                 ),
                 const SizedBox(width: 10),
+                const SizedBox(width: 8),
+                OutlinedButton.icon(
+                  onPressed: _exportExcel,
+                  icon: const Icon(Icons.table_view, size: 17),
+                  label: const Text('خروجی اکسل'),
+                ),
+                const Spacer(),
                 FilledButton.icon(
                   onPressed: () => _openEditor(),
                   icon: const Icon(Icons.person_add),
@@ -277,8 +324,9 @@ class _CustomerDialogState extends State<_CustomerDialog> {
   }
 
   /// باز کردن انتخابگر چندگانه برچسب‌ها — گزینه‌ها از جدول labels + افزودن در لحظه
+  /// v3.6.6 (آیتم ۷) — دکمه «مدیریت برچسب‌ها» (ویرایش/حذف) داخل همین دیالوگ
   Future<void> _pickTags() async {
-    final opts = await AccountingRepo.labelTitles('customer');
+    var opts = await AccountingRepo.labelTitles('customer');
     if (!mounted) return;
     final sel = await showMultiPickDialog(
       context,
@@ -286,6 +334,7 @@ class _CustomerDialogState extends State<_CustomerDialog> {
       options: opts,
       initial: cTags,
       onAddNew: (t) async => AccountingRepo.addLabel(t, 'customer'),
+      manageScope: 'customer',
     );
     if (sel != null) setState(() => cTags = sel);
   }

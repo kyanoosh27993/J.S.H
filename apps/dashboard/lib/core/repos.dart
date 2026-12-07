@@ -212,12 +212,23 @@ class TicketRepo {
   static Future<String> nextCode() async {
     final db = await Db.instance();
     // بند ۱۲ نسخه ۳ — شماره رسید بر اساس تاریخ شمسی (مانند شماره فاکتور)
+    // v3.6.6 (آیتم ۸) — بیشینه به‌جای شمارش: حذف سفارش‌ها دیگر شماره را
+    // بازیافت نمی‌کند (سفارش جدید هرگز کد سفارش حذف‌شده را نگرفته و
+    // تصادم UNIQUE رخ نمی‌دهد).
     final jd = j.Jalali.fromDateTime(DateTime.now());
     final prefix =
         'RCP-${jd.year}${jd.month.toString().padLeft(2, '0')}${jd.day.toString().padLeft(2, '0')}-';
     final rows = await db.rawQuery(
-        "SELECT COUNT(*) AS c FROM tickets WHERE code LIKE ?", ['$prefix%']);
-    final n = ((rows.first['c'] ?? 0) as int) + 1;
+        "SELECT code FROM tickets WHERE code LIKE ? ORDER BY code DESC LIMIT 200",
+        ['$prefix%']);
+    var maxSeq = 0;
+    for (final r in rows) {
+      final code = (r['code'] ?? '') as String;
+      final tail = code.substring(prefix.length);
+      final n = int.tryParse(tail) ?? 0;
+      if (n > maxSeq) maxSeq = n;
+    }
+    final n = maxSeq + 1;
     return '$prefix${n.toString().padLeft(3, '0')}';
   }
 

@@ -261,8 +261,9 @@ class _PurchaseTabViewState extends State<PurchaseTabView> {
               widget.settled ? 'خرید تسویه‌شده' : 'خرید تسویه‌نشده',
           excelBaseName:
               widget.settled ? 'purchase-settled' : 'purchase-unsettled',
+          // v3.6.6 (آیتم ۵) — ستون وضعیت هم اضافه شد
           excelRows: (rows) => excelTable(
-            ['شماره', 'فروشنده', 'تاریخ', 'مبلغ', 'تخفیف', 'سربار', 'پرداخت‌شده', 'مانده'],
+            const ['شماره', 'فروشنده', 'تاریخ', 'مبلغ', 'تخفیف', 'سربار', 'پرداخت‌شده', 'مانده', 'وضعیت'],
             [
               for (final r in rows)
                 [
@@ -274,6 +275,7 @@ class _PurchaseTabViewState extends State<PurchaseTabView> {
                   '${(r['overhead_total'] ?? 0)}',
                   '${(r['paid'] ?? 0)}',
                   '${_remaining(r)}',
+                  '${r['status'] == 'settled' ? 'تسویه‌شده' : 'باز'}',
                 ],
             ],
             ['جمع', '', '',
@@ -281,7 +283,8 @@ class _PurchaseTabViewState extends State<PurchaseTabView> {
               '${rows.fold<int>(0, (s, r) => s + ((r['discount'] ?? 0) as num).toInt())}',
               '${rows.fold<int>(0, (s, r) => s + ((r['overhead_total'] ?? 0) as num).toInt())}',
               '${rows.fold<int>(0, (s, r) => s + ((r['paid'] ?? 0) as num).toInt())}',
-              '${rows.fold<int>(0, (s, r) => s + _remaining(r))}'],
+              '${rows.fold<int>(0, (s, r) => s + _remaining(r))}',
+              ''],
           ),
           actions: [
             FilledButton.icon(

@@ -26,7 +26,16 @@ class _InvoiceRow {
   final Map<String, Object?> inv;
   final Ticket ticket;
   final String customer;
-  _InvoiceRow(this.inv, this.ticket, this.customer);
+  // v3.6.6 (آیتم ۵) — اطلاعات کامل برای خروجی اکسل
+  final String phone;
+  final String deviceModel;
+  final String deviceSerial;
+  final String defect;
+  _InvoiceRow(this.inv, this.ticket, this.customer,
+      {this.phone = '',
+      this.deviceModel = '',
+      this.deviceSerial = '',
+      this.defect = ''});
   int get id => (inv['id'] ?? 0) as int;
   String get number => (inv['number'] ?? '') as String;
   String get kind => (inv['kind'] ?? '') as String;
@@ -40,6 +49,7 @@ class _InvoiceRow {
   int get netProfit => InvoiceRepo.netProfitOf(inv);
   int get remaining => total - discount - paid;
   bool get cancelled => status == 'cancelled';
+  String get kindFa => kind == 'pre' ? 'پیش‌فاکتور' : 'فاکتور قطعی';
 }
 
 class InvoicesPage extends StatefulWidget {
@@ -72,11 +82,25 @@ class _InvoicesPageState extends State<InvoicesPage> {
     final db = await Db.instance();
     final invRows = await db.query('invoices', orderBy: 'id DESC');
     final cNames = await CustomerRepo.nameMap();
+    // v3.6.6 (آیتم ۵) — نقشه تلفن/دستگاه برای خروجی اکسل کامل
+    final cRows =
+        await db.query('customers', columns: ['id', 'phone']);
+    final phones = {
+      for (final c in cRows) c['id'] as int: '${c['phone'] ?? ''}'
+    };
+    final dRows = await db
+        .query('devices', columns: ['id', 'model', 'serial']);
+    final devices = {for (final d in dRows) d['id'] as int: d};
     final out = <_InvoiceRow>[];
     for (final inv in invRows) {
       final t = await TicketRepo.byId((inv['ticket_id'] ?? 0) as int);
       if (t == null) continue;
-      out.add(_InvoiceRow(inv, t, cNames[t.customerId] ?? '-'));
+      final dev = devices[t.deviceId];
+      out.add(_InvoiceRow(inv, t, cNames[t.customerId] ?? '-',
+          phone: phones[t.customerId] ?? '',
+          deviceModel: '${dev?['model'] ?? ''}',
+          deviceSerial: '${dev?['serial'] ?? ''}',
+          defect: t.defect));
     }
     if (!mounted) return;
     setState(() {
@@ -450,29 +474,60 @@ class _InvoicesPageState extends State<InvoicesPage> {
     }).toList();
   }
 
+  /// v3.6.6 (آیتم ۵) — یک سطر کامل اکسل برای هر سند
+  List<String> _invoiceExcelRow(_InvoiceRow r, int idx) => [
+        '${idx + 1}',
+        r.number,
+        r.kindFa,
+        r.cancelled ? 'ابطال‌شده' : 'فعال',
+        r.customer,
+        r.phone,
+        r.ticket.code,
+        r.deviceModel,
+        r.deviceSerial,
+        r.defect,
+        shamsiDate(DateTime.tryParse('${r.inv['issued_at']}') ?? DateTime.now()),
+        shamsiDate(r.ticket.intakeDate),
+        '${r.ticket.dueDate}'.isEmpty
+            ? 'اعلام می‌گردد'
+            : '${shamsiDate(r.ticket.dueDate)} — ${r.ticket.dueTime}',
+        '${r.total}',
+        '${r.discount}',
+        '${r.paid}',
+        '${(r.total - r.discount - r.paid).clamp(0, 1 << 62)}',
+        '${r.cost}',
+        '${r.damage}',
+        '${r.netProfit}',
+      ];
+
   Future<void> _exportExcel(List<_InvoiceRow> list, String title) async {
     try {
       final rows = _rangeFilter(list);
+      // v3.6.6 (آیتم ۵) — خروجی کامل: مشتری/دستگاه/سفارش/تاریخ‌ها/مالی
+      // (پیش‌تر فقط ۶ ستون مقدماتی بود)
       final path = await saveXlsxReport(
         baseName: 'invoices',
         title: title,
-        header: ['شماره سند', 'مشتری', 'تاریخ', 'مبلغ', 'تخفیف', 'مانده'],
+        header: const [
+          'ردیف', 'شماره سند', 'نوع سند', 'وضعیت', 'مشتری', 'تلفن',
+          'کد سفارش', 'دستگاه', 'شماره سریال', 'عیب اعلامی',
+          'تاریخ سند', 'تاریخ پذیرش', 'تاریخ‌وساعت تحویل',
+          'مبلغ کل', 'تخفیف', 'پرداخت‌شده', 'مانده',
+          'هزینه', 'خسارت', 'سود خالص',
+        ],
         rows: [
-          for (final r in rows)
-            [
-              r.number,
-              r.customer,
-              shamsiDate(DateTime.tryParse('${r.inv['issued_at']}') ?? DateTime.now()),
-              '${r.total}',
-              '${r.discount}',
-              '${(r.total - r.discount - r.paid).clamp(0, 1 << 62)}',
-            ],
+          for (var i = 0; i < rows.length; i++)
+            _invoiceExcelRow(rows[i], i),
         ],
         sumRow: [
-          'جمع', '', '',
+          'جمع', '', '', '', '', '', '', '', '', '', '', '', '',
           '${rows.fold<int>(0, (s, r) => s + r.total)}',
           '${rows.fold<int>(0, (s, r) => s + r.discount)}',
+          '${rows.fold<int>(0, (s, r) => s + r.paid)}',
           '${rows.fold<int>(0, (s, r) => s + (r.total - r.discount - r.paid).clamp(0, 1 << 62))}',
+          '${rows.fold<int>(0, (s, r) => s + r.cost)}',
+          '${rows.fold<int>(0, (s, r) => s + r.damage)}',
+          '${rows.fold<int>(0, (s, r) => s + r.netProfit)}',
         ],
       );
       if (!mounted) return;

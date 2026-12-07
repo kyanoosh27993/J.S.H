@@ -270,13 +270,18 @@ void main() {
   }
 
   group('۱) رجیستری قالب سند — ۸ سند × ۴ فرمت', () {
-    test('۸ سند و ۳۲ ترکیب و نقشه رندر', () {
-      expect(DocTemplateRegistry.docs.length, 8);
-      expect(DocTemplateRegistry.combosCount, 32);
-      expect(DocTemplateRegistry.allCombos().length, 32);
+    // v3.6.6 (آیتم ۹) — سه docKey ناقص اضافه شد: ticket.intake / ticket.test_ok / purchase_pre
+    test('۱۱ سند و ۴۴ ترکیب و نقشه رندر', () {
+      expect(DocTemplateRegistry.docs.length, 11);
+      expect(DocTemplateRegistry.combosCount, 44);
+      expect(DocTemplateRegistry.allCombos().length, 44);
       // کلیدها یکتا
       final keys = DocTemplateRegistry.docs.map((d) => d.docKey).toSet();
-      expect(keys.length, 8);
+      expect(keys.length, 11);
+      // docKeyهای تازه باید نگاشت قالب ورد درست داشته باشند
+      expect(DocTemplateRegistry.docxFormKeyOf('ticket.intake'), 'intake');
+      expect(DocTemplateRegistry.docxFormKeyOf('ticket.test_ok'), 'test_ok');
+      expect(DocTemplateRegistry.docxFormKeyOf('purchase_pre'), 'purchase_pre');
 
       final intake = DocTemplateRegistry.byKey('intake_receipt')!;
       expect(

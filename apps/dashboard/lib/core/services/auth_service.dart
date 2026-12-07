@@ -9,14 +9,17 @@
 library;
 
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 
 import '../db/db.dart';
 import 'rbac_service.dart';
 import '../repos.dart';
+import 'pair_service.dart';
 import 'supervisor_service.dart' show AuditRepo;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -180,7 +183,17 @@ class AuthService {
   // قفل تلاش‌های ناموفق — حافظه برای نمایش + پایدار در DB (فاز ۱ Commercial 3.0)
   // ری‌استارت برنامه دیگر قفل را دور نمی‌زند: حقیقت از ستون‌های
   // users.failed_attempts / users.locked_until خوانده می‌شود.
-  static int _fails = 0;
+  //
+  // v3.6.6 (آیتم ۶ گزارش صاحب برنامه) — رفع باگ «قفل ۵ دقیقه‌ای همیشگی»:
+  // شمارنده per-کاربر است (نه سراسری) و مهم‌تر اینکه به‌محض منقضی شدن قفل،
+  // شمارنده پایدار DB هم صفر می‌شود؛ پیش‌تر failed_attempts پس از انقضای
+  // قفل صفر نمی‌شد و همین باعث می‌شد اولین تلاش مجدد، قفلِ تازه‌ای بسازد —
+  // یعنی کاربر هرگز پایان قفل را نمی‌دید. مدت قفل هم از ۵ به ۲ دقیقه کاهش یافت.
+  static const int kLockoutMaxFails = 5;
+  static const int kLockoutMinutes = 2;
+
+  /// شمارنده per-username (نام‌های ناموجود که ردیف DB ندارند)
+  static final Map<String, int> _failsByName = {};
   static DateTime? _lockedUntil;
 
   /// آخرین ورود موفق با رمز پیش‌فرض admin/admin بود؟ → UI باید تغییر رمز اجباری بگیرد
@@ -188,14 +201,97 @@ class AuthService {
 
   static bool get isLockedNow =>
       _lockedUntil != null && DateTime.now().isBefore(_lockedUntil!);
-  static int get failCount => _fails;
+  static int get failCount => _failsByName.values.fold(0, (s, v) => v > s ? v : s);
+
+  /// زمان باقی‌مانده قفل فعلی برای نمایش در UI (آیتم ۶)
+  static String lockRemainingText() {
+    final u = _lockedUntil;
+    if (u == null) return '';
+    final left = u.difference(DateTime.now());
+    if (left <= Duration.zero) return '';
+    final m = left.inMinutes;
+    final s = left.inSeconds % 60;
+    return m > 0 ? '$m دقیقه و $s ثانیه' : '$s ثانیه';
+  }
+
+  /// زمان باقی‌مانده قفل به ثانیه — برای پاسخ لاگین مرکزی به گوشی (آیتم ۸)
+  static int get lockRemainingSeconds {
+    final u = _lockedUntil;
+    if (u == null) return 0;
+    final left = u.difference(DateTime.now()).inSeconds;
+    return left > 0 ? left : 0;
+  }
 
   /// شبیه‌سازی ری‌استارت برنامه برای تست — فقط حافظه پاک می‌شود؛
   /// قفل پایدار در DB باقی می‌ماند و باید آن را دور بزند.
   static void resetInMemoryStateForTest() {
-    _fails = 0;
+    _failsByName.clear();
     _lockedUntil = null;
     lastLoginWasDefault = false;
+  }
+
+  /// v3.6.6 (آیتم ۳) — آیا اکانت admin هنوز روی رمز پیش‌فرض admin است؟
+  /// صفحه ورود فقط در این حالت admin/admin را پیش‌پر می‌کند؛ پس از تغییر
+  /// رمز در اولین ورود، فرم خالی می‌آید و hint پیش‌فرض هم حذف می‌شود.
+  static Future<bool> adminStillDefault() async {
+    try {
+      final row = await UserRepo.byUsernameRow(defaultAdminUsername);
+      if (row == null) return true; // بذر دوباره ساخته می‌شود
+      final stored = (row['password_hash'] ?? '') as String;
+      final salt = (row['salt'] ?? '') as String;
+      if (stored.isEmpty) return true;
+      return fixedTimeEquals(hash(salt, defaultAdminPassword), stored) ||
+          fixedTimeEquals(strongHash(salt, defaultAdminPassword), stored);
+    } catch (_) {
+      return false; // خطای DB → فرم خالی (امن‌تر)
+    }
+  }
+
+  /// v3.6.6 (آیتم ۸) — لاگین مرکزی روی PC برای گوشی.
+  /// رمزها هرگز در گوشی چک نمی‌شوند: نام کاربری/رمز از کانال امن
+  /// (X25519 + AES-GCM) به PC می‌رود، PC بر جدول users خودش حکم می‌دهد و
+  /// فقط پروفایل کاربر + مجوزها برمی‌گردد — هش/نمک هرگز منتقل نمی‌شود
+  /// (SEC-001 حفظ می‌شود). نتیجه: تغییر رمز admin در ویندوز، بلافاصله
+  /// روی لاگین گوشی هم معتبر است.
+  static Future<(AuthUser?, String)> _centralLogin(
+      String username, String password) async {
+    Map<String, Object?> res;
+    try {
+      res = await PairService.secureOp('login', {
+        'username': username,
+        'password': password,
+      });
+    } catch (e) {
+      return (null,
+          'بررسی ورود باید روی سیستم اصلی انجام شود؛ اتصال به PC برقرار نیست.\n'
+          '(${e.toString().substring(0, e.toString().length.clamp(0, 90))})');
+    }
+    if (res['ok'] != true) {
+      final err = (res['error'] ?? 'ورود ناموفق بود').toString();
+      // آیتم ۶/۸ — شمارش معکوس قفل مرکزی روی گوشی
+      final secs = ((res['lock_remaining'] ?? 0) as num).toInt();
+      if (secs > 0) {
+        _lockedUntil = DateTime.now().add(Duration(seconds: secs));
+      }
+      return (null, err);
+    }
+    final u = Map<String, Object?>.from((res['user'] ?? {}) as Map);
+    if (u.isEmpty) return (null, 'پاسخ ناقص از سیستم اصلی');
+    final perms = ((res['perms'] ?? const []) as List)
+        .map((e) => e.toString())
+        .toSet();
+    final user = AuthUser(
+      id: (u['id'] ?? 0) as int,
+      username: (u['username'] ?? '') as String,
+      displayName: (u['display_name'] ?? '') as String,
+      role: (u['role'] ?? kRoleUser) as String,
+      isActive: true,
+      perms: perms,
+    );
+    lastLoginWasDefault = res['must_change_password'] == true;
+    _lockedUntil = null;
+    _failsByName.remove(username.trim());
+    return (user, '');
   }
 
   /// مقایسه زمان‌ثابت رشته‌ها (فاز ۱ — ضد حمله زمان‌سنجی)
@@ -212,6 +308,7 @@ class AuthService {
   }
 
   /// قفل پایدار از DB برای یک ردیف کاربر — خروجی: (قفل فعال، تا کی، تعداد تلاش)
+  /// v3.6.6 — وضعیت «expired» هم تفکیک می‌شود تا صداکننده شمارنده را ریست کند.
   static (bool, DateTime?, int) lockStateOfRow(Map<String, Object?> row) {
     final fails = (row['failed_attempts'] ?? 0) as int;
     final untilRaw = ((row['locked_until'] ?? '') as String).trim();
@@ -219,7 +316,19 @@ class AuthService {
     final until = DateTime.tryParse(untilRaw);
     if (until == null) return (false, null, fails);
     if (DateTime.now().isBefore(until)) return (true, until, fails);
-    return (false, null, fails); // قفل منقضی
+    // v3.6.6 (آیتم ۶) — قفل منقضی: تا کی (گذشته) برگردانده می‌شود تا
+    // صداکننده انقضا را تشخیص دهد و شمارنده پایدار را صفر کند
+    return (false, until, fails);
+  }
+
+  /// ریست پایدار شمارنده/قفل یک کاربر پس از انقضای قفل — ریشه باگ آیتم ۶
+  static Future<void> _resetExpiredLock(int userId) async {
+    try {
+      final db = await Db.instance();
+      await db.update('users',
+          {'failed_attempts': 0, 'locked_until': ''},
+          where: 'id = ?', whereArgs: [userId]);
+    } catch (_) {}
   }
 
   static String hash(String salt, String password) =>
@@ -330,30 +439,52 @@ class AuthService {
   }
 
   /// ورود کاربر — خروجی: (کاربر، پیام خطا)؛ کاربر فقط وقتی فعال است
+  /// v3.6.6 (آیتم ۸) — روی اندروید، احراز هویت مرکزی روی PC انجام می‌شود
+  /// (کانال امن جفت‌سازی)؛ PC مرجع حکم است و رمز قدیمی پس از تغییر در
+  /// ویندوز دیگر روی گوشی کار نمی‌کند.
   static Future<(AuthUser?, String)> login(
       String username, String password) async {
     final u = username.trim();
     if (u.isEmpty || password.isEmpty) {
       return (null, 'نام کاربری و رمز عبور را وارد کنید');
     }
+    // آیتم ۸ — اندروید: حکم از PC (اگر جفت‌سازی شده باشد)
+    if (!kIsWeb && Platform.isAndroid) {
+      final paired = await PairService.host() != null;
+      if (paired) return _centralLogin(u, password);
+    }
     if (isLockedNow) {
-      return (null, 'به دلیل تلاش‌های ناموفق، ورود موقتاً قفل است. چند دقیقه دیگر تلاش کنید.');
+      return (null,
+          'به دلیل تلاش‌های ناموفق، ورود موقتاً قفل است. زمان باقی‌مانده: ${lockRemainingText()}');
     }
     final row = await UserRepo.byUsernameRow(u);
     if (row == null) {
-      _fails++;
+      final fails = (_failsByName[u] ?? 0) + 1;
+      _failsByName[u] = fails;
       await AuditRepo.log('login_fail', 'نام کاربری ناموجود: $u');
       return (null, 'نام کاربری یا رمز عبور اشتباه است');
     }
     // فاز ۱ — قفل پایدار از DB: ری‌استارت برنامه قفل را دور نمی‌زند
     final (dbLocked, dbUntil, dbFails) = lockStateOfRow(row);
-    _fails = dbFails > _fails ? dbFails : _fails;
-    if (dbLocked || isLockedNow) {
-      _lockedUntil = dbUntil ?? _lockedUntil;
+    if (dbLocked) {
+      _lockedUntil = dbUntil;
       await AuditRepo.log('login_lock_block',
-          'تلاش ورود در زمان قفل پایدار (کاربر: $u — تا ${dbUntil ?? _lockedUntil})');
+          'تلاش ورود در زمان قفل پایدار (کاربر: $u — تا $dbUntil)');
       return (null,
-          'به دلیل تلاش‌های ناموفق، ورود موقتاً قفل است. چند دقیقه دیگر تلاش کنید.');
+          'به دلیل تلاش‌های ناموفق، ورود موقتاً قفل است. زمان باقی‌مانده: ${lockRemainingText()}');
+    }
+    // v3.6.6 (آیتم ۶) — فقط وقتی «قفلی وجود داشته و منقضی شده» (dbUntil
+    // گذشته باشد) شمارنده پایدار صفر می‌شود؛ تلاش‌های معمولی (بدون قفل)
+    // شمارنده را از DB ادامه می‌دهند تا پس از ری‌استارت هم قفل درست کار کند
+    // (رفتار فاز ۱ حفظ شد). مهم: پس از ریستِ قفل منقضی، پایه شمارش صفر است —
+    // پیش‌تر dbFails قدیمیِ خوانده‌شده پایه می‌شد و قفل دوباره می‌گرفت.
+    int baseFails = _failsByName[u] ?? 0;
+    if (dbUntil != null) {
+      await _resetExpiredLock(row['id'] as int);
+      _failsByName.remove(u);
+      baseFails = 0;
+    } else if (dbFails > baseFails) {
+      baseFails = dbFails;
     }
     final stored = (row['password_hash'] ?? '') as String;
     final salt = (row['salt'] ?? '') as String;
@@ -363,8 +494,8 @@ class AuthService {
             ? verifyHash(stored, salt, password)
             : verifyStrongHash(stored, salt, password));
     if (!ok) {
-      _fails++;
-      final nowFails = _fails;
+      final nowFails = baseFails + 1;
+      _failsByName[u] = nowFails;
       // فاز ۱ — ثبت پایدار تلاش ناموفق در DB
       try {
         final db = await Db.instance();
@@ -375,8 +506,9 @@ class AuthService {
             whereArgs: [row['id'] as int]);
       } catch (_) {}
       await AuditRepo.log('login_fail', 'رمز اشتباه برای $u — تلاش #$nowFails');
-      if (nowFails >= 5) {
-        final until = DateTime.now().add(const Duration(minutes: 5));
+      if (nowFails >= kLockoutMaxFails) {
+        final until =
+            DateTime.now().add(const Duration(minutes: kLockoutMinutes));
         _lockedUntil = until;
         // فاز ۱ — قفل پایدار در DB (مقاوم به ری‌استارت)
         try {
@@ -390,9 +522,11 @@ class AuthService {
               where: 'id = ?',
               whereArgs: [row['id'] as int]);
         } catch (_) {}
-        await AuditRepo.log('login_lockout',
-            '۵ تلاش ناموفق ورود — قفل موقت ۵ دقیقه (کاربر: $u)');
-        return (null, '۵ تلاش ناموفق — ورود ۵ دقیقه قفل شد');
+        await AuditRepo.log(
+            'login_lockout',
+            '$kLockoutMaxFails تلاش ناموفق ورود — قفل موقت $kLockoutMinutes دقیقه (کاربر: $u)');
+        return (null,
+            '$kLockoutMaxFails تلاش ناموفق — ورود $kLockoutMinutes دقیقه قفل شد');
       }
       return (null, 'نام کاربری یا رمز عبور اشتباه است');
     }
@@ -400,18 +534,11 @@ class AuthService {
       await AuditRepo.log('login_fail', 'اکانت غیرفعال: $u');
       return (null, 'این اکانت غیرفعال است — با مدیر سیستم تماس بگیرید');
     }
-    _fails = 0;
+    _failsByName.remove(u);
     _lockedUntil = null;
     lastLoginWasDefault = false;
     // فاز ۱ — ریست پایدار تلاش‌ها و قفل پس از ورود موفق
-    try {
-      final db = await Db.instance();
-      await db.update(
-          'users',
-          {'failed_attempts': 0, 'locked_until': ''},
-          where: 'id = ?',
-          whereArgs: [row['id'] as int]);
-    } catch (_) {}
+    await _resetExpiredLock(row['id'] as int);
     // فاز ۱ — تشخیص رمز پیش‌فرض admin برای تغییر اجباری در UI
     if (u == defaultAdminUsername &&
         (fixedTimeEquals(hash(salt, defaultAdminPassword), stored) ||

@@ -70,23 +70,28 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
 
   void _buildSources() {
     sources = [
+      // v3.6.6 (آیتم ۱۰) — تاریخ فیلتر روی intake_date (تاریخ کسب‌وکاری و
+      // همیشه پر)؛ ستون created_at در نصب‌های قدیمی خالی یا ناموجود بود و
+      // همین باعث خطای «no such column: t.created_at» و خالی بودن گزارش می‌شد.
       const ReportDataSource('tickets', 'سفارش‌ها (پذیرش‌ها)', '''
-        SELECT t.code, t.status, t.estimate_amount, t.created_at, c.name AS customer
+        SELECT t.code, t.status, t.estimate_amount, t.intake_date, t.created_at, c.name AS customer
         FROM tickets t LEFT JOIN customers c ON c.id = t.customer_id
         ORDER BY t.id DESC''', [
         ('code', 'کد سفارش'),
         ('customer', 'مشتری'),
         ('status', 'وضعیت'),
         ('estimate_amount', 'برآورد'),
+        ('intake_date', 'تاریخ پذیرش'),
         ('created_at', 'تاریخ ثبت'),
-      ], dateColumn: 't.created_at'),
+      ], dateColumn: 't.intake_date'),
       const ReportDataSource('ticket_items', 'اقلام و خدمات سفارش‌ها', '''
-        SELECT ti.description, ti.type, ti.qty, ti.price, ti.created_at, t.code
+        SELECT ti.description, ti.kind, ti.item_type, ti.qty, ti.price, ti.created_at, t.code
         FROM ticket_items ti JOIN tickets t ON t.id = ti.ticket_id
         ORDER BY ti.id DESC''', [
         ('t.code', 'کد سفارش'),
         ('description', 'شرح قلم'),
-        ('type', 'نوع'),
+        ('kind', 'دسته'),
+        ('item_type', 'نوع'),
         ('qty', 'تعداد'),
         ('price', 'قیمت واحد'),
         ('created_at', 'تاریخ'),
@@ -147,8 +152,10 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
         ('status', 'وضعیت'),
         ('date', 'تاریخ'),
       ], dateColumn: 'pi.date'),
+      // v3.6.6 (آیتم ۱۰) — ستون date در purchase_items وجود ندارد؛ تاریخ
+      // از سند خرید (p2.date) می‌آید — قبلاً «no such column: pi2.date» می‌داد.
       const ReportDataSource('purchase_items', 'اقلام فاکتورهای خرید', '''
-        SELECT pi2.name, pi2.qty, pi2.unit_cost, pi2.date, p2.vendor_name, w.name AS warehouse
+        SELECT pi2.name, pi2.qty, pi2.unit_cost, p2.date AS date, p2.vendor_name, w.name AS warehouse
         FROM purchase_items pi2
         LEFT JOIN purchase_invoices p2 ON p2.id = pi2.invoice_id
         LEFT JOIN warehouses w ON w.id = pi2.warehouse_id
@@ -159,7 +166,7 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
         ('date', 'تاریخ'),
         ('vendor_name', 'فروشنده'),
         ('warehouse', 'انبار مقصد'),
-      ], dateColumn: 'pi2.date'),
+      ], dateColumn: 'p2.date'),
       const ReportDataSource('account_ops', 'عملیات صندوق و بانک', '''
         SELECT a.date, a.kind, a.party_name, a.amount, a.source_name, a.fish_no,
                u.username AS user_name

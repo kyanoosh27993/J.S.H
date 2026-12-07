@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import '../../core/repos_accounting.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/list_print_service.dart';
+import '../../core/services/xlsx_export_service.dart'; // v3.6.6 (آیتم ۵)
+import '../../core/services/export_saver.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
@@ -399,6 +401,7 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
                       initial: vTags,
                       onAddNew: (t) async =>
                           AccountingRepo.addLabel(t, 'vendor'),
+                      manageScope: 'vendor', // v3.6.6 (آیتم ۷)
                     );
                     if (sel != null) setD(() => vTags = sel);
                   },
@@ -458,6 +461,43 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
     );
   }
 
+  /// v3.6.6 (آیتم ۵) — خروجی اکسل کامل فروشندگان
+  Future<void> _exportVendorsExcel() async {
+    try {
+      final bytes = await XlsxExportService.buildAsync(
+        'فهرست فروشندگان',
+        const [
+          'ردیف', 'نام فروشنده', 'تلفن', 'کد ملی / شناسه',
+          'برچسب‌ها', 'یادداشت', 'تاریخ ثبت',
+        ],
+        [
+          for (var i = 0; i < vendors.length; i++)
+            [
+              '${i + 1}',
+              '${vendors[i]['name']}',
+              '${vendors[i]['phone'] ?? ''}',
+              '${vendors[i]['national_id'] ?? ''}',
+              '${vendors[i]['tags'] ?? ''}',
+              '${vendors[i]['note'] ?? ''}',
+              '${vendors[i]['created_at'] ?? ''}',
+            ]
+        ],
+      );
+      final path = await ExportSaver.saveBytes(context, bytes, 'vendors.xlsx');
+      if (!mounted) return;
+      if (path != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('اکسل ذخیره شد: $path')));
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('خطا در ساخت اکسل: $e'),
+        backgroundColor: Colors.red,
+      ));
+    }
+  }
+
   Widget _vendorsTab() {
     return Column(children: [
       Padding(
@@ -472,6 +512,12 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
             icon: const Icon(Icons.print, size: 16),
             label: const Text('چاپ PDF لیست'),
             onPressed: _printVendors,
+          ),
+          // v3.6.6 (آیتم ۵) — خروجی اکسل فروشندگان (پیش‌تر اصلاً وجود نداشت)
+          OutlinedButton.icon(
+            icon: const Icon(Icons.table_view, size: 16),
+            label: const Text('خروجی اکسل'),
+            onPressed: _exportVendorsExcel,
           ),
           SizedBox(
             width: 220,

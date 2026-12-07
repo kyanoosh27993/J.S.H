@@ -820,11 +820,10 @@ class _MainShellState extends State<MainShell> {
                 ),
                 child: KeyedSubtree(
                   key: ValueKey(index),
-                  // پرامپت 3.1 §۱۰ — پس‌زمینه شیشه‌ای فقط در تم‌های شیشه‌ای؛
-                  // بدون BackdropFilter تو‌درتو (پرامپت §۱۵)
-                  child: cfg.isGlass
-                      ? GlassBackdrop(child: _page(index))
-                      : _page(index),
+                  // v3.6.6 (آیتم ۱) — GlassBackdrop اکنون سراسری است (app.dart)
+                  // و پشت همه روت‌ها نقاشی می‌شود؛ نصب تو‌درتو اینجا حذف شد تا
+                  // گرادیان دوبرابر نشود و همه فرم‌ها یک‌دست شیشه‌ای ببینند.
+                  child: _page(index),
                 ),
               ),
               ),

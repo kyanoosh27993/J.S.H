@@ -85,6 +85,10 @@ class DocxTemplateService {
 
   /// ساخت/بازسازی همه فایل‌های ورد — تعداد فایل‌های نوشته‌شده را برمی‌گرداند.
   /// فایلِ ویرایش‌شدهٔ کاربر بازنویسی نمی‌شود مگر [force] باشد.
+  /// v3.6.6 (آیتم ۹) — «پذیرش فایل موجود»: اگر تنظیمات هش نداشت (بازیابی
+  /// بک‌آپ قدیمی/پاک شدن settings) ولی فایل روی دیسک هست و مهر تولید ما
+  /// ندارد، یعنی فایل خودِ کاربر است — با پرچم adopt ثبت می‌شود و هرگز
+  /// بازنویسی نمی‌شود؛ و چاپ از همین فایل انجام می‌شود (isUserEdited=true).
   static Future<int> exportAll({bool force = false}) async {
     var n = 0;
     final root = await templatesRoot();
@@ -96,22 +100,47 @@ class DocxTemplateService {
       for (final fmt in PrintFormat.values) {
         final f = File(p.join(dir.path, '${paperFile(fmt)}.docx'));
         final hKey = 'docx_hash_${formKey}_${paperFile(fmt)}';
+        final aKey = 'docx_adopt_${formKey}_${paperFile(fmt)}';
         final storedHash = await SettingsRepo.get(hKey, '');
-        if (f.existsSync() && !force && storedHash.isNotEmpty) {
-          // فایل موجود — اگر ویرایش نشده و محتوای آن همان خروجی ماست، تازه‌سازی
+        if (f.existsSync() && !force) {
           final bytes = await f.readAsBytes();
           final curHash = sha256.convert(bytes).toString();
-          if (curHash != storedHash) continue; // ویرایش کاربر — دست‌نخورده
+          if (storedHash.isNotEmpty) {
+            // فایل موجود — اگر ویرایش نشده و محتوای آن همان خروجی ماست، تازه‌سازی
+            if (curHash != storedHash) continue; // ویرایش کاربر — دست‌نخورده
+          } else if (!_hasGenMarker(bytes)) {
+            // آیتم ۹ — فایل بدون هشِ ثبت‌شده و بدون مهر تولید = فایل کاربر
+            // پرچم adopt (نه هش!) — تا isUserEdited همیشه true بماند
+            await SettingsRepo.set(aKey, '1');
+            continue;
+          }
         }
         final bytes = _buildDocx(formKey, t, catalog, fmt);
         await f.writeAsBytes(bytes, flush: true);
         await SettingsRepo.set(hKey, sha256.convert(bytes).toString());
+        // بازتولید برنامه‌ای — پرچم adopt پاک می‌شود
+        await SettingsRepo.set(aKey, '');
         n++;
       }
       await _writeGuide(dir.path, formKey);
     }
     await _writeRootReadme(root);
     return n;
+  }
+
+  /// مهر تولید — بخش اضافی داخل zip خروجی خودمان؛ Word حفظش می‌کند ولی
+  /// اگر کاربر از نو ذخیره کند معمولاً حذف می‌شود؛ نبودِ مهر + نبودِ هش
+  /// یعنی فایل دست‌ساز کاربر است و نباید بازنویسی شود (آیتم ۹).
+  static const String _markerName = 'docProps/jsh_gen.txt';
+
+  static bool _hasGenMarker(List<int> docxBytes) {
+    try {
+      final arc = ZipDecoder().decodeBytes(docxBytes);
+      for (final f in arc.files) {
+        if (f.name == _markerName) return true;
+      }
+    } catch (_) {}
+    return false;
   }
 
   static Future<void> _writeGuide(String dirPath, String formKey) async {
@@ -296,7 +325,10 @@ class DocxTemplateService {
       ..addFile(_zipFile('[Content_Types].xml', utf8.encode(contentTypes)))
       ..addFile(_zipFile('_rels/.rels', utf8.encode(rels)))
       ..addFile(_zipFile('word/_rels/document.xml.rels', utf8.encode(docRels)))
-      ..addFile(_zipFile('word/document.xml', utf8.encode(doc)));
+      ..addFile(_zipFile('word/document.xml', utf8.encode(doc)))
+      // v3.6.6 (آیتم ۹) — مهر تولید برای تفکیک خروجی برنامه از فایل کاربر
+      ..addFile(_zipFile(_markerName,
+          utf8.encode('jsh-generated|$formKey|${paperFile(fmt)}')));
     return encoder.encode(archive)!;
   }
 
@@ -308,14 +340,24 @@ class DocxTemplateService {
   // ═══════════════ رندر فایل ورد کاربر به PDF چاپ ═══════════════
 
   /// آیا کاربر فایل ورد این قالب/کاغذ را ویرایش کرده است؟
+  /// v3.6.6 (آیتم ۹) — سه حالت:
+  /// ۱) هش ثبت‌شده و بایت‌ها فرق دارند → ویرایش‌شده؛
+  /// ۲) پرچم adopt (فایل کاربرِ پذیرفته‌شده پس از بازیابی settings) → همیشه ورد؛
+  /// ۳) هش خالی و فایل بدون مهر تولید → فایل دست‌ساز کاربر.
   static Future<bool> isUserEdited(String formKey, PrintFormat fmt) async {
     try {
       final f = File(await docxPath(formKey, fmt));
       if (!await f.exists()) return false;
+      final bytes = await f.readAsBytes();
       final hKey = 'docx_hash_${formKey}_${paperFile(fmt)}';
+      final aKey = 'docx_adopt_${formKey}_${paperFile(fmt)}';
       final stored = await SettingsRepo.get(hKey, '');
-      if (stored.isEmpty) return false; // خروجی برنامه — ویرایش نشده
-      final cur = sha256.convert(await f.readAsBytes()).toString();
+      if (stored.isEmpty) {
+        final adopted = await SettingsRepo.get(aKey, '');
+        if (adopted == '1') return true; // فایل کاربرِ پذیرفته‌شده
+        return !_hasGenMarker(bytes); // فایل بدون مهر = فایل کاربر
+      }
+      final cur = sha256.convert(bytes).toString();
       return cur != stored;
     } catch (_) {
       return false;

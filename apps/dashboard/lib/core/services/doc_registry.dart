@@ -11,6 +11,7 @@
 library;
 
 import '../repos.dart';
+import 'docx_template_service.dart'; // v3.6.6 (آیتم ۹) — گزینه فایل ورد کاربر
 import 'print_form_service.dart';
 import 'print_targets.dart';
 
@@ -49,12 +50,20 @@ class DocTemplateRegistry {
   DocTemplateRegistry._();
 
   /// ۸ سند اصلی — مطابق نقشه فاز ۴ و ۵
+  /// v3.6.6 (آیتم ۹) — سه docKey ناقص اضافه شد: پیش‌تر «ticket.intake»
+  /// (رسید سپردن از دکمه‌های سفارش)، «ticket.test_ok» و «purchase_pre»
+  /// در رجیستری نبودند → دیالوگ چاپ فقط گزینه «پیش‌فرض» می‌دید و فایل ورد
+  /// کاربر هرگز استفاده نمی‌شد (علت اصلی گزارش «برنامه از فایل ورد من
+  /// استفاده نمی‌کند»).
   static const List<JshDoc> docs = [
     JshDoc(docKey: 'intake_receipt', label: 'رسید پذیرش', formKey: 'intake', kind: 'intake_receipt'),
+    JshDoc(docKey: 'ticket.intake', label: 'رسید سپردن دستگاه (فرم کارگاه)', formKey: 'intake', kind: 'intake_receipt'),
     JshDoc(docKey: 'ticket.intake_commitment', label: 'رسید تعهد مشتری', formKey: 'intake_commitment', kind: 'ticket_form'),
     JshDoc(docKey: 'ticket.delivery', label: 'فرم تحویل کالا', formKey: 'delivery', kind: 'ticket_form'),
+    JshDoc(docKey: 'ticket.test_ok', label: 'فرم تست کامل گوشی', formKey: 'test_ok', kind: 'ticket_form'),
     JshDoc(docKey: 'invoice_pre', label: 'پیش‌فاکتور فروش', formKey: 'invoice_pre', kind: 'sales_invoice'),
     JshDoc(docKey: 'invoice_final', label: 'فاکتور فروش', formKey: 'invoice_final', kind: 'sales_invoice'),
+    JshDoc(docKey: 'purchase_pre', label: 'پیش‌فاکتور خرید', formKey: 'purchase_pre', kind: 'purchase_invoice'),
     JshDoc(docKey: 'purchase_invoice', label: 'فاکتور خرید', formKey: 'purchase_invoice', kind: 'purchase_invoice'),
     JshDoc(docKey: 'sales_return', label: 'برگشت از فروش', formKey: 'sales_return', kind: 'sales_return'),
     JshDoc(docKey: 'purchase_return', label: 'برگشت از خرید', formKey: 'purchase_return', kind: 'purchase_return'),
@@ -67,8 +76,25 @@ class DocTemplateRegistry {
     return null;
   }
 
-  /// تعداد ترکیب‌های قالب پیش‌فرض — گارد ۸×۴ = ۳۲
+  /// تعداد ترکیب‌های قالب پیش‌فرض — گارد ۱۱×۴ = ۴۴ (v3.6.6: ۱۱ docKey)
   static int get combosCount => docs.length * 4;
+
+  /// v3.6.6 (آیتم ۹) — کلید قالب ورد متناظر با docKey؛
+  /// docKeyهای ناشناخته مثل «ticket.intake» به formKey خودشان نگاشت می‌شوند.
+  static String? docxFormKeyOf(String docKey) {
+    final doc = byKey(docKey);
+    if (doc != null) return doc.formKey;
+    if (docKey.startsWith('ticket.')) return docKey.substring('ticket.'.length);
+    if (tokenFormsContain(docKey)) return docKey;
+    return null;
+  }
+
+  static bool tokenFormsContain(String formKey) {
+    for (final e in DocxTemplateService.tokenForms) {
+      if (e.$1 == formKey) return true;
+    }
+    return false;
+  }
 
   /// موتور رندر پیش‌فرض این سند در این فرمت —
   /// رسید پذیرش و برگشت‌ها موتور اختصاصی دارند؛ بقیه موتور توکن
@@ -109,13 +135,36 @@ class DocTemplateRegistry {
           String docKey, PrintFormat f, String choice) =>
       SettingsRepo.set(_key(docKey, f), choice);
 
-  /// گزینه‌های قالب قابل انتخاب برای سند — پیش‌فرض همیشه؛ سفارشی اگر طراح ذخیره کرده باشد
+  /// گزینه‌های قالب قابل انتخاب برای سند — ارزان و بدون I/O فایل‌سیستم
+  /// (پیش‌فرض همیشه؛ سفارشی اگر طراح ذخیره کرده باشد)
+  /// v3.6.6 (آیتم ۹) — گزینه «فایل ورد ویرایش‌شده» با [templateChoicesWithDocx]
+  /// جداگانه اضافه می‌شود تا دیالوگ چاپ هرگز روی I/O قفل نشود (رفتار تست‌ها حفظ).
   static Future<List<(String, String)>> templateChoices(String docKey) async {
     final doc = byKey(docKey);
     final choices = <(String, String)>[('default', 'پیش‌فرض برنامه')];
     if (doc != null && await PrintFormService.exists(doc.formKey)) {
       choices.add(('custom', 'قالب سفارشی طراح'));
     }
+    return choices;
+  }
+
+  /// v3.6.6 (آیتم ۹) — همان گزینه‌ها + «فایل ورد ویرایش‌شده من» اگر کاربر
+  /// فایل ورد آن قالب/کاغذ را ویرایش کرده باشد. (پروب I/O دارد — دیالوگ چاپ
+  /// این را به‌صورت غیرمسدودکننده صدا می‌زند)
+  static Future<List<(String, String)>> templateChoicesWithDocx(
+      String docKey) async {
+    final choices = await templateChoices(docKey);
+    try {
+      final fk = docxFormKeyOf(docKey);
+      if (fk != null) {
+        for (final f in PrintFormat.values) {
+          if (await DocxTemplateService.isUserEdited(fk, f)) {
+            choices.add(('docx', 'فایل ورد ویرایش‌شده من'));
+            break;
+          }
+        }
+      }
+    } catch (_) {}
     return choices;
   }
 

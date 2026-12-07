@@ -429,18 +429,20 @@ class _CashOpsPageState extends State<CashOpsPage> {
       },
       excelTitle: 'فاکتورهای باز خرید',
       excelBaseName: 'open-purchase',
+      // v3.6.6 (آیتم ۵) — ستون وضعیت هم اضافه شد
       excelRows: (rs) => excelTable(
-        ['شماره', 'فروشنده', 'تاریخ', 'مبلغ', 'مانده'],
+        const ['شماره', 'فروشنده', 'تاریخ', 'مبلغ', 'مانده', 'وضعیت'],
         [
           for (final r in rs)
             [
               '${r['number']}', '${r['vendor_name']}',
               shamsiDate(DateTime.tryParse('${r['date']}') ?? DateTime.now()),
               '${(r['total'] ?? 0)}', '${_purRemaining(r)}',
+              '${r['status'] == 'settled' ? 'تسویه‌شده' : 'باز'}',
             ],
         ],
         ['جمع', '', '', '${rs.fold<int>(0, (s, r) => s + ((r['total'] ?? 0) as num).toInt())}',
-         '${rs.fold<int>(0, (s, r) => s + _purRemaining(r))}'],
+         '${rs.fold<int>(0, (s, r) => s + _purRemaining(r))}', ''],
       ),
       actions: const [],
       columns: [

@@ -118,6 +118,13 @@ class DeniedAccessPage extends StatelessWidget {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
+        // v3.6.6 (آیتم ۲) — AppBar با دکمه برگشت: این صفحه هم گاهی با
+        // MaterialPageRoute تمام‌صفحه باز می‌شود (مثل گروه‌ها) — بدون نوار
+        // بالایی کاربر در صفحه گیر می‌کرد و مجبور به بستن برنامه بود.
+        appBar: AppBar(
+          title: const Text('دسترسی غیرمجاز',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+        ),
         body: Center(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -125,9 +132,7 @@ class DeniedAccessPage extends StatelessWidget {
               Icon(Icons.lock_outline_rounded,
                   size: 48, color: Colors.red.shade400),
               const SizedBox(height: 12),
-              Text('دسترسی غیرمجاز',
-                  style: Theme.of(context).textTheme.titleLarge),
-              const SizedBox(height: 6),
+              // v3.6.6 — عنوان در AppBar است؛ تکرار در بدنه حذف شد
               Text('شما حق دسترسی به فرم «$label» را ندارید.',
                   style: const TextStyle(fontSize: 14)),
               Text('گروه فعلی شما: ${me?.bestName ?? '—'}',

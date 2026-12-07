@@ -135,7 +135,7 @@ class DocPrintService {
     List<String> itemColumns = const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع'],
     Uint8List? signatureBytes,
   }) async {
-    if (template == 'default') return null;
+    if (template == 'default') return null; // انتخاب صریح پیش‌فرض
     try {
       if (!await DocxTemplateService.isUserEdited(formKey, format)) {
         return null;
@@ -150,9 +150,14 @@ class DocPrintService {
         itemColumns: itemColumns,
         signatureBytes: signatureBytes,
       );
+      // v3.6.6 (آیتم ۹) — ردپای مسیر ورد برای عیب‌یابی پشتیبانی
+      debugPrint('docx-print: $formKey/${format.key} از فایل ورد کاربر رندر شد');
       return DocPrintResult(bytes: pdf);
-    } catch (_) {
+    } catch (e) {
       // فایل ورد کاربر خراب/ناخوانا → موتور داخلی چاپ می‌کند
+      // v3.6.6 (آیتم ۹) — سکوت قبلی عیب‌یابی را ناممکن می‌کرد
+      debugPrint('docx-print: fallback به موتور داخلی برای '
+          '$formKey/${format.key} — $e');
       return null;
     }
   }
@@ -252,6 +257,8 @@ class DocPrintService {
   }
 
   /// چاپ چندفرمتی رسید پذیرش (A4/A5/فیش ۵۸/۸۰) — همان ReceiptPrintService فاز ۱
+  /// v3.6.6 (آیتم ۹) — اگر کاربر فایل ورد رسید پذیرش را ویرایش کرده باشد،
+  /// چاپ از همان فایل ورد انجام می‌شود (مسیر tryDocxRender).
   static Future<bool> printIntakeReceipt(BuildContext context, Ticket t) async {
     return printDoc(
       context,
@@ -265,6 +272,16 @@ class DocPrintService {
         if (customer == null || device == null) {
           throw Exception('مشتری یا دستگاه سفارش یافت نشد');
         }
+        // v3.6.6 (آیتم ۹) — اولویت فایل ورد ویرایش‌شده کاربر
+        final docx = await tryDocxRender(
+          formKey: 'intake',
+          format: fmt,
+          template: template,
+          dataBuilder: () => PrintFormService.intakeData(
+              ticket: t, customer: customer, device: device),
+          items: await PrintFormService.invoiceItemsRows(t.id ?? 0),
+        );
+        if (docx != null) return docx;
         final items = await TicketItemRepo.byTicket(t.id!);
         final bytes = await ReceiptPrintService.buildBytes(
           shop: shop,

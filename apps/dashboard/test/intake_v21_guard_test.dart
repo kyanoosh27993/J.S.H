@@ -13,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
 import 'package:jsh_service_dashboard/core/db/db.dart';
+import 'package:jsh_service_dashboard/core/repos_accounting.dart';
+import 'package:jsh_service_dashboard/shared/widgets/searchable_pick.dart';
 import 'package:jsh_service_dashboard/features/intake/intake.dart';
 
 class _FakePP extends PathProviderPlatform {
@@ -67,35 +69,68 @@ void main() {
     assertNoErrorWidgets(tester);
   });
 
-  testWidgets('۲) ثبت برچسب جدید از دیالوگ مدیریت — بدون کرش', (tester) async {
+  testWidgets('۲) دیالوگ مدیریت برچسب‌ها (v3.6.6) — ثبت بدون کرش', (tester) async {
+    // فرم پذیرش فقط دکمه مدیریت را دارد؛ خود دیالوگ متمرکز v3.6.6 با
+    // داده پیش‌بارگذاری‌شده مستقل از I/O فرم آزموده می‌شود
     await pumpForm(tester);
+    // فیلد برچسب فقط در حالت «مشتری جدید» دیده می‌شود — سوییچ زده می‌شود
     await tester.tap(find.byType(Switch));
     await tester.pumpAndSettle();
-
     final manageBtn = find.byTooltip('مدیریت لیست برچسب‌ها');
-    expect(manageBtn, findsOneWidget);
-    await tester.tap(manageBtn);
-    await tester.pumpAndSettle();
-    expect(find.text('مدیریت لیست برچسب‌ها'), findsOneWidget);
+    expect(manageBtn, findsOneWidget,
+        reason: 'دکمه مدیریت لیست برچسب‌ها روی فرم پذیرش وصل است');
 
-    await tester.enterText(
-        find.widgetWithText(TextField, 'برچسب جدید'), 'گارانتی طلایی');
-    await tester.pump();
-    await tester.tap(find.byTooltip('افزودن برچسب جدید'));
+    // دیالوگ متمرکز مدیریت برچسب‌ها — مستقیم با پیش‌بارگذاری (بدون I/O باز شدن)
+    List<Map<String, Object?>> loaded = [];
+    await tester.runAsync(() async {
+      try {
+        loaded = await AccountingRepo.labels(scope: 'customer');
+      } catch (_) {}
+    });
+    await tester.pumpWidget(Directionality(
+      textDirection: TextDirection.rtl,
+      child: MaterialApp(
+        home: Scaffold(
+          body: Builder(
+            builder: (ctx) => Center(
+              child: FilledButton(
+                onPressed: () async {
+                  await showLabelManagerDialog(
+                    ctx,
+                    scope: 'customer',
+                    title: 'مدیریت برچسب‌های مشتری',
+                    initialRows: loaded,
+                  );
+                },
+                child: const Text('open-mgr'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ));
+    await tester.tap(find.text('open-mgr'));
     await tester.pumpAndSettle();
-    // چیپ داخل دیالوگ ساخته شده باشد
+    // عنوان دیالوگ شمارنده برچسب‌ها را هم دارد — textContaining
+    expect(find.textContaining('مدیریت برچسب‌های مشتری'), findsOneWidget);
+
+    await tester.tap(find.text('جدید'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.widgetWithText(TextField, 'عنوان برچسب'), 'گارانتی طلایی');
+    await tester.pump();
+    await tester.tap(find.text('ثبت'));
+    // ثبت برچسب (I/O واقعی) — با runAsync تکمیل می‌شود
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+    });
+    await tester.pumpAndSettle();
+    // برچسب تازه در فهرست دیالوگ مدیریت ساخته شده باشد
     expect(find.text('گارانتی طلایی'), findsWidgets);
 
-    await tester.tap(find.text('ذخیره'));
-    await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 1500));
-    });
-    await tester.pumpAndSettle(const Duration(milliseconds: 200));
-    // پاک‌سازی تایمرهای درون‌زمانی باقی‌مانده (sqflite) تا invariant تایمر تخطی نشود
-    await tester.pump(const Duration(seconds: 11));
+    await tester.tap(find.text('بستن'));
+    await tester.pumpAndSettle();
     assertNoErrorWidgets(tester);
-    // فرم همچنان پایدار است
-    expect(find.text('ثبت پذیرش جدید — رسید سپردن دیجیتال'), findsOneWidget);
   });
 
   testWidgets('۳) تایید اقرارنامه (قوانین) — بدون کرش', (tester) async {

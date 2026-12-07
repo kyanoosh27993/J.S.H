@@ -704,10 +704,15 @@ class Db {
         'last_seen_date',
       ],
       // فاز ۲ — واگذاری سفارش | فاز ۴ — پترن قفل (بند ۷) | v3.6.5 — نوع اخذ امضای مشتری
+      // v3.6.6 (آیتم ۱۰) — created_at/updated_at هم به نصب‌های قدیمی اضافه
+      // می‌شوند: دیتابیس‌های ساخته‌شده با نسخه‌های اول این ستون‌ها را نداشتند
+      // و گزارش‌ساز با «no such column: t.created_at» کرش می‌کرد.
       'tickets': [
         'assigned_at',
         'lock_pattern',
         'signature_kind',
+        'created_at',
+        'updated_at',
       ],
       // فاز ۲ — تاریخچه وضعیت با کاربر و دلیل
       'ticket_status_log': [
@@ -737,6 +742,11 @@ class Db {
       'payments': ['client_uuid'],
       'reminders': ['client_uuid'],
       'account_ops': ['client_uuid'],
+      // v3.6.6 (آیتم ۸) — فاکتور و برگشت‌ها هم از گوشی پوش می‌شوند؛
+      // هم‌گامی idempotent به client_uuid/synced نیاز دارد
+      'invoices': ['client_uuid'],
+      'sales_returns': ['client_uuid'],
+      'purchase_returns': ['client_uuid'],
     };
     for (final e in uuidCols.entries) {
       for (final col in e.value) {
@@ -760,6 +770,9 @@ class Db {
       'payments': ['synced', 'op_id', 'user_id', 'dest_kind', 'dest_id', 'dest_name', 'fish_no'],
       'reminders': ['synced'],
       'account_ops': ['synced'],
+      // v3.6.6 (آیتم ۸) — فلگ sync برای جداول جدید پوش
+      'sales_returns': ['synced'],
+      'purchase_returns': ['synced'],
       // v3.6.5 — ستون‌های فاز ۲ با فلگ sync ادغام شدند (رفع کلید تکراری)
       'tickets': [
         'synced',
@@ -780,6 +793,8 @@ class Db {
         'damage_user',
         'returned',
         'refunded',
+        // v3.6.6 (آیتم ۸) — پوش فاکتور از گوشی idempotent
+        'synced',
       ],
       // نسخه ۴ — فاز ۳: برگشت از خرید — ارزش اقلام برگشتی و وجه دریافتی از فروشنده
       'purchase_invoices': [

@@ -9,6 +9,7 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/repos.dart';
 import '../../core/services/doc_registry.dart';
 import '../../core/services/print_targets.dart';
 
@@ -109,12 +110,18 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
         ? last
         : widget.formats.first;
     // فاز ۵ — قالب‌های به‌خاطرسپاری‌شده از رجیستری
+    String rawT = '';
     if (widget.withTemplates) {
       try {
         _templateChoices = await DocTemplateRegistry.templateChoices(widget.docKey);
-        final t =
-            await DocTemplateRegistry.rememberedTemplate(widget.docKey, fmt);
-        if (_templateChoices.any((c) => c.$1 == t)) _template = t;
+        // v3.6.6 (آیتم ۹) — انتخاب خام خوانده می‌شود تا «بدون انتخاب قبلی»
+        // از «کاربر صریحاً پیش‌فرض را انتخاب کرده» تفکیک شود؛ گزینه ورد
+        // بعداً با پروب غیرمسدودکننده اضافه می‌شود تا دیالوگ هرگز روی
+        // I/O فایل‌سیستم قفل نشود.
+        rawT = await SettingsRepo.get('print_last.${widget.docKey}.${fmt.key}', '');
+        if (_templateChoices.any((c) => c.$1 == rawT)) {
+          _template = rawT;
+        }
       } catch (_) {
         // بدون دیتابیس (تست ساده) — فقط پیش‌فرض
         _templateChoices = const [('default', 'پیش‌فرض برنامه')];
@@ -126,6 +133,24 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
       _format = fmt;
       _loaded = true;
     });
+    // آیتم ۹ — پروب ورد پس از باز شدن دیالوگ (بدون مسدود کردن نمایش)
+    if (widget.withTemplates) {
+      () async {
+        try {
+          final withDocx = await DocTemplateRegistry.templateChoicesWithDocx(
+              widget.docKey);
+          final hasDocx = withDocx.any((c) => c.$1 == 'docx');
+          if (!mounted || !hasDocx) return;
+          setState(() {
+            _templateChoices = withDocx;
+            // بدون انتخاب قبلی → فایل ورد پیش‌گزینی می‌شود
+            if (rawT.isEmpty && !_templateChoices.any((c) => c.$1 == _template)) {
+              _template = 'docx';
+            }
+          });
+        } catch (_) {}
+      }();
+    }
   }
 
   /// فاز ۵ — در مقصد حرارتی فقط فرمت‌های رول معنی دارند؛ A4/A5 غیرفعال می‌شوند

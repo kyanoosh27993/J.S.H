@@ -190,6 +190,34 @@ class _AssistantPageState extends State<AssistantPage> {
     }
   }
 
+  /// v3.6.6 (آیتم ۱۱) — اجرای مستقیم اکشن از فهرست دستورهای سریع.
+  /// پیش‌تر عنوان اکشن به‌عنوان متن به موتور تطبیق داده می‌شد و با الگوهای
+  /// اکشن‌های دیگر تصادم می‌کرد (گزارش یکسان برای دستورهای متفاوت).
+  /// اکنون اکشن با کلید یکتای خودش اجرا می‌شود — بدون واسطه NLP.
+  Future<void> _runDirect(AssistantRegistryAction a) async {
+    if (busy) return;
+    setState(() {
+      messages.add(_Msg(isUser: true, text: a.titleFa));
+      busy = true;
+    });
+    _scrollDown();
+    try {
+      final reply = await AssistantService.runByKey(a.key);
+      if (!mounted) return;
+      setState(() {
+        messages.add(_Msg(isUser: false, text: reply.text));
+        busy = false;
+      });
+      _scrollDown();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        messages.add(_Msg(isUser: false, text: 'خطا در اجرای دستور: $e'));
+        busy = false;
+      });
+    }
+  }
+
   void _scrollDown() {
     Future.delayed(const Duration(milliseconds: 80), () {
       if (scrollCtrl.hasClients) {
@@ -279,7 +307,8 @@ class _AssistantPageState extends State<AssistantPage> {
                           trailing: const Icon(Icons.play_arrow, size: 16),
                           onTap: () {
                             inputCtrl.text = a.titleFa;
-                            _send();
+                            // v3.6.6 (آیتم ۱۱) — اجرای مستقیم با کلید اکشن
+                            _runDirect(a);
                           },
                         );
                       },

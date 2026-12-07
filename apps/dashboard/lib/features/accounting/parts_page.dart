@@ -153,6 +153,7 @@ class _PartsPageState extends State<PartsPage> {
                         initial: pTags,
                         onAddNew: (t) async =>
                             AccountingRepo.addLabel(t, 'part'),
+                        manageScope: 'part', // v3.6.6 (آیتم ۷) — برچسب انبار جدا
                       );
                       if (sel != null) setD(() => pTags = sel);
                     },
@@ -258,18 +259,28 @@ class _PartsPageState extends State<PartsPage> {
 
   Future<void> _exportExcel(List<Map<String, Object?>> list) async {
     try {
+      // v3.6.6 (آیتم ۵) — خروجی کامل کالاها: برچسب‌ها/نقطه سفارش/حاشیه سود
       final bytes = await XlsxExportService.buildAsync(
         'فهرست کالاها',
-        ['نام کالا', 'بارکد', 'قیمت خرید', 'قیمت فروش', 'موجودی کل', 'حداقل'],
+        const [
+          'ردیف', 'نام کالا', 'بارکد', 'قیمت خرید', 'قیمت فروش',
+          'حاشیه سود واحد', 'موجودی کل', 'حداقل', 'نقطه سفارش',
+          'یادداشت سفارش', 'برچسب‌ها',
+        ],
         [
-          for (final r in list)
+          for (var i = 0; i < list.length; i++)
             [
-              '${r['name']}',
-              '${r['barcode'] ?? ''}',
-              '${r['buy_price'] ?? 0}',
-              '${r['sell_price'] ?? 0}',
-              '${r['qty'] ?? 0}',
-              '${r['min_qty'] ?? 0}',
+              '${i + 1}',
+              '${list[i]['name']}',
+              '${list[i]['barcode'] ?? ''}',
+              '${list[i]['buy_price'] ?? 0}',
+              '${list[i]['sell_price'] ?? 0}',
+              '${((list[i]['sell_price'] ?? 0) as num).toInt() - ((list[i]['buy_price'] ?? 0) as num).toInt()}',
+              '${list[i]['qty'] ?? 0}',
+              '${list[i]['min_qty'] ?? 0}',
+              '${list[i]['reorder_point'] ?? 0}',
+              '${list[i]['reorder_note'] ?? ''}',
+              '${list[i]['tags'] ?? ''}',
             ]
         ],
       );

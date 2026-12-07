@@ -5,6 +5,10 @@ library;
 
 import 'package:flutter/material.dart';
 
+import '../../core/db/db.dart';
+import '../../core/repos_accounting.dart';
+import '../../core/services/supervisor_service.dart' show AuditRepo;
+
 /// یک گزینه انتخابگر — [search] کلیدواژه‌هایی که جستجو در آنها انجام می‌شود
 class PickOption {
   final String value; // مقدار ذخیره (معمولاً شناسه یا نام)
@@ -190,6 +194,7 @@ class SearchablePickField extends StatelessWidget {
 
 /// دیالوگ انتخاب چندگانه با جستجو + افزودن برچسب جدید در لحظه
 /// خروجی: فهرست مقادیر انتخاب‌شده یا null (انصراف)
+/// v3.6.6 (آیتم ۷) — [manageScope] = دکمه «مدیریت برچسب‌ها» (ویرایش/حذف)
 Future<List<String>?> showMultiPickDialog(
   BuildContext context, {
   required String title,
@@ -197,6 +202,7 @@ Future<List<String>?> showMultiPickDialog(
   List<String> initial = const [],
   String searchHint = 'جستجوی برچسب…',
   Future<void> Function(String title)? onAddNew,
+  String? manageScope,
 }) {
   return showDialog<List<String>>(
     context: context,
@@ -206,6 +212,7 @@ Future<List<String>?> showMultiPickDialog(
       initial: initial,
       searchHint: searchHint,
       onAddNew: onAddNew,
+      manageScope: manageScope,
     ),
   );
 }
@@ -216,12 +223,14 @@ class _MultiPickDialog extends StatefulWidget {
   final List<String> initial;
   final String searchHint;
   final Future<void> Function(String title)? onAddNew;
+  final String? manageScope; // v3.6.6 (آیتم ۷) — scope برچسب برای مدیریت
   const _MultiPickDialog({
     required this.title,
     required this.options,
     required this.initial,
     required this.searchHint,
     this.onAddNew,
+    this.manageScope,
   });
   @override
   State<_MultiPickDialog> createState() => _MultiPickDialogState();
@@ -283,6 +292,31 @@ class _MultiPickDialogState extends State<_MultiPickDialog> {
                   border: const OutlineInputBorder(),
                 ),
               ),
+              // v3.6.6 (آیتم ۷) — مدیریت برچسب‌ها: ویرایش/حذف از همین‌جا
+              if (widget.manageScope != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact),
+                    icon: const Icon(Icons.tune, size: 16),
+                    label: const Text('مدیریت برچسب‌ها (ویرایش/حذف)',
+                        style: TextStyle(fontSize: 11.5)),
+                    onPressed: () async {
+                      await showLabelManagerDialog(
+                        context,
+                        scope: widget.manageScope!,
+                        title: 'مدیریت برچسب‌ها',
+                      );
+                      // تازه‌سازی فهرست پس از ویرایش/حذف
+                      try {
+                        final fresh =
+                            await AccountingRepo.labelTitles(widget.manageScope!);
+                        setState(() => options = fresh);
+                      } catch (_) {}
+                    },
+                  ),
+                ),
               const SizedBox(height: 8),
               Align(
                 alignment: Alignment.centerRight,
@@ -397,6 +431,321 @@ class LabelsPickField extends StatelessWidget {
                     ),
                 ],
               ),
+      ),
+    );
+  }
+}
+
+// ═══ v3.6.6 (آیتم ۷) — مدیریت برچسب‌ها: ویرایش/حذف از هر انتخابگر ═══
+// پیش‌تر ویرایش/حذف فقط در تب «تعاریف پایه» بود و از داخل انتخابگرهای
+// برچسب (مشتری/فروشنده/کالا/کاربر) هیچ مسیری برای ویرایش/حذف نبود.
+// تغییر نام/حذف روی رکوردهای دارای برچسب هم اعمال می‌شود.
+
+/// جدول رکوردهای هر scope برای انتشار تغییر نام/حذف برچسب
+const Map<String, String> kLabelScopeTables = {
+  'customer': 'customers',
+  'vendor': 'vendors',
+  'user': 'users',
+  'part': 'parts',
+};
+
+/// بازکردن دیالوگ مدیریت برچسب‌ها — [scope] یکی از customer/vendor/user/part
+/// v3.6.6 — [initialRows] اختیاری: فراخوان می‌تواند فهرست را قبل از باز کردن
+/// دیالوگ پیش‌بارگذاری کند تا باز شدن دیالوگ هرگز روی I/O صبر نکند.
+Future<void> showLabelManagerDialog(
+  BuildContext context, {
+  required String scope,
+  required String title,
+  List<Map<String, Object?>>? initialRows,
+}) async {
+  await showDialog<void>(
+    context: context,
+    builder: (_) => _LabelManagerDialog(
+        scope: scope, title: title, initialRows: initialRows),
+  );
+}
+
+/// انتشار تغییر برچسب روی ستون tags رکوردها — [oldT] با [newT] جایگزین
+/// می‌شود (برای حذف [newT] خالی است) — هم ستون tags، هم ستون قدیمی tag مشتری.
+Future<void> propagateLabelChange(String scope, String oldT, String newT) async {
+  final table = kLabelScopeTables[scope];
+  if (table == null || oldT.isEmpty) return;
+  final db = await Db.instance();
+  try {
+    final rows = await db
+        .query(table, columns: ['id', 'tags'], where: "COALESCE(tags,'') <> ''");
+    for (final r in rows) {
+      final tags = '${r['tags']}'
+          .split(RegExp('[،,]'))
+          .map((s) => s.trim())
+          .where((s) => s.isNotEmpty)
+          .toList();
+      final next = [for (final t in tags) t == oldT ? newT : t]
+          .where((t) => t.isNotEmpty)
+          .toList();
+      final joined = next.toSet().join('، ');
+      if (joined != '${r['tags']}') {
+        await db.update(table, {'tags': joined},
+            where: 'id = ?', whereArgs: [r['id']]);
+      }
+    }
+    // ستون قدیمی تک‌مقداری مشتری (سازگاری بک‌آپ قدیمی)
+    if (scope == 'customer') {
+      await db.update('customers', {'tag': newT},
+          where: "tag = ?", whereArgs: [oldT]);
+    }
+  } catch (_) {}
+  await AuditRepo.log(
+      'label_${newT.isEmpty ? 'delete' : 'rename'}',
+      'برچسب [$scope] «$oldT» ${newT.isEmpty ? 'حذف شد' : 'به «$newT» تغییر یافت'}'
+      ' — روی رکوردها اعمال شد');
+}
+
+class _LabelManagerDialog extends StatefulWidget {
+  final String scope;
+  final String title;
+  final List<Map<String, Object?>>? initialRows;
+  const _LabelManagerDialog(
+      {required this.scope, required this.title, this.initialRows});
+  @override
+  State<_LabelManagerDialog> createState() => _LabelManagerDialogState();
+}
+
+class _LabelManagerDialogState extends State<_LabelManagerDialog> {
+  late List<Map<String, Object?>> rows;
+  String query = '';
+  bool loading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final pre = widget.initialRows;
+    // v3.6.6 — اگر فراخوان فهرست را پیش‌بارگذاری کرده باشد (حتی خالی)،
+    // همان مرجع است و دیالوگ هرگز برای باز شدن روی I/O صبر نمی‌کند
+    if (pre != null) {
+      rows = List<Map<String, Object?>>.from(pre);
+    } else {
+      rows = [];
+      loading = true;
+      _reload();
+    }
+  }
+
+  Future<void> _reload() async {
+    setState(() => loading = true);
+    try {
+      rows = await AccountingRepo.labels(scope: widget.scope);
+    } catch (_) {
+      rows = [];
+    }
+    if (!mounted) return;
+    setState(() => loading = false);
+  }
+
+  Future<void> _rename(Map<String, Object?> r) async {
+    final c = TextEditingController(text: '${r['title']}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('ویرایش برچسب'),
+          content: TextField(
+            controller: c,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'عنوان جدید'),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('ذخیره')),
+          ],
+        ),
+      ),
+    );
+    final newT = c.text.trim();
+    if (ok != true || newT.isEmpty || newT == '${r['title']}') return;
+    try {
+      await AccountingRepo.updateLabel(r['id'] as int, newT);
+      await propagateLabelChange(widget.scope, '${r['title']}', newT);
+    } catch (_) {}
+    // v3.6.6 — به‌روزرسانی محلی (بدون خواندن مجدد I/O)
+    if (mounted) {
+      setState(() {
+        final i = rows.indexWhere((x) => x['id'] == r['id']);
+        if (i >= 0) rows[i] = {...rows[i], 'title': newT};
+      });
+    }
+  }
+
+  Future<void> _delete(Map<String, Object?> r) async {
+    final title = '${r['title']}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('حذف برچسب'),
+          content: Text(
+              'برچسب «$title» حذف شود؟ این برچسب از رکوردهایی که دارند هم برداشته می‌شود.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('حذف')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await AccountingRepo.deleteLabel(r['id'] as int);
+      await propagateLabelChange(widget.scope, title, '');
+    } catch (_) {}
+    // v3.6.6 — حذف محلی (بدون خواندن مجدد I/O)
+    if (mounted) {
+      setState(() => rows.removeWhere((x) => x['id'] == r['id']));
+    }
+  }
+
+  Future<void> _add() async {
+    final c = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('برچسب جدید'),
+          content: TextField(
+            controller: c,
+            autofocus: true,
+            decoration: const InputDecoration(labelText: 'عنوان برچسب'),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('ثبت')),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && c.text.trim().isNotEmpty) {
+      int? newId;
+      try {
+        newId = await AccountingRepo.addLabel(c.text.trim(), widget.scope);
+      } catch (_) {}
+      // v3.6.6 — افزودن محلی (بدون خواندن مجدد I/O)
+      if (mounted) {
+        setState(() {
+          rows = [
+            ...rows,
+            {
+              'id': newId ?? 0,
+              'title': c.text.trim(),
+              'scope': widget.scope,
+              'note': '',
+            }
+          ];
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = query.trim().toLowerCase();
+    final list = q.isEmpty
+        ? rows
+        : rows
+            .where((r) => '${r['title']}'.toLowerCase().contains(q))
+            .toList();
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: Text('${widget.title} — ${rows.length} برچسب'),
+        content: SizedBox(
+          width: 420,
+          height: 420,
+          child: Column(
+            children: [
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    autofocus: false,
+                    onChanged: (v) => setState(() => query = v),
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search, size: 20),
+                      hintText: 'جستجوی برچسب…',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  onPressed: _add,
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('جدید'),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              Expanded(
+                child: loading
+                    ? const Center(child: CircularProgressIndicator())
+                    : list.isEmpty
+                        ? const Center(
+                            child: Text('برچسبی ثبت نشده است',
+                                style: TextStyle(color: Colors.grey)))
+                        : ListView.builder(
+                            itemCount: list.length,
+                            itemBuilder: (c, i) {
+                              final r = list[i];
+                              return ListTile(
+                                dense: true,
+                                leading: const Icon(Icons.label_outline,
+                                    size: 18),
+                                title: Text('${r['title']}',
+                                    style: const TextStyle(fontSize: 13.5)),
+                                trailing: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconButton(
+                                      tooltip: 'ویرایش',
+                                      icon: const Icon(Icons.edit_outlined,
+                                          size: 18),
+                                      onPressed: () => _rename(r),
+                                    ),
+                                    IconButton(
+                                      tooltip: 'حذف',
+                                      icon: Icon(Icons.delete_outline,
+                                          size: 18,
+                                          color: Colors.red.shade400),
+                                      onPressed: () => _delete(r),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('بستن'),
+          ),
+        ],
       ),
     );
   }

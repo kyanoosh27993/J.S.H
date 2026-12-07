@@ -54,7 +54,8 @@ class _IntakeListPageState extends State<IntakeListPage> {
         args.add(to!.add(const Duration(days: 1)).toIso8601String());
       }
       final list = await db.rawQuery('''
-SELECT t.*, c.name customer_name, d.model device_model,
+SELECT t.*, c.name customer_name, c.phone customer_phone, c.national_id customer_nid,
+       c.tag customer_tag, d.model device_model, d.serial device_serial, d.category device_category,
        u.username assigned_name
 FROM tickets t
 LEFT JOIN customers c ON c.id = t.customer_id
@@ -146,8 +147,6 @@ ORDER BY t.intake_date DESC, t.id DESC''', args);
     if (loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    int sumEstimate(int Function(Map<String, Object?>) pick) =>
-        rows.fold(0, (s, r) => s + pick(r));
     return Padding(
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -174,24 +173,48 @@ ORDER BY t.intake_date DESC, t.id DESC''', args);
             },
             excelTitle: 'لیست پذیرش‌ها',
             excelBaseName: 'intake-list',
+            // v3.6.6 (آیتم ۵) — خروجی اکسل کامل: همه اطلاعات مشتری/دستگاه/سفارش
+            // (پیش‌تر فقط ۸ ستون مقدماتی بود و اکثر داده‌ها در اکسل نمی‌آمد)
             excelRows: (rs) => excelTable(
-              ['کد سفارش', 'مشتری', 'دستگاه', 'تاریخ پذیرش', 'مرحله', 'مسئول', 'بیعانه', 'قیمت احتمالی'],
+              const [
+                'ردیف', 'کد سفارش', 'تاریخ پذیرش', 'تاریخ تحویل', 'ساعت تحویل',
+                'مشتری', 'تلفن', 'کد/شناسه ملی', 'برچسب مشتری',
+                'دستگاه', 'دسته', 'شماره سریال', 'عیب اعلامی', 'وضعیت ظاهری',
+                'الگوی قفل', 'لوازم همراه', 'وضعیت سفارش', 'مسئول',
+                'بیعانه', 'قیمت احتمالی',
+              ],
               [
-                for (final r in rs)
+                for (var ri = 0; ri < rs.length; ri++)
                   [
-                    '${r['code']}',
-                    '${r['customer_name']}',
-                    '${r['device_model']}',
-                    shamsiDate(DateTime.tryParse('${r['intake_date']}') ?? DateTime.now()),
-                    _statusFa['${r['status']}'] ?? '${r['status']}',
-                    '${r['assigned_name'] ?? ''}',
-                    '${(r['deposit_amount'] ?? 0)}',
-                    '${(r['estimate_amount'] ?? 0)}',
+                    '${ri + 1}',
+                    '${rs[ri]['code']}',
+                    shamsiDate(DateTime.tryParse('${rs[ri]['intake_date']}') ?? DateTime.now()),
+                    ('${rs[ri]['due_date']}'.isEmpty)
+                        ? 'اعلام می‌گردد'
+                        : shamsiDate(DateTime.tryParse('${rs[ri]['due_date']}') ?? DateTime.now()),
+                    '${rs[ri]['due_time'] ?? ''}',
+                    '${rs[ri]['customer_name'] ?? ''}',
+                    '${rs[ri]['customer_phone'] ?? ''}',
+                    '${rs[ri]['customer_nid'] ?? ''}',
+                    '${rs[ri]['customer_tag'] ?? ''}',
+                    '${rs[ri]['device_model'] ?? ''}',
+                    '${rs[ri]['device_category'] ?? ''}',
+                    '${rs[ri]['device_serial'] ?? ''}',
+                    '${rs[ri]['defect'] ?? ''}',
+                    '${rs[ri]['phone_state'] ?? ''}',
+                    '${rs[ri]['lock_pattern'] ?? ''}',
+                    '${rs[ri]['accessories'] ?? ''}',
+                    _statusFa['${rs[ri]['status']}'] ?? '${rs[ri]['status']}',
+                    '${rs[ri]['assigned_name'] ?? ''}',
+                    '${(rs[ri]['deposit_amount'] ?? 0)}',
+                    '${(rs[ri]['estimate_amount'] ?? 0)}',
                   ],
               ],
-              ['جمع', '', '', '', '', '',
-                '${sumEstimate((r) => ((r['deposit_amount'] ?? 0) as num).toInt())}',
-                '${sumEstimate((r) => ((r['estimate_amount'] ?? 0) as num).toInt())}'],
+              [
+                'جمع', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '', '',
+                '${rs.fold<int>(0, (s, r) => s + ((r['deposit_amount'] ?? 0) as num).toInt())}',
+                '${rs.fold<int>(0, (s, r) => s + ((r['estimate_amount'] ?? 0) as num).toInt())}',
+              ],
             ),
             actions: [
               FilledButton.icon(
