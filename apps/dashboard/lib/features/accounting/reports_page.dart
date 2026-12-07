@@ -18,6 +18,7 @@ import '../../core/db/db.dart';
 import '../../core/repos.dart' show SettingsRepo;
 import '../../core/services/attach_service.dart';
 import '../../core/repos_accounting.dart';
+import '../../core/services/list_print_service.dart';
 import '../../core/services/pdf_service.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/utils.dart';
@@ -784,6 +785,27 @@ class _DebtorsPageState extends State<DebtorsPage> {
       .where((r) => ((r['balance'] ?? 0) as num).toInt() < 0)
       .toList();
 
+  /// v3.6.5 (آیتم ۳) — چاپ PDF لیست بدهکاران/بستانکاران از سرویس عمومی
+  Future<void> _printList(String title, String fileName) async {
+    final cur = mode == 0 ? _filtered : _creditors;
+    await ListPrintService.printList(
+      context,
+      title: 'فهرست $title',
+      fileName: fileName,
+      columns: ['شخص', 'نوع', 'مجموع بدهکاری', 'مجموع بستانکاری', 'مانده'],
+      rows: [
+        for (final r in cur)
+          [
+            '${r['party_name']}',
+            r['party_type'] == 'supplier' ? 'فروشنده' : 'مشتری',
+            moneyToman((r['d'] ?? 0) as num),
+            moneyToman((r['c'] ?? 0) as num),
+            moneyToman((r['balance'] ?? 0) as num),
+          ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) {
@@ -818,6 +840,11 @@ class _DebtorsPageState extends State<DebtorsPage> {
             searchIndex: (r) => '${r['party_name']}',
             excelTitle: mode == 0 ? 'بدهکاران' : 'بستانکاران',
             excelBaseName: mode == 0 ? 'debtors' : 'creditors',
+            // v3.6.5 (آیتم ۳) — چاپ PDF لیست بدهکاران/بستانکاران
+            // (این لیست نمای محاسباتی دفتر است — ویرایش/حذف سطر معنی ندارد؛
+            //  وارون‌سازی اسناد از خود اسناد (فاکتورها/عملیات صندوق) انجام می‌شود)
+            onPrint: (_) => _printList(mode == 0 ? 'بدهکاران' : 'بستانکاران',
+                mode == 0 ? 'debtors' : 'creditors'),
             excelRows: (rs) => excelTable(
               ['شخص', 'نوع', 'بدهکاری', 'بستانکاری', 'مانده'],
               [

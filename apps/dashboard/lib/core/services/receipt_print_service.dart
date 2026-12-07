@@ -16,6 +16,7 @@ import 'package:pdf/widgets.dart' as pw;
 import '../models.dart';
 import '../utils.dart';
 import 'a5_receipt_service.dart';
+import 'customer_signature_service.dart';
 import 'pdf_service.dart';
 import 'print_targets.dart';
 import 'shop_settings_service.dart';
@@ -55,7 +56,12 @@ class ReceiptPrintService {
         : null;
     final stampBytes =
         withStamp ? await ShopSettingsService.bytesOf(ShopImage.stamp) : null;
-    final sigBytes = withSignature
+    // v3.6.5 (آیتم ۴ — قانون ۱۷): کادر «امضای مشتری» فقط امضای خودِ مشتری
+    // (ثبت‌شده روی پذیرش: عکس/قلم لمسی/اثر انگشت) را می‌گیرد؛ خالی می‌ماند اگر
+    // ثبت نشده — تصویر امضای فروشگاه هرگز اینجا نمی‌نشیند. امضای فروشگاه
+    // فقط در کادر فروشگاه (زیر مهر) چاپ می‌شود.
+    final custSigBytes = await CustomerSignatureService.bytesForTicket(ticket);
+    final shopSigBytes = withSignature
         ? await ShopSettingsService.bytesOf(ShopImage.signature)
         : null;
     final selected = selectedAccessories ?? ticket.accessories;
@@ -183,12 +189,12 @@ class ReceiptPrintService {
       if (ticket.lockPattern.isNotEmpty)
         infoRow('کد حفاظتی', toPersianDigits(ticket.lockPattern)),
       infoRow('مشکل اعلامی', ticket.defect.isEmpty ? '—' : ticket.defect),
-      if (!thermal)
-        infoRow(
-            'تحویل',
-            ticket.dueDate == null
-                ? 'پس از بررسی اعلام می‌شود'
-                : '${shamsiDate(ticket.dueDate!)} ${toPersianDigits(ticket.dueTime)}'),
+      // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل در همه فرمت‌ها از جمله فیش رول
+      infoRow(
+          'تحویل',
+          ticket.dueDate == null
+              ? 'پس از بررسی اعلام می‌شود'
+              : '${shamsiDate(ticket.dueDate!)} ${toPersianDigits(ticket.dueTime)}'),
     ];
 
     pw.Widget itemsBlock() {
@@ -290,14 +296,16 @@ class ReceiptPrintService {
                 pw.Column(children: [
                   if (img(stampBytes, w: thermal ? 34 : 52) != null)
                     img(stampBytes, w: thermal ? 34 : 52)!,
+                  if (img(shopSigBytes, w: thermal ? 30 : 44) != null)
+                    img(shopSigBytes, w: thermal ? 30 : 44)!,
                   pw.Text('مهر و امضای فروشگاه',
                       style: pw.TextStyle(
                           font: PdfService.regularFont,
                           fontSize: thermal ? 6 : 7)),
                 ]),
                 pw.Column(children: [
-                  if (img(sigBytes, w: thermal ? 34 : 52) != null)
-                    img(sigBytes, w: thermal ? 34 : 52)!,
+                  if (img(custSigBytes, w: thermal ? 34 : 52) != null)
+                    img(custSigBytes, w: thermal ? 34 : 52)!,
                   pw.Text('امضای مشتری',
                       style: pw.TextStyle(
                           font: PdfService.regularFont,

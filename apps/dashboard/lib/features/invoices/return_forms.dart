@@ -17,6 +17,8 @@ import '../../core/repos_returns.dart';
 import '../../core/services/app_session.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/services/doc_print_service.dart';
+import '../../core/services/print_form_service.dart';
+import '../../core/services/customer_signature_service.dart';
 import '../../core/services/return_print_service.dart';
 import '../../core/services/thermal_printer/escpos_doc_service.dart';
 import '../../core/services/xlsx_export_service.dart';
@@ -354,11 +356,36 @@ Future<void> showReturnSuccessDialog(
                 build: (fmt, template) async {
                   if (kind == 'sales') {
                     final doc = await SalesReturnDoc.load(returnId);
+                    // v3.6.5 (آیتم ۶) — اولویت فایل ورد ویرایش‌شده کاربر
+                    final docx = await DocPrintService.tryDocxRender(
+                      formKey: 'sales_return',
+                      format: fmt,
+                      template: template,
+                      dataBuilder: () =>
+                          PrintFormService.salesReturnData(doc: doc),
+                      items: PrintFormService.returnItemsRows(doc.items),
+                      itemColumns: const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع', 'واحد'],
+                      signatureBytes: doc.ticket == null
+                          ? null
+                          : await CustomerSignatureService.bytesForTicket(
+                              doc.ticket!),
+                    );
+                    if (docx != null) return docx;
                     return DocPrintResult(
                         bytes: await ReturnPrintService.buildSalesBytes(
                             doc: doc, format: fmt));
                   }
                   final doc = await PurchaseReturnDoc.load(returnId);
+                  final docx2 = await DocPrintService.tryDocxRender(
+                    formKey: 'purchase_return',
+                    format: fmt,
+                    template: template,
+                    dataBuilder: () =>
+                        PrintFormService.purchaseReturnData(doc: doc),
+                    items: PrintFormService.returnItemsRows(doc.items),
+                    itemColumns: const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع', 'واحد'],
+                  );
+                  if (docx2 != null) return docx2;
                   return DocPrintResult(
                       bytes: await ReturnPrintService.buildPurchaseBytes(
                           doc: doc, format: fmt));

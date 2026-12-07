@@ -14,10 +14,12 @@ import 'package:flutter/services.dart';
 
 import '../../core/models.dart';
 import '../../core/repos.dart';
+import '../../core/services/docx_template_service.dart';
 import '../../core/services/print_form_service.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/services/pdf_service.dart';
 import '../../core/services/attach_service.dart';
+import 'dart:io';
 import '../../core/theme/theme_config.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
@@ -204,8 +206,14 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                 icon: const Icon(Icons.add, size: 17),
                 label: const Text('ساخت قالب جدید'),
               ),
+            const Spacer(),
+            // v3.6.5 (آیتم ۶) — مدیریت فایل‌های ورد قالب‌ها
+            TextButton.icon(
+              onPressed: _openDocxManager,
+              icon: const Icon(Icons.description_outlined, size: 17),
+              label: const Text('قالب‌های ورد'),
+            ),
             if (t != null) ...[
-              const Spacer(),
               TextButton.icon(
                 onPressed: _testPrint,
                 icon: const Icon(Icons.picture_as_pdf, size: 17),
@@ -277,6 +285,114 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
             ),
           ],
         ]),
+      ),
+    );
+  }
+
+
+  // ═══ v3.6.5 (آیتم ۶) — مدیر فایل‌های ورد قالب‌ها ═══
+  Future<void> _openDocxManager() async {
+    final status = await DocxTemplateService.statusList();
+    if (!mounted) return;
+    final root = await DocxTemplateService.templatesRoot();
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: StatefulBuilder(
+          builder: (ctx2, setD) => AlertDialog(
+            icon: const Icon(Icons.description_outlined),
+            title: const Text('قالب‌های ورد قالب‌های چاپ'),
+            content: SizedBox(
+              width: 560,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: Colors.indigo.withValues(alpha: 0.06),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                          color: Colors.indigo.withValues(alpha: 0.3)),
+                    ),
+                    child: const Text(
+                      'هر قالب در پوشه هم‌نام خودش با فایل ورد هر کاغذ است:\n'
+                      'A4 = کاغذ A4  |  A5 = کاغذ A5  |  58 و 80 = پرینتر حرارتی ۵ و ۸ سانتی‌متر\n'
+                      'فایل را در Word باز کنید، بازطراحی کنید و از داخل Word ذخیره کنید — '
+                      'برنامه همان فایل را مبنای چاپ همان قالب/کاغذ قرار می‌دهد. '
+                      'حذف فایل = بازگشت به قالب پیش‌فرض.',
+                      style: TextStyle(fontSize: 12, height: 1.7),
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  SelectableText('محل پوشه‌ها: $root',
+                      style: const TextStyle(fontSize: 11.5)),
+                  const SizedBox(height: 8),
+                  Flexible(
+                    child: ListView(
+                      shrinkWrap: true,
+                      children: [
+                        for (final (formKey, folder, edited) in status)
+                          ListTile(
+                            dense: true,
+                            leading: Icon(
+                              edited.isEmpty
+                                  ? Icons.check_circle_outline
+                                  : Icons.edit_note,
+                              size: 20,
+                              color: edited.isEmpty
+                                  ? Colors.green
+                                  : Colors.indigo,
+                            ),
+                            title: Text(DocxTemplateService.formTitleOf(formKey),
+                                style: const TextStyle(fontSize: 13)),
+                            subtitle: Text(
+                              edited.isEmpty
+                                  ? '$folder — همه کاغذها پیش‌فرض'
+                                  : '$folder — ویرایش‌شده: ${edited.join('، ')}',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton.icon(
+                onPressed: () async {
+                  // باز کردن پوشه در File Explorer ویندوز / فایل‌منیجر اندروید ندارد
+                  try {
+                    if (Platform.isWindows) {
+                      await Process.run('explorer.exe', [root]);
+                    }
+                  } catch (_) {}
+                },
+                icon: const Icon(Icons.folder_open, size: 17),
+                label: const Text('باز کردن پوشه'),
+              ),
+              FilledButton.icon(
+                onPressed: () async {
+                  final n = await DocxTemplateService.exportAll(force: true);
+                  setD(() {});
+                  if (!ctx2.mounted) return;
+                  ScaffoldMessenger.of(ctx2).showSnackBar(SnackBar(
+                      content: Text(
+                          '$n فایل ورد بازسازی شد (فایل‌های ویرایش‌شده شما جایگزین شدند)')));
+                },
+                icon: const Icon(Icons.build, size: 17),
+                label: const Text('ساخت دوباره فایل‌های ورد'),
+              ),
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx2),
+                  child: const Text('بستن')),
+            ],
+          ),
+        ),
       ),
     );
   }

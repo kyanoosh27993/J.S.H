@@ -12,6 +12,7 @@ import '../../core/repos.dart';
 import '../../core/services/app_session.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/services/attach_service.dart';
+import '../../core/services/customer_signature_service.dart'; // v3.6.5 — امضای مشتری
 import '../../core/services/device_service.dart';
 import '../attachments/desktop_camera_page.dart';
 import '../../core/services/supervisor_service.dart';
@@ -668,6 +669,27 @@ class _TicketDetailPageState extends State<TicketDetailPage> {
               // «رسید تعهد مشتری» و «فرم تحویل کالا» که دکمه نداشتند اضافه شد.
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 6, children: [
+                // v3.6.5 (آیتم ۴) — ثبت/تغییر امضای مشتری در هر لحظه
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final res = await CustomerSignatureService.showCaptureSheet(
+                      context,
+                      ticketId: ticket.id!,
+                      currentKind: ticket.signatureKind,
+                      currentPath: ticket.signaturePath,
+                    );
+                    if (res != null && context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text('امضای مشتری ثبت شد — در چاپ‌ها استفاده می‌شود')));
+                    }
+                  },
+                  icon: const Icon(Icons.draw_outlined, size: 18),
+                  label: Text(
+                      ticket.signaturePath.isEmpty
+                          ? 'امضای مشتری (ثبت)'
+                          : 'امضای مشتری (تغییر)',
+                      style: const TextStyle(fontSize: 12)),
+                ),
                 OutlinedButton.icon(
                   onPressed: () =>
                       printTicketReceipt(context, ticket, formKey: 'intake'),

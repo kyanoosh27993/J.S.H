@@ -14,6 +14,7 @@ import '../db/db.dart';
 import '../models.dart';
 import '../repos.dart';
 import '../utils.dart';
+import 'customer_signature_service.dart';
 import 'pdf_service.dart';
 import 'print_targets.dart';
 import 'shop_settings_service.dart';
@@ -126,7 +127,12 @@ class ReturnPrintService {
     final logoBytes =
         lhOn ? await ShopSettingsService.bytesOf(ShopImage.logo) : null;
     final stampBytes = await ShopSettingsService.bytesOf(ShopImage.stamp);
-    final sigBytes = await ShopSettingsService.bytesOf(ShopImage.signature);
+    // v3.6.5 (آیتم ۴ — قانون ۱۷): امضای طرف (مشتری/فروشنده) از مرجع واقعی
+    // می‌آید نه از تنظیمات فروشگاه؛ امضای فروشگاه فقط کادر فروشگاه
+    final partySigBytes = doc.ticket == null
+        ? null
+        : await CustomerSignatureService.bytesForTicket(doc.ticket!);
+    final shopSigBytes = await ShopSettingsService.bytesOf(ShopImage.signature);
     final r = doc.row;
     final date = DateTime.tryParse('${r['date']}') ?? DateTime.now();
     final goods = ((r['goods_amount'] ?? 0) as num).toInt();
@@ -167,7 +173,8 @@ class ReturnPrintService {
       shop: shop,
       logo: logoBytes,
       stamp: stampBytes,
-      sig: sigBytes,
+      sig: partySigBytes,
+      shopSig: shopSigBytes,
       partySigLabel: 'امضای مشتری',
       qrData: 'JSH-SRT|${r['number'] ?? ''}|${doc.invoiceNumber}',
     );
@@ -185,7 +192,9 @@ class ReturnPrintService {
     final logoBytes =
         lhOn ? await ShopSettingsService.bytesOf(ShopImage.logo) : null;
     final stampBytes = await ShopSettingsService.bytesOf(ShopImage.stamp);
-    final sigBytes = await ShopSettingsService.bytesOf(ShopImage.signature);
+    // v3.6.5 — برگشت از خرید: امضای فروشنده ثبت‌شده نداریم → کادر خالی می‌ماند
+    // (قانون ۲۰: بدون مقدار ثابت/کادر راهنما) — امضای فروشگاه فقط کادر فروشگاه
+    final shopSigBytes = await ShopSettingsService.bytesOf(ShopImage.signature);
     final r = doc.row;
     final date = DateTime.tryParse('${r['date']}') ?? DateTime.now();
     final goods = ((r['goods_amount'] ?? 0) as num).toInt();
@@ -226,7 +235,8 @@ class ReturnPrintService {
       shop: shop,
       logo: logoBytes,
       stamp: stampBytes,
-      sig: sigBytes,
+      sig: null,
+      shopSig: shopSigBytes,
       partySigLabel: 'امضای فروشنده',
       qrData: 'JSH-PRT|${r['number'] ?? ''}|${doc.invoiceNumber}',
     );
@@ -257,6 +267,7 @@ class ReturnPrintService {
     required List<int>? logo,
     required List<int>? stamp,
     required List<int>? sig,
+    required List<int>? shopSig,
     required String partySigLabel,
     required String qrData,
   }) async {
@@ -502,6 +513,8 @@ class ReturnPrintService {
                 pw.Column(children: [
                   if (img(stamp, w: thermal ? 34 : 52) != null)
                     img(stamp, w: thermal ? 34 : 52)!,
+                  if (img(shopSig, w: thermal ? 30 : 44) != null)
+                    img(shopSig, w: thermal ? 30 : 44)!,
                   pw.Text('مهر و امضای فروشگاه',
                       style: pw.TextStyle(
                           font: PdfService.regularFont,

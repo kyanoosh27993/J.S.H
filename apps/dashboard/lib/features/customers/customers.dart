@@ -1,12 +1,17 @@
 /// CRM مشتریان (F-07) — جستجو، افزودن/ویرایش، تاریخچه سفارش‌ها
+/// v3.6.5 — آیتم ۲: برچسب‌های چندگانه از مدیریت برچسب‌ها + یادداشت |
+/// آیتم ۳: دکمه‌های چاپ PDF و حذف در هر سطر (با کنترل دسترسی + هشدار دومرحله‌ای)
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../core/models.dart';
 import '../../core/repos.dart';
+import '../../core/repos_accounting.dart';
 import '../../core/services/app_session.dart';
+import '../../core/services/list_print_service.dart';
 import '../../shared/widgets/perm.dart';
+import '../../shared/widgets/searchable_pick.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/data_table_pro.dart';
 import '../tickets/ticket_detail.dart';
@@ -48,6 +53,64 @@ class _CustomersPageState extends State<CustomersPage> {
     if (result == true) _load();
   }
 
+  /// v3.6.5 (آیتم ۳) — حذف مشتری با هشدار دومرحله‌ای و کنترل دسترسی
+  Future<void> _deleteCustomer(_CustomerRow r) async {
+    if (!PermGuard.delete(context, AppSession.I, 'page.customers',
+        sectionLabel: 'حذف مشتری')) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('حذف مشتری'),
+          content: Text(
+              'مشتری «${r.c.name}» حذف شود؟\nاگر سفارش یا فاکتوری برای این مشتری ثبت شده باشد، حذف انجام نمی‌شود.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('انصراف')),
+            FilledButton(
+                style: FilledButton.styleFrom(backgroundColor: Colors.red),
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('حذف')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || r.c.id == null) return;
+    final done = await CustomerRepo.deleteIfNoDocs(r.c.id!);
+    if (!mounted) return;
+    if (done) {
+      _load();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text(
+            'این مشتری دارای سفارش/فاکتور ثبت‌شده است و حذف نشد — ابتدا اسناد را مدیریت کنید.'),
+        backgroundColor: Colors.orange,
+      ));
+    }
+  }
+
+  /// v3.6.5 (آیتم ۳) — چاپ PDF مشخصات مشتری
+  Future<void> _printCustomer(_CustomerRow r) async {
+    await ListPrintService.printList(
+      context,
+      title: 'مشخصات مشتری — ${r.c.name}',
+      fileName: 'customer_${r.c.id}',
+      columns: ['مورد', 'مقدار'],
+      rows: [
+        ['نام و نام خانوادگی', r.c.name],
+        ['نام پدر', r.c.fatherName],
+        ['شماره ملی', toPersianDigits(r.c.nationalId)],
+        ['تلفن', toPersianDigits(r.c.phone)],
+        ['آدرس', r.c.address],
+        ['برچسب‌ها', r.c.tags.isEmpty ? r.c.tag : r.c.tags],
+        ['یادداشت', r.c.note],
+        ['تاریخ ثبت', shamsiDate(DateTime.tryParse(r.c.createdAt) ?? DateTime.now())],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // v3.5 (فاز D) — گارد عمق مسیر: کاربر لاگین‌شده بدون مجوز view انکار می‌شود
@@ -69,7 +132,8 @@ class _CustomersPageState extends State<CustomersPage> {
                   child: TextField(
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search),
-                      hintText: 'جستجو با نام، تلفن یا کد ملی',
+                      hintText:
+                          'جستجو با نام، تلفن، کد ملی، برچسب یا یادداشت',
                     ),
                     onChanged: (v) {
                       q = v;
@@ -94,7 +158,7 @@ class _CustomersPageState extends State<CustomersPage> {
                         rows: list,
                             tableId: 'customers',
                         searchIndex: (r) =>
-                            '${r.c.name} ${r.c.phone} ${r.c.nationalId} ${r.c.tag}',
+                            '${r.c.name} ${r.c.phone} ${r.c.nationalId} ${r.c.tag} ${r.c.tags} ${r.c.note} ${r.c.address} ${r.c.fatherName}',
                         onRowTap: (r) {
                           Navigator.of(context).push(MaterialPageRoute(
                             builder: (_) => CustomerHistoryPage(customerId: r.c.id!),
@@ -117,17 +181,53 @@ class _CustomersPageState extends State<CustomersPage> {
                             width: 120,
                           ),
                           ProColumn<_CustomerRow>(
-                            label: 'برچسب',
-                            display: (r) => r.c.tag.isEmpty ? '—' : r.c.tag,
-                            width: 130,
+                            label: 'برچسب‌ها',
+                            display: (r) =>
+                                (r.c.tags.isEmpty ? r.c.tag : r.c.tags).isEmpty
+                                    ? '—'
+                                    : (r.c.tags.isEmpty ? r.c.tag : r.c.tags),
+                            width: 150,
                             filterable: true,
                           ),
+                          ProColumn<_CustomerRow>(
+                            label: 'یادداشت',
+                            display: (r) => r.c.note.isEmpty ? '—' : r.c.note,
+                            width: 150,
+                          ),
                         ],
-                        rowAction: (r) => IconButton(
-                          tooltip: 'ویرایش',
-                          icon: const Icon(Icons.edit, size: 19),
-                          onPressed: () => _openEditor(r.c),
-                        ),
+                        // v3.6.5 (آیتم ۳) — سه دکمه استاندارد هر سطر: چاپ PDF، ویرایش، حذف
+                        // (ستون‌های اکشن جدا — الگوی رسمی K-4 بدون سرریز)
+                        actionColumns: [
+                          ProActionColumn<_CustomerRow>(
+                            label: 'چاپ',
+                            width: 50,
+                            builder: (r) => IconButton(
+                              tooltip: 'چاپ PDF',
+                              icon:
+                                  const Icon(Icons.picture_as_pdf, size: 19),
+                              onPressed: () => _printCustomer(r),
+                            ),
+                          ),
+                          ProActionColumn<_CustomerRow>(
+                            label: 'ویرایش',
+                            width: 50,
+                            builder: (r) => IconButton(
+                              tooltip: 'ویرایش',
+                              icon: const Icon(Icons.edit, size: 19),
+                              onPressed: () => _openEditor(r.c),
+                            ),
+                          ),
+                          ProActionColumn<_CustomerRow>(
+                            label: 'حذف',
+                            width: 50,
+                            builder: (r) => IconButton(
+                              tooltip: 'حذف',
+                              icon:
+                                  const Icon(Icons.delete_outline, size: 19),
+                              onPressed: () => _deleteCustomer(r),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
             ),
@@ -152,14 +252,42 @@ class _CustomerDialogState extends State<_CustomerDialog> {
   late final nid = TextEditingController(text: widget.customer?.nationalId ?? '');
   late final phone = TextEditingController(text: widget.customer?.phone ?? '');
   late final address = TextEditingController(text: widget.customer?.address ?? '');
-  late final tag = TextEditingController(text: widget.customer?.tag ?? '');
+  late final note = TextEditingController(text: widget.customer?.note ?? '');
+  // v3.6.5 — برچسب‌های چندگانه از فهرست مدیریت برچسب‌ها (سازگار با ستون tag قدیمی)
+  List<String> cTags = <String>[];
+
+  @override
+  void initState() {
+    super.initState();
+    final c = widget.customer;
+    final tagsRaw = (c?.tags ?? '').isNotEmpty ? c!.tags : (c?.tag ?? '');
+    cTags = tagsRaw
+        .split(RegExp(r'[,،]'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+  }
 
   @override
   void dispose() {
-    for (final c in [name, father, nid, phone, address, tag]) {
+    for (final c in [name, father, nid, phone, address, note]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// باز کردن انتخابگر چندگانه برچسب‌ها — گزینه‌ها از جدول labels + افزودن در لحظه
+  Future<void> _pickTags() async {
+    final opts = await AccountingRepo.labelTitles('customer');
+    if (!mounted) return;
+    final sel = await showMultiPickDialog(
+      context,
+      title: 'انتخاب برچسب مشتری',
+      options: opts,
+      initial: cTags,
+      onAddNew: (t) async => AccountingRepo.addLabel(t, 'customer'),
+    );
+    if (sel != null) setState(() => cTags = sel);
   }
 
   @override
@@ -184,7 +312,18 @@ class _CustomerDialogState extends State<_CustomerDialog> {
               _f(nid, 'شماره ملی'),
               _f(phone, 'تلفن همراه'),
               _f(address, 'آدرس'),
-              _f(tag, 'برچسب (مثال: مشتری قدیمی)'),
+              const SizedBox(height: 4),
+              LabelsPickField(
+                label: 'برچسب‌ها (از مدیریت برچسب‌ها)',
+                selected: cTags,
+                onPick: _pickTags,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: note,
+                maxLines: 2,
+                decoration: const InputDecoration(labelText: 'یادداشت'),
+              ),
             ],
           ),
         ),
@@ -212,7 +351,11 @@ class _CustomerDialogState extends State<_CustomerDialog> {
               ..nationalId = nid.text.trim()
               ..phone = phone.text.trim()
               ..address = address.text.trim()
-              ..tag = tag.text.trim();
+              // سازگاری: ستون tag قدیمی با اولین برچسب هم‌گام می‌ماند
+              // (توکن چاپ {tag} و خروجی اکسل نسخه‌های قبلی دست‌نخورده)
+              ..tag = cTags.isEmpty ? '' : cTags.first
+              ..tags = cTags.join('، ')
+              ..note = note.text.trim();
             if (c.id == null) {
               await CustomerRepo.insert(c);
             } else {

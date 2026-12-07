@@ -21,6 +21,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../models.dart';
 import '../utils.dart';
+import 'customer_signature_service.dart';
 import 'pdf_service.dart';
 import 'shop_settings_service.dart';
 
@@ -84,7 +85,11 @@ class A5ReceiptService {
         (withLogo && lhOn) ? await ShopSettingsService.bytesOf(ShopImage.logo) : null;
     final doc = pw.Document();
     final stampBytes = withStamp ? await ShopSettingsService.bytesOf(ShopImage.stamp) : null;
-    final sigBytes =
+    // v3.6.5 (آیتم ۴ — قانون ۱۷): کادر «امضاء مشتری» فقط امضای خودِ مشتری
+    // (ticket.signature_path) را می‌گیرد — تصویر امضای فروشگاه اینجا ممنوع؛
+    // امضای فروشگاه فقط در کادر فروشگاه (زیر مهر) چاپ می‌شود.
+    final custSigBytes = await CustomerSignatureService.bytesForTicket(ticket);
+    final shopSigBytes =
         withSignature ? await ShopSettingsService.bytesOf(ShopImage.signature) : null;
     final allAccessories = await ShopSettingsService.loadAccessories();
     // متعلقات انتخاب‌شده — بند ۱۰: فقط تیک‌خورده‌ها علامت می‌خورند
@@ -500,7 +505,7 @@ class A5ReceiptService {
                   pw.Container(width: 90, height: 1, color: PdfColors.grey600),
                 ]),
                 pw.Column(children: [
-                  if (sigBytes != null) img(sigBytes, w: 46)!,
+                  if (custSigBytes != null) img(custSigBytes, w: 46)!,
                   pw.Container(
                     width: 90,
                     child: pw.Column(children: [
@@ -512,6 +517,7 @@ class A5ReceiptService {
                 ]),
                 pw.Column(children: [
                   if (stampBytes != null) img(stampBytes, w: 40)!,
+                  if (shopSigBytes != null) img(shopSigBytes, w: 34)!,
                   pw.Container(
                     width: 90,
                     child: pw.Column(children: [
@@ -602,7 +608,7 @@ class A5ReceiptService {
                     style: pw.TextStyle(font: regular, fontSize: 8.4)),
               ]),
               pw.Column(children: [
-                if (sigBytes != null) img(sigBytes, w: 44)!,
+                if (custSigBytes != null) img(custSigBytes, w: 44)!,
                 pw.Container(
                   width: 90,
                   child: pw.Column(children: [
@@ -614,6 +620,7 @@ class A5ReceiptService {
               ]),
               pw.Column(children: [
                 if (stampBytes != null) img(stampBytes, w: 40)!,
+                if (shopSigBytes != null) img(shopSigBytes, w: 34)!,
                 pw.Container(
                   width: 90,
                   child: pw.Column(children: [

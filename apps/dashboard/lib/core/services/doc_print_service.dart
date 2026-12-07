@@ -17,6 +17,7 @@ import 'package:printing/printing.dart';
 
 import '../models.dart';
 import '../repos.dart';
+import 'docx_template_service.dart'; // v3.6.5 — قالب‌های ورد
 import 'print_form_service.dart';
 import 'print_targets.dart';
 import '../../shared/widgets/print_target_dialog.dart';
@@ -120,6 +121,42 @@ class DocPrintService {
     return PrintFormService.defaultTemplate(formKey);
   }
 
+  // ═══ v3.6.5 (آیتم ۶) — اولویت فایل ورد ویرایش‌شده ═══
+  /// اگر کاربر فایل ورد قالب (قالب×کاغذ) را ویرایش کرده باشد، همان فایل مبنای
+  /// چاپ است — «با تغییر هرکدام، دقیقاً فرم مربوط به آن در برنامه تغییر کند».
+  /// انتخاب صریح «پیش‌فرض» در دیالوگ چاپ، فایل ورد را نادیده می‌گیرد؛
+  /// خطای فایل ورد هم بدون کرش به موتور داخلی برمی‌گردد.
+  static Future<DocPrintResult?> tryDocxRender({
+    required String formKey,
+    required PrintFormat format,
+    required String template,
+    required Future<Map<String, String>> Function() dataBuilder,
+    List<List<String>> items = const [],
+    List<String> itemColumns = const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع'],
+    Uint8List? signatureBytes,
+  }) async {
+    if (template == 'default') return null;
+    try {
+      if (!await DocxTemplateService.isUserEdited(formKey, format)) {
+        return null;
+      }
+      final file = File(await DocxTemplateService.docxPath(formKey, format));
+      final bytes = await file.readAsBytes();
+      final pdf = await DocxTemplateService.renderDocxBytes(
+        docxBytes: bytes,
+        format: format,
+        data: await dataBuilder(),
+        items: items,
+        itemColumns: itemColumns,
+        signatureBytes: signatureBytes,
+      );
+      return DocPrintResult(bytes: pdf);
+    } catch (_) {
+      // فایل ورد کاربر خراب/ناخوانا → موتور داخلی چاپ می‌کند
+      return null;
+    }
+  }
+
   /// چاپ چندفرمتی فرم‌های توکن‌محور سفارش — رسید پذیرش/رسید تعهد مشتری/
   /// فرم تحویل کالا/فرم تست — در ۴ فرمت + فیش ESC/POS.
   /// A4/A5 همان موتور فعلی PrintFormService؛ فیش‌های رول PDF با
@@ -141,6 +178,26 @@ class DocPrintService {
         if (customer == null || device == null) {
           throw Exception('مشتری یا دستگاه سفارش یافت نشد');
         }
+        // v3.6.5 (آیتم ۶) — اولویت فایل ورد ویرایش‌شده کاربر (همه فرمت‌ها)
+        final docxItems = formKey == 'intake' && t.id != null
+            ? await PrintFormService.invoiceItemsRows(t.id!)
+            : const <List<String>>[];
+        Uint8List? custSig;
+        try {
+          if (t.signaturePath.isNotEmpty) {
+            custSig = await File(t.signaturePath).readAsBytes();
+          }
+        } catch (_) {}
+        final docx = await tryDocxRender(
+          formKey: formKey,
+          format: fmt,
+          template: template,
+          dataBuilder: () => PrintFormService.intakeData(
+              ticket: t, customer: customer, device: device),
+          items: docxItems,
+          signatureBytes: custSig,
+        );
+        if (docx != null) return docx;
         if (fmt == PrintFormat.a4 || fmt == PrintFormat.a5) {
           // موتور فعلی — با احترام به انتخاب قالب کاربر
           if (template == 'default') {
@@ -257,6 +314,16 @@ class DocPrintService {
         if (customer == null || device == null) {
           throw Exception('مشتری یا دستگاه سفارش یافت نشد');
         }
+        // v3.6.5 (آیتم ۶) — اولویت فایل ورد ویرایش‌شده کاربر
+        final docx = await tryDocxRender(
+          formKey: formKey,
+          format: fmt,
+          template: template,
+          dataBuilder: () => PrintFormService.invoiceData(
+              inv: inv, ticket: t, customer: customer, device: device),
+          items: await PrintFormService.invoiceItemsRows(t.id!),
+        );
+        if (docx != null) return docx;
         if (fmt == PrintFormat.a4 || fmt == PrintFormat.a5) {
           final tpl = await _resolveTemplate(formKey, template);
           if (tpl != null) {
@@ -325,6 +392,17 @@ class DocPrintService {
       suggestedName: 'purchase-invoice-${inv['number'] ?? ''}',
       build: (fmt, template) async {
         final shop = await SettingsRepo.all();
+        // v3.6.5 (آیتم ۶) — اولویت فایل ورد ویرایش‌شده کاربر
+        final docx = await tryDocxRender(
+          formKey: formKey,
+          format: fmt,
+          template: template,
+          dataBuilder: () => PrintFormService.purchaseData(
+              inv: inv, items: items, overheads: overheads, shop: shop),
+          items: PrintFormService.purchaseItemsRows(items),
+          itemColumns: const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع', 'انبار'],
+        );
+        if (docx != null) return docx;
         if (fmt == PrintFormat.a4 || fmt == PrintFormat.a5) {
           if (template == 'custom' && await PrintFormService.exists(formKey)) {
             final data = await PrintFormService.purchaseData(

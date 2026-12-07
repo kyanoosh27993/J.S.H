@@ -6,6 +6,8 @@ library;
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:meta/meta.dart';
+
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
@@ -88,7 +90,13 @@ class BackupService {
     'sales_returns', 'sales_return_items', 'purchase_returns',
     'purchase_return_items', 'warranty_records', 'warranty_adjusts',
     'discount_approvals', 'report_templates', 'email_queue', 'audit_log',
+    // v3.6.5 — برچسب‌های متمرکز
+    'labels',
   ];
+
+  /// v3.6.5 — دسترسی گارد تست به فهرست جدول‌های شمارش (قاعده: هر جدول جدید اینجا)
+  @visibleForTesting
+  static List<String> get countTablesForTest => _countTables;
 
   /// بررسی سلامت فایل بک‌آپ (v0.14.1) — PRAGMA integrity_check روی نسخه کپی
   /// + شمارش رکورد هر جدول. فایل اصلی دست‌نخورده می‌ماند.
@@ -576,6 +584,8 @@ class BackupService {
       // مستندهای پایه انبار/حسابداری (بذر پیش‌فرض در باز شدن بعدی دوباره می‌آید)
       'report_templates', 'warehouses', 'cashboxes', 'bank_accounts',
       'units', 'vendors',
+      // v3.6.5 — برچسب‌های متمرکز (بدون FK؛ قبل از settings)
+      'labels',
       // لاگ و تنظیمات
       'audit_log', 'settings',
     ];

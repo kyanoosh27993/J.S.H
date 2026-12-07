@@ -13,6 +13,7 @@ import 'backup_service.dart';
 import 'rbac_service.dart';
 import 'reminder_service.dart';
 import 'supervisor_service.dart';
+import 'docx_template_service.dart';
 
 class AppSession {
   AppSession._();
@@ -135,6 +136,12 @@ class AppSession {
     await LicenseRepo.save(state);
     await LicenseIntegrity.mirrorCount(count);
     license = state;
+
+    // v3.6.5 (آیتم ۶) — ساخت/هم‌گامی فایل‌های ورد قالب‌های چاپ در محل نصب.
+    // فایل‌های ویرایش‌شدهٔ کاربر هرگز بازنویسی نمی‌شوند (کنترل هش).
+    try {
+      await DocxTemplateService.exportAll();
+    } catch (_) {}
 
     // ۱-ب) بررسی دستکاری لایسنس (قاعده ۱۲)
     final integrity = await LicenseIntegrity.verify();

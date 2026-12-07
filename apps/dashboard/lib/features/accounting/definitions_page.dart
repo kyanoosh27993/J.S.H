@@ -1,13 +1,17 @@
 /// تعاریف پایه (نسخه ۰.۱۵) — انبارها، صندوق‌ها، حساب‌های بانکی، واحدها، فروشندگان
+/// v3.6.5 — تب «برچسب‌ها» (مدیریت متمرکز برچسب‌ها — آیتم ۲) + ارتقای تب فروشندگان
+/// (نمایش/جستجوی یادداشت و برچسب‌ها + چاپ PDF لیست — آیتم‌های ۱، ۲، ۳)
 library;
 
 import 'package:flutter/material.dart';
 
 import '../../core/repos_accounting.dart';
 import '../../core/services/app_session.dart';
+import '../../core/services/list_print_service.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/searchable_pick.dart';
 
 class DefinitionsPage extends StatefulWidget {
   const DefinitionsPage({super.key});
@@ -23,7 +27,16 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
   List<Map<String, Object?>> warehouses = [];
   List<Map<String, Object?>> cashboxes = [];
   List<Map<String, Object?>> banks = [];
+  List<Map<String, Object?>> labelRows = [];
   String vendorQuery = '';
+  int labelScope = 0;
+  static const labelScopes = ['customer', 'vendor', 'user', 'part'];
+  static const labelScopeLabels = {
+    'customer': 'مشتریان',
+    'vendor': 'فروشندگان',
+    'user': 'کاربران و همکاران',
+    'part': 'کالاها',
+  };
 
   @override
   void initState() {
@@ -39,6 +52,7 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
       final w = await AccountingRepo.warehouses();
       final c = await AccountingRepo.cashboxes();
       final b = await AccountingRepo.bankAccounts();
+      final l = await AccountingRepo.labels();
       if (!mounted) return;
       setState(() {
         units = u;
@@ -46,6 +60,7 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
         warehouses = w;
         cashboxes = c;
         banks = b;
+        labelRows = l;
         loading = false;
       });
     } catch (e) {
@@ -342,7 +357,7 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
     ]);
   }
 
-  // ── سربرگ فروشندگان ──
+  // ── سربرگ فروشندگان — v3.6.5: برچسب‌ها + یادداشت در فرم و لیست ──
   Future<void> _vendorDialog([Map<String, Object?>? edit]) async {
     if (!PermGuard.edit(context, AppSession.I, 'page.settings',
         sectionLabel: 'ثبت/ویرایش فروشنده')) return;
@@ -350,36 +365,58 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
     final phone = TextEditingController(text: '${edit?['phone'] ?? ''}');
     final nid = TextEditingController(text: '${edit?['national_id'] ?? ''}');
     final note = TextEditingController(text: '${edit?['note'] ?? ''}');
+    List<String> vTags =
+        '${edit?['tags'] ?? ''}'.split(RegExp(r'[,،]')).where((s) => s.trim().isNotEmpty).map((s) => s.trim()).toList();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => Directionality(
         textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text(edit == null ? 'فروشنده جدید' : 'ویرایش فروشنده',
-              style: const TextStyle(fontSize: 15)),
-          content: SizedBox(
-            width: 340,
-            child: ListView(shrinkWrap: true, children: [
-              TextField(controller: name,
-                  decoration: const InputDecoration(labelText: 'نام فروشنده')),
-              TextField(controller: phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(labelText: 'تلفن')),
-              TextField(controller: nid,
-                  decoration: const InputDecoration(
-                      labelText: 'کد ملی / شناسه')),
-              TextField(controller: note, maxLines: 2,
-                  decoration: const InputDecoration(labelText: 'یادداشت')),
-            ]),
+        child: StatefulBuilder(
+          builder: (ctx2, setD) => AlertDialog(
+            title: Text(edit == null ? 'فروشنده جدید' : 'ویرایش فروشنده',
+                style: const TextStyle(fontSize: 15)),
+            content: SizedBox(
+              width: 400,
+              child: ListView(shrinkWrap: true, children: [
+                TextField(controller: name,
+                    decoration: const InputDecoration(labelText: 'نام فروشنده')),
+                TextField(controller: phone,
+                    keyboardType: TextInputType.phone,
+                    decoration: const InputDecoration(labelText: 'تلفن')),
+                TextField(controller: nid,
+                    decoration: const InputDecoration(
+                        labelText: 'کد ملی / شناسه')),
+                const SizedBox(height: 8),
+                LabelsPickField(
+                  label: 'برچسب‌ها (از مدیریت برچسب‌ها)',
+                  selected: vTags,
+                  onPick: () async {
+                    final opts = await AccountingRepo.labelTitles('vendor');
+                    final sel = await showMultiPickDialog(
+                      ctx2,
+                      title: 'انتخاب برچسب فروشنده',
+                      options: opts,
+                      initial: vTags,
+                      onAddNew: (t) async =>
+                          AccountingRepo.addLabel(t, 'vendor'),
+                    );
+                    if (sel != null) setD(() => vTags = sel);
+                  },
+                ),
+                const SizedBox(height: 8),
+                TextField(controller: note, maxLines: 2,
+                    decoration: const InputDecoration(labelText: 'یادداشت')),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                  onPressed: () => Navigator.pop(ctx, false),
+                  child: const Text('انصراف')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(ctx, true),
+                  child: const Text('ذخیره')),
+            ],
           ),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(ctx, false),
-                child: const Text('انصراف')),
-            FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
-                child: const Text('ذخیره')),
-          ],
         ),
       ),
     );
@@ -388,6 +425,7 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
       'name': name.text.trim(),
       'phone': phone.text.trim(),
       'national_id': nid.text.trim(),
+      'tags': vTags.join('، '),
       'note': note.text.trim(),
     };
     if (edit == null) {
@@ -396,6 +434,28 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
       await AccountingRepo.updateVendor(edit['id'] as int, m);
     }
     _load();
+  }
+
+  /// چاپ PDF لیست فروشندگان (آیتم ۳)
+  Future<void> _printVendors() async {
+    if (!mounted) return;
+    await ListPrintService.printList(
+      context,
+      title: 'فهرست فروشندگان',
+      fileName: 'vendors',
+      subtitle: vendorQuery.isEmpty ? null : 'جستجو: $vendorQuery',
+      columns: ['نام', 'تلفن', 'کد ملی / شناسه', 'برچسب‌ها', 'یادداشت'],
+      rows: [
+        for (final v in vendors)
+          [
+            '${v['name']}',
+            '${v['phone']}',
+            '${v['national_id']}',
+            '${v['tags'] ?? ''}',
+            '${v['note'] ?? ''}',
+          ],
+      ],
+    );
   }
 
   Widget _vendorsTab() {
@@ -408,11 +468,17 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
             label: const Text('فروشنده جدید'),
             onPressed: () => _vendorDialog(),
           ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.print, size: 16),
+            label: const Text('چاپ PDF لیست'),
+            onPressed: _printVendors,
+          ),
           SizedBox(
             width: 220,
             child: TextField(
               decoration: const InputDecoration(
-                  labelText: 'جستجوی فروشنده', isDense: true,
+                  labelText: 'جستجو (نام، تلفن، کد ملی، برچسب، یادداشت)',
+                  isDense: true,
                   prefixIcon: Icon(Icons.search, size: 18)),
               onSubmitted: (v) {
                 vendorQuery = v;
@@ -428,9 +494,35 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
             ListTile(
               leading: const Icon(Icons.store, size: 20),
               title: Text('${v['name']}'),
-              subtitle: Text('تلفن: ${v['phone']} | کد ملی: ${v['national_id']}',
-                  style: const TextStyle(fontSize: 12)),
+              subtitle: Text(
+                'تلفن: ${v['phone']} | کد ملی: ${v['national_id']}'
+                '${'${v['tags'] ?? ''}'.trim().isEmpty ? '' : ' | برچسب‌ها: ${v['tags']}'}'
+                '${'${v['note'] ?? ''}'.trim().isEmpty ? '' : '\nیادداشت: ${v['note']}'}',
+                style: const TextStyle(fontSize: 12, height: 1.5),
+              ),
+              isThreeLine:
+                  '${v['note'] ?? ''}'.trim().isNotEmpty ||
+                      '${v['tags'] ?? ''}'.trim().isNotEmpty,
               trailing: Wrap(children: [
+                IconButton(
+                  tooltip: 'چاپ PDF',
+                  icon: const Icon(Icons.picture_as_pdf, size: 19),
+                  onPressed: () async {
+                    await ListPrintService.printList(
+                      context,
+                      title: 'مشخصات فروشنده — ${v['name']}',
+                      fileName: 'vendor_${v['id']}',
+                      columns: ['مورد', 'مقدار'],
+                      rows: [
+                        ['نام', '${v['name']}'],
+                        ['تلفن', '${v['phone']}'],
+                        ['کد ملی / شناسه', '${v['national_id']}'],
+                        ['برچسب‌ها', '${v['tags'] ?? ''}'],
+                        ['یادداشت', '${v['note'] ?? ''}'],
+                      ],
+                    );
+                  },
+                ),
                 IconButton(
                   icon: const Icon(Icons.edit, size: 18),
                   onPressed: () => _vendorDialog(v),
@@ -440,8 +532,40 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
                   onPressed: () async {
                     if (!PermGuard.delete(context, AppSession.I, 'page.settings',
                         sectionLabel: 'حذف فروشنده')) return;
-                    await AccountingRepo.deleteVendor(v['id'] as int);
-                    _load();
+                    // هشدار دومرحله‌ای (قاعده ۹)
+                    final okc = await showDialog<bool>(
+                      context: context,
+                      builder: (ctx) => Directionality(
+                        textDirection: TextDirection.rtl,
+                        child: AlertDialog(
+                          title: const Text('حذف فروشنده'),
+                          content: Text(
+                              '«${v['name']}» حذف شود؟ این عمل قابل بازگشت نیست.'),
+                          actions: [
+                            TextButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('انصراف')),
+                            FilledButton(
+                                style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.red),
+                                onPressed: () => Navigator.pop(ctx, true),
+                                child: const Text('حذف')),
+                          ],
+                        ),
+                      ),
+                    );
+                    if (okc != true) return;
+                    final done =
+                        await AccountingRepo.deleteVendorIfNoDocs(v['id'] as int);
+                    if (!mounted) return;
+                    if (!done) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                          content: Text(
+                              'این فروشنده دارای فاکتور خرید است و حذف نشد.'),
+                          backgroundColor: Colors.orange));
+                    } else {
+                      _load();
+                    }
                   },
                 ),
               ]),
@@ -451,12 +575,109 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
     ]);
   }
 
+  // ── سربرگ برچسب‌ها (v3.6.5 — آیتم ۲) ──
+  Widget _labelsTab() {
+    final scope = labelScopes[labelScope];
+    final rows =
+        labelRows.where((r) => r['scope'] == scope).toList();
+    return Column(children: [
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: Wrap(spacing: 6, children: [
+          for (var i = 0; i < labelScopes.length; i++)
+            ChoiceChip(
+              label: Text(labelScopeLabels[labelScopes[i]]!),
+              selected: labelScope == i,
+              onSelected: (_) => setState(() => labelScope = i),
+            ),
+          const SizedBox(width: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.add, size: 16),
+            label: Text(
+                'برچسب جدید برای ${labelScopeLabels[scope]}'),
+            onPressed: () => _textDialog(
+                'برچسب جدید — ${labelScopeLabels[scope]}',
+                'عنوان برچسب', '', (v) async {
+              await AccountingRepo.addLabel(v, scope);
+            }),
+          ),
+        ]),
+      ),
+      Expanded(
+        child: rows.isEmpty
+            ? const Center(
+                child: Text('برچسبی ثبت نشده — دکمه «برچسب جدید» را بزنید',
+                    style: TextStyle(color: Colors.grey)))
+            : ListView(children: [
+                for (final r in rows)
+                  ListTile(
+                    leading: const Icon(Icons.label_outline, size: 20),
+                    title: Text('${r['title']}'),
+                    trailing: Wrap(children: [
+                      IconButton(
+                        tooltip: 'ویرایش',
+                        icon: const Icon(Icons.edit, size: 18),
+                        onPressed: () => _textDialog(
+                            'ویرایش برچسب', 'عنوان برچسب', '${r['title']}',
+                            (v) async =>
+                                AccountingRepo.updateLabel(r['id'] as int, v)),
+                      ),
+                      IconButton(
+                        tooltip: 'حذف',
+                        icon: const Icon(Icons.delete_outline, size: 19),
+                        onPressed: () async {
+                          if (!PermGuard.delete(
+                              context, AppSession.I, 'page.settings',
+                              sectionLabel: 'حذف برچسب')) return;
+                          // هشدار دومرحله‌ای — حذف برچسب از اسناد حذف نمی‌شود،
+                          // فقط از فهرست مدیریت؛ روی متن ثبت‌شده اثری ندارد
+                          final okc = await showDialog<bool>(
+                            context: context,
+                            builder: (ctx) => Directionality(
+                              textDirection: TextDirection.rtl,
+                              child: AlertDialog(
+                                title: const Text('حذف برچسب'),
+                                content: Text(
+                                    'برچسب «${r['title']}» از فهرست مدیریت حذف شود؟\n'
+                                    'متن برچسبِ ثبت‌شده روی رکوردها دست‌نخورده می‌ماند.'),
+                                actions: [
+                                  TextButton(
+                                      onPressed: () => Navigator.pop(ctx, false),
+                                      child: const Text('انصراف')),
+                                  FilledButton(
+                                      style: FilledButton.styleFrom(
+                                          backgroundColor: Colors.red),
+                                      onPressed: () => Navigator.pop(ctx, true),
+                                      child: const Text('حذف')),
+                                ],
+                              ),
+                            ),
+                          );
+                          if (okc != true) return;
+                          await AccountingRepo.deleteLabel(r['id'] as int);
+                          _load();
+                        },
+                      ),
+                    ]),
+                  ),
+              ]),
+      ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     if (loading) {
       return const Center(child: CircularProgressIndicator());
     }
-    const tabs = ['انبارها', 'صندوق‌ها', 'حساب‌های بانکی', 'واحدها', 'فروشندگان'];
+    const tabs = [
+      'انبارها',
+      'صندوق‌ها',
+      'حساب‌های بانکی',
+      'واحدها',
+      'فروشندگان',
+      'برچسب‌ها',
+    ];
     return Padding(
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -482,6 +703,7 @@ class _DefinitionsPageState extends State<DefinitionsPage> {
           _banksTab(),
           _unitsTab(),
           _vendorsTab(),
+          _labelsTab(),
         ][tab]),
       ]),
     );

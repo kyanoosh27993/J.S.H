@@ -239,6 +239,8 @@ class PrintFormService {
       '{code}': 'کد سفارش',
       '{device_model}': 'مدل دستگاه',
       '{serial}': 'شماره سریال / IMEI',
+      // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا در همه قالب‌ها
+      '{due_datetime}': 'تاریخ و ساعت تحویل کالا',
       '{total}': 'مبلغ کل',
       '{discount}': 'تخفیف',
       '{net}': 'مبلغ نهایی',
@@ -257,6 +259,8 @@ class PrintFormService {
       '{code}': 'کد سفارش',
       '{device_model}': 'مدل دستگاه',
       '{serial}': 'شماره سریال / IMEI',
+      // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا در همه قالب‌ها
+      '{due_datetime}': 'تاریخ و ساعت تحویل کالا',
       '{total}': 'مبلغ کل',
       '{discount}': 'تخفیف',
       '{net}': 'مبلغ نهایی',
@@ -269,6 +273,8 @@ class PrintFormService {
       '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
       '{p_number}': 'شماره فاکتور خرید',
       '{p_date}': 'تاریخ خرید',
+      // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا
+      '{p_datetime}': 'تاریخ و ساعت تحویل کالا',
       '{vendor_name}': 'فروشنده',
       '{p_total}': 'مبلغ کل خرید',
       '{p_discount}': 'تخفیف',
@@ -284,6 +290,8 @@ class PrintFormService {
       '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
       '{p_number}': 'شماره فاکتور خرید',
       '{p_date}': 'تاریخ خرید',
+      // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا
+      '{p_datetime}': 'تاریخ و ساعت تحویل کالا',
       '{vendor_name}': 'فروشنده',
       '{p_total}': 'مبلغ کل خرید',
       '{p_discount}': 'تخفیف',
@@ -300,6 +308,8 @@ class PrintFormService {
       '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
       '{r_number}': 'شماره سند برگشت',
       '{r_date}': 'تاریخ برگشت',
+      // v3.6.5 (آیتم ۵) — تحویل کالا در برگشت از سفارش مرجع
+      '{due_datetime}': 'تاریخ و ساعت تحویل کالا (سفارش مرجع)',
       '{customer_name}': 'نام مشتری',
       '{phone}': 'تلفن مشتری',
       '{invoice_number}': 'شماره فاکتور مرجع',
@@ -319,6 +329,8 @@ class PrintFormService {
       '{shop_phone}': 'تلفن فروشگاه (سربرگ)',
       '{r_number}': 'شماره سند برگشت',
       '{r_date}': 'تاریخ برگشت',
+      // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل/بازگشت کالا
+      '{r_datetime}': 'تاریخ و ساعت تحویل کالا (برگشت)',
       '{vendor_name}': 'فروشنده',
       '{invoice_number}': 'شماره فاکتور خرید مرجع',
       '{reason}': 'دلیل برگشت',
@@ -464,10 +476,13 @@ class PrintFormService {
             x: 55, y: 23, w: 42, h: 4),
         lb('lfield', label: 'تاریخ', value: '{p_date}',
             x: 4, y: 23, w: 42, h: 4),
+        // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا
+        lb('lfield', label: 'تاریخ و ساعت تحویل کالا', value: '{p_datetime}',
+            x: 4, y: 31, w: 92, h: 4, fontSize: 9),
         lb('lfield', label: 'فروشنده', value: '{vendor_name}',
             x: 4, y: 27, w: 92, h: 4),
         // جدول اقلام — ستون نوع: انبار مقصد
-        lb('items_table', x: 4, y: 33, w: 92, h: 30, fontSize: 10)
+        lb('items_table', x: 4, y: 35.5, w: 92, h: 27.5, fontSize: 10)
           ..columns = 'desc,qty,price,total,type'
           ..tableTitle = 'اقلام خرید',
         // جمع‌ها
@@ -512,7 +527,10 @@ class PrintFormService {
             x: 4, y: 31, w: 48, h: 4),
         lb('lfield', label: 'کد سفارش', value: '{order_code}',
             x: 55, y: 31, w: 42, h: 4),
-        lb('items_table', x: 4, y: 36, w: 92, h: 26, fontSize: 10)
+        // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا
+        lb('lfield', label: 'تاریخ و ساعت تحویل کالا', value: '{due_datetime}',
+            x: 4, y: 34.9, w: 92, h: 3.8, fontSize: 9),
+        lb('items_table', x: 4, y: 39.5, w: 92, h: 23, fontSize: 10)
           ..columns = 'desc,qty,price,total'
           ..tableTitle = 'اقلام برگشتی',
         lb('lfield', label: 'دلیل برگشت', value: '{reason}',
@@ -559,7 +577,10 @@ class PrintFormService {
             x: 4, y: 27, w: 92, h: 4),
         lb('lfield', label: 'فاکتور خرید مرجع', value: '{invoice_number}',
             x: 4, y: 31, w: 92, h: 4),
-        lb('items_table', x: 4, y: 36, w: 92, h: 26, fontSize: 10)
+        // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل/بازگشت کالا
+        lb('lfield', label: 'تاریخ و ساعت تحویل کالا', value: '{r_datetime}',
+            x: 4, y: 34.9, w: 92, h: 3.8, fontSize: 9),
+        lb('items_table', x: 4, y: 39.5, w: 92, h: 23, fontSize: 10)
           ..columns = 'desc,qty,price,total'
           ..tableTitle = 'اقلام برگشتی',
         lb('lfield', label: 'دلیل برگشت', value: '{reason}',
@@ -702,14 +723,17 @@ class PrintFormService {
             x: 4, y: 18.8, w: 92, h: 3.6, fontSize: 9.5),
         lb('text', value: 'اقلام تحویل شده به مشتری:',
             x: 4, y: 23.5, w: 60, h: 4, bold: true, fontSize: 11),
-        lb('checklist', x: 8, y: 28.2, w: 84, h: 4.5, fontSize: 9),
+        // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا در فرم تحویل
+        lb('lfield', label: 'تاریخ و ساعت تحویل کالا', value: '{due_datetime}',
+            x: 4, y: 28.1, w: 92, h: 3.4, fontSize: 9),
+        lb('checklist', x: 8, y: 31.9, w: 84, h: 4.5, fontSize: 9),
         lb('text',
             value: 'اینجانب آقای / خانم {customer_name} به شماره / شناسه ملی '
                 '{national_id} در صورت بروز هرگونه مشکل و خاموش شدن گوشی خود '
                 'نسبت به این فروشگاه هیچگونه ادعایی ندارم .',
-            x: 4, y: 34, w: 92, h: 9, fontSize: 10.5),
-        lb('sign_customer', x: 66, y: 44, w: 26, h: 6.5),
-        lb('text', value: 'امضای مشتری', x: 66, y: 51, w: 26, h: 3,
+            x: 4, y: 36.8, w: 92, h: 9, fontSize: 10.5),
+        lb('sign_customer', x: 66, y: 46.8, w: 26, h: 6.5),
+        lb('text', value: 'امضای مشتری', x: 66, y: 53.8, w: 26, h: 3,
             fontSize: 9.5),
         lb('text',
             value: 'اینجانب آقای / خانم {customer_name} به شماره / شناسه ملی '
@@ -749,7 +773,10 @@ class PrintFormService {
             x: 51, y: 30.9, w: 45, h: 3.4),
         lb('lfield', label: 'شماره سریال', value: '{serial}',
             x: 4, y: 30.9, w: 45, h: 3.4),
-        lb('items_table', x: 4, y: 35, w: 92, h: 27, fontSize: 8.5)
+        // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا در فاکتور فروش
+        lb('lfield', label: 'تاریخ و ساعت تحویل کالا', value: '{due_datetime}',
+            x: 4, y: 34.4, w: 92, h: 3.4, fontSize: 8.5),
+        lb('items_table', x: 4, y: 38.5, w: 92, h: 24, fontSize: 8.5)
           ..columns = 'desc,qty,price,total'
           ..tableTitle = 'اقلام',
         lb('totals', x: 4, y: 63.5, w: 58, h: finalInvoice ? 15 : 10.5,
@@ -1605,6 +1632,10 @@ class PrintFormService {
         .fold<int>(0, (s, h) => s + ((h['amount'] ?? 0) as num).toInt());
     final remaining = total - disc - paid;
     final date = DateTime.tryParse('${inv['date']}') ?? DateTime.now();
+    // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا (زمان ثبت فاکتور خرید)
+    final createdAt = DateTime.tryParse('${inv['created_at'] ?? ''}') ?? date;
+    final pDateTime =
+        '${shamsiDate(date)} — ${toPersianDigits('${createdAt.hour.toString().padLeft(2, '0')}:${createdAt.minute.toString().padLeft(2, '0')}')}';
     final shopMap = await ShopSettingsService.applyLetterhead(shop);
     return {
       '{shop_name}': shopMap['name'] ?? '',
@@ -1613,6 +1644,7 @@ class PrintFormService {
       '{shop_phone}': shopMap['phone'] ?? '',
       '{p_number}': '${inv['number'] ?? ''}',
       '{p_date}': shamsiDate(date),
+      '{p_datetime}': pDateTime,
       '{vendor_name}': '${inv['vendor_name'] ?? ''}',
       '{p_total}': moneyToman(total),
       '{p_discount}': disc > 0 ? moneyToman(disc) : '—',
@@ -1665,12 +1697,19 @@ class PrintFormService {
     final tax = (taxable * taxPercent) ~/ 100;
     final remaining = (taxable + tax - paid).clamp(0, 1 << 62);
     final issued = DateTime.tryParse((inv['issued_at'] ?? '') as String);
+    // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا از سفارش مرجع
+    final dueDateTime = ticket.dueUnknown
+        ? 'بعد از بررسی دستگاه به مشتری اعلام می گردد'
+        : '${shamsiDate(ticket.dueDate)} — ${toPersianDigits(ticket.dueTime)}';
     final shopMap = await ShopSettingsService.applyLetterhead(shop);
     final ein = await SettingsRepo.get('shop_ein', '');
     return {
       '{invoice_number}': (inv['number'] ?? '') as String,
       '{invoice_date}':
           issued == null ? '' : shamsiDate(issued),
+      // v3.6.5 (آیتم ۵) — تحویل کالا
+      '{due_datetime}': dueDateTime,
+      '{due_date}': shamsiDate(ticket.dueDate),
       '{customer_name}': customer.name,
       '{phone}': customer.phone,
       '{national_id}': customer.nationalId,
@@ -1706,6 +1745,13 @@ class PrintFormService {
         await SettingsRepo.all());
     final kind = refundKindFa('${r['refund_kind'] ?? 'credit'}');
     final fish = '${r['fish_no'] ?? ''}';
+    // v3.6.5 (آیتم ۵) — تحویل کالا از سفارش مرجع
+    final t = doc.ticket;
+    final dueDateTime = (t == null)
+        ? ''
+        : (t.dueUnknown
+            ? 'بعد از بررسی دستگاه به مشتری اعلام می گردد'
+            : '${shamsiDate(t.dueDate)} — ${toPersianDigits(t.dueTime)}');
     return {
       '{shop_name}': shopMap['name'] ?? '',
       '{shop_address}': shopMap['address'] ?? '',
@@ -1713,6 +1759,7 @@ class PrintFormService {
       '{shop_phone}': shopMap['phone'] ?? '',
       '{r_number}': '${r['number'] ?? ''}',
       '{r_date}': shamsiDate(DateTime.tryParse('${r['date']}') ?? DateTime.now()),
+      '{due_datetime}': dueDateTime,
       '{customer_name}': doc.customer?.name ?? '${r['customer_name'] ?? ''}',
       '{phone}': doc.customer?.phone ?? '',
       '{invoice_number}': doc.invoiceNumber,
@@ -1735,13 +1782,19 @@ class PrintFormService {
         await SettingsRepo.all());
     final kind = refundKindFa('${r['refund_kind'] ?? 'credit'}', purchase: true);
     final fish = '${r['fish_no'] ?? ''}';
+    // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل/بازگشت کالا (زمان ثبت برگشت)
+    final rDate = DateTime.tryParse('${r['date']}') ?? DateTime.now();
+    final rCreated = DateTime.tryParse('${r['created_at'] ?? ''}') ?? rDate;
+    final rDateTime =
+        '${shamsiDate(rDate)} — ${toPersianDigits('${rCreated.hour.toString().padLeft(2, '0')}:${rCreated.minute.toString().padLeft(2, '0')}')}';
     return {
       '{shop_name}': shopMap['name'] ?? '',
       '{shop_address}': shopMap['address'] ?? '',
       '{shop_mobile}': shopMap['mobile'] ?? '',
       '{shop_phone}': shopMap['phone'] ?? '',
       '{r_number}': '${r['number'] ?? ''}',
-      '{r_date}': shamsiDate(DateTime.tryParse('${r['date']}') ?? DateTime.now()),
+      '{r_date}': shamsiDate(rDate),
+      '{r_datetime}': rDateTime,
       '{vendor_name}': '${r['vendor_name'] ?? ''}',
       '{invoice_number}': doc.invoiceNumber,
       '{reason}': '${r['reason'] ?? ''}',

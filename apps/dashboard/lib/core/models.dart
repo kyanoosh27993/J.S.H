@@ -9,6 +9,8 @@ class Customer {
   String phone;
   String address;
   String tag;
+  // v3.6.5 — برچسب‌های چندگانه (متن جدا با «،» — ستون tags)
+  String tags;
   String note;
   String createdAt;
 
@@ -20,6 +22,7 @@ class Customer {
     this.phone = '',
     this.address = '',
     this.tag = '',
+    this.tags = '',
     this.note = '',
     String? createdAt,
   }) : createdAt = createdAt ?? DateTime.now().toIso8601String();
@@ -32,6 +35,7 @@ class Customer {
         phone: (m['phone'] ?? '') as String,
         address: (m['address'] ?? '') as String,
         tag: (m['tag'] ?? '') as String,
+        tags: (m['tags'] ?? '') as String,
         note: (m['note'] ?? '') as String,
         createdAt: (m['created_at'] ?? '') as String,
       );
@@ -44,6 +48,7 @@ class Customer {
         'phone': phone,
         'address': address,
         'tag': tag,
+        'tags': tags,
         'note': note,
         'created_at': createdAt,
       };
@@ -102,6 +107,8 @@ class Ticket {
   List<String> accessories;
   bool termsAccepted;
   String signaturePath;
+  // v3.6.5 — نحوه اخذ امضای مشتری: '' خالی | image عکس | stylus قلم لمسی | fingerprint اثر انگشت
+  String signatureKind;
   String createdAt;
   String updatedAt;
 
@@ -135,6 +142,7 @@ class Ticket {
     List<String>? accessories,
     this.termsAccepted = false,
     this.signaturePath = '',
+    this.signatureKind = '',
     this.createdBy,
     this.assignedTo,
     this.assignedBy,
@@ -163,6 +171,7 @@ class Ticket {
         accessories: _parseAccessories((m['accessories'] ?? '[]') as String),
         termsAccepted: ((m['terms_accepted'] ?? 0) as int) == 1,
         signaturePath: (m['signature_path'] ?? '') as String,
+        signatureKind: (m['signature_kind'] ?? '') as String,
         createdBy: m['created_by'] as int?,
         assignedTo: m['assigned_to'] as int?,
         assignedBy: m['assigned_by'] as int?,
@@ -206,6 +215,7 @@ class Ticket {
         'accessories': accessoriesJson,
         'terms_accepted': termsAccepted ? 1 : 0,
         'signature_path': signaturePath,
+        'signature_kind': signatureKind,
         if (createdBy != null) 'created_by': createdBy,
         if (assignedTo != null) 'assigned_to': assignedTo,
         if (assignedBy != null) 'assigned_by': assignedBy,

@@ -46,6 +46,7 @@ import '../accounting/cash_ops_page.dart';
 import '../accounting/reports_page.dart';
 import '../accounting/purchase_page.dart';
 import '../accounting/warehouse_reports_page.dart';
+import '../accounting/stock_page.dart'; // v3.6.5 — موجودی انبار (آیتم ۷)
 import '../accounting/parts_page.dart';
 import '../reports/report_builder_page.dart';
 import '../reports/logfile_page.dart';
@@ -451,7 +452,22 @@ class _MainShellState extends State<MainShell> {
         permKey: 'page.cashbox',
         rbacKey: 'cashops',
         sections: ['فاکتورهای باز خرید', 'فاکتورهای باز فروش', 'ثبت عملیات مالی']),
-    _NavItem(Icons.inventory_2_rounded, 'عملیات انبار',
+    _NavItem(Icons.category_rounded, 'تعاریف پایه',
+        permKey: 'page.settings',
+        rbacKey: 'definitions',
+        sections: ['انبارها', 'صندوق‌ها', 'حساب‌های بانکی', 'واحدها', 'فروشندگان', 'برچسب‌ها']),
+    // ═══ v3.6.5 — آیتم ۷: بخش مستقل «انبار» با دسترسی یک‌کلیکی ═══
+    // «لیست کالاها» و «تعریف کالا» و «موجودی انبار» و «گزارشات انبار»
+    // هر کدام آیتم مستقل منو هستند (قبلاً کالاها در سایدبار ویندوز اصلاً دیده نمی‌شد)
+    _NavItem(Icons.inventory_rounded, 'کالاها',
+        permKey: 'page.orders',
+        rbacKey: 'parts',
+        sections: ['لیست کالاها', 'تعریف کالا', 'ویرایش/حذف', 'خروجی اکسل']),
+    _NavItem(Icons.warehouse_rounded, 'موجودی انبار',
+        permKey: 'page.orders',
+        rbacKey: 'whreports',
+        sections: ['موجودی به تفکیک انبار', 'موجودی ریالی', 'چاپ/اکسل']),
+    _NavItem(Icons.inventory_2_rounded, 'گزارشات انبار',
         permKey: 'page.orders',
         rbacKey: 'whreports',
         sections: [
@@ -464,16 +480,6 @@ class _MainShellState extends State<MainShell> {
           'گارانتی‌دارها',
           'نقطه سفارش',
         ]),
-    _NavItem(Icons.category_rounded, 'تعاریف پایه',
-        permKey: 'page.settings',
-        rbacKey: 'definitions',
-        sections: ['انبارها', 'صندوق‌ها', 'حساب‌های بانکی', 'واحدها', 'فروشندگان']),
-    // v2.3 — تعریف کالا از داخل برنامه (مورد ۱۵ گزارش کاربر)
-    _NavItem(Icons.inventory_rounded, 'کالاها',
-        permKey: 'page.orders',
-        rbacKey: 'parts',
-        sections: ['تعریف کالا', 'موجودی به تفکیک انبار', 'خروجی اکسل']),
-    // v2.3 — گزارش‌ساز (قابلیت‌های سبک Crystal Reports — مورد ۳)
     _NavItem(Icons.query_stats_rounded, 'گزارش‌ساز',
         permKey: 'page.invoices',
         rbacKey: 'reportbuilder',
@@ -504,15 +510,17 @@ class _MainShellState extends State<MainShell> {
   static const Map<String, Set<String>> _groupLabels = {
     'ثبت و عملیات': {
       'پذیرش', 'سفارشات', 'کارتابل', 'فاکتورها', 'صندوق', 'گارانتی',
-      'فاکتور خرید', 'عملیات صندوق', 'عملیات انبار',
+      'فاکتور خرید', 'عملیات صندوق',
     },
+    // v3.6.5 — آیتم ۷: گروه مستقل انبار (کالاها قبلاً یتیم بود و در ریل ویندوز دیده نمی‌شد)
+    'انبار': {'کالاها', 'موجودی انبار', 'گزارشات انبار'},
     'تعاریف پایه': {
       'مشتریان', 'کاربران', 'تنظیمات', 'تم و ظاهر', 'فرم‌ها و چاپ',
       'تعاریف پایه',
     },
     'گزارش‌ها و ابزارها': {
       'خانه', 'گزارش فعالیت‌ها', 'دفتر حساب', 'بدهکاران و بستانکاران',
-      'سود و زیان', 'پشتیبانی',
+      'سود و زیان', 'گزارش‌ساز', 'LOGFILE', 'پشتیبانی',
     },
     'دستیار': {'تقویم', 'یادآوری‌ها', 'دستیار'},
     'پشتیبان‌گیری': {'دیتابیس'},
@@ -530,6 +538,7 @@ class _MainShellState extends State<MainShell> {
   }
   static const Map<String, IconData> _groupIcons = {
     'ثبت و عملیات': Icons.receipt_long_rounded,
+    'انبار': Icons.inventory_2_rounded,
     'تعاریف پایه': Icons.category_rounded,
     'گزارش‌ها و ابزارها': Icons.insert_chart_rounded,
     'دستیار': Icons.auto_awesome_rounded,
@@ -1461,8 +1470,10 @@ class _MainShellState extends State<MainShell> {
         return const PurchasePage();
       case 'عملیات صندوق':
         return const CashOpsPage();
-      case 'عملیات انبار':
+      case 'گزارشات انبار': // v3.6.5 — قبلاً «عملیات انبار» در گروه ثبت و عملیات بود
         return const WarehouseReportsPage();
+      case 'موجودی انبار': // v3.6.5 — آیتم ۷: دسترسی یک‌کلیکی موجودی
+        return const StockPage();
       case 'تعاریف پایه':
         return const DefinitionsPage();
       case 'کالاها':

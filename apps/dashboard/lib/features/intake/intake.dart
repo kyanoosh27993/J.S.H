@@ -32,6 +32,7 @@ import '../../core/services/sync_service.dart';
 import '../../core/services/app_session.dart';
 import '../../shared/widgets/perm.dart';
 import '../../core/services/attach_service.dart';
+import '../../core/services/customer_signature_service.dart'; // v3.6.5 — امضای مشتری
 import '../../core/services/reminder_service.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/utils.dart';
@@ -225,6 +226,16 @@ class _IntakePageState extends State<IntakePage> {
     );
     final tid = await TicketRepo.insert(ticket);
     ticket.id = tid;
+
+    // v3.6.5 (آیتم ۴) — اخذ امضای مشتری بلافاصله پس از ثبت پذیرش:
+    // کاربر نحوه اخذ را تعیین می‌کند: خالی (دستی بعد از چاپ) / عکس /
+    // قلم لمسی / اثر انگشت — نتیجه روی تیکت ذخیره و در همه چاپ‌ها استفاده می‌شود
+    try {
+      await CustomerSignatureService.showCaptureSheet(
+        context,
+        ticketId: tid,
+      );
+    } catch (_) {}
 
     // ۴) بیعانه — با ثبت کاربر وصول‌کننده (بند ۸)
     if (_depositVal > 0) {

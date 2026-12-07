@@ -57,17 +57,47 @@ class CustomerRepo {
     final db = await Db.instance();
     final like = '%$q%';
     // بند ۱۰ — جستجو در همه فیلدهای مهم مشتری
+    // v3.6.5 — برچسب‌های چندگانه (tags) و یادداشت (note) هم جستجو می‌شوند
     final rows = await db.query(
       'customers',
       where: q.isEmpty
           ? null
           : 'name LIKE ? OR phone LIKE ? OR national_id LIKE ? OR '
-              'father_name LIKE ? OR tag LIKE ? OR address LIKE ?',
-      whereArgs: q.isEmpty ? null : [like, like, like, like, like, like],
+              'father_name LIKE ? OR tag LIKE ? OR tags LIKE ? OR '
+              'address LIKE ? OR note LIKE ?',
+      whereArgs: q.isEmpty
+          ? null
+          : [like, like, like, like, like, like, like, like],
       orderBy: 'id DESC',
       limit: 200,
     );
     return rows.map(Customer.fromMap).toList();
+  }
+
+  /// شمارش اسناد وابسته به مشتری (سفارش/فاکتور/پرداخت/گارانتی)
+  static Future<int> docCountOf(int customerId) async {
+    final db = await Db.instance();
+    final rows = await db.rawQuery('''
+      SELECT
+        (SELECT COUNT(*) FROM tickets WHERE customer_id = ?) +
+        (SELECT COUNT(*) FROM invoices i
+          JOIN tickets t2 ON i.ticket_id = t2.id
+          WHERE t2.customer_id = ?) AS n
+    ''', [customerId, customerId]);
+    return (rows.first['n'] ?? 0) as int;
+  }
+
+  /// v3.6.5 — حذف مشتری (آیتم ۳)
+  /// مشتریِ دارای سند حذف نمی‌شود (فورس‌کی قدم‌ها FK دارد) — خطای روشن
+  /// برمی‌گردد تا پیام روشن نمایش داده شود؛ مشتری بدون سند حذف می‌شود.
+  static Future<bool> deleteIfNoDocs(int customerId) async {
+    final db = await Db.instance();
+    final docs = await docCountOf(customerId);
+    if (docs > 0) return false;
+    // دستگاه‌ها هم فرزند مشتری هستند — حذف آبشاری دستی قبل از والد
+    await db.delete('devices', where: 'customer_id = ?', whereArgs: [customerId]);
+    await db.delete('customers', where: 'id = ?', whereArgs: [customerId]);
+    return true;
   }
 
   static Future<Customer?> byId(int id) async {
@@ -117,6 +147,22 @@ class TicketRepo {
     t.updatedAt = DateTime.now().toIso8601String();
     final db = await Db.instance();
     await db.update('tickets', t.toMap(), where: 'id = ?', whereArgs: [t.id]);
+  }
+
+  /// v3.6.5 — ثبت امضای مشتری روی پذیرش (آیتم ۴)
+  /// kind: '' خالی | image عکس | stylus قلم لمسی | fingerprint اثر انگشت
+  static Future<void> updateSignature(int id, String path, String kind) async {
+    final db = await Db.instance();
+    await db.update(
+      'tickets',
+      {
+        'signature_path': path,
+        'signature_kind': kind,
+        'updated_at': DateTime.now().toIso8601String(),
+      },
+      where: 'id = ?',
+      whereArgs: [id],
+    );
   }
 
   /// حذف کامل سفارش با وابستگی‌ها
@@ -310,9 +356,19 @@ class UserRepo {
       'display_name',
       'role',
       'is_active',
+      'tags',
       'created_at',
       'updated_at',
     ], orderBy: 'id ASC');
+  }
+
+  /// v3.6.5 (آیتم ۲) — ثبت برچسب‌های کاربر/همکار (متن جدا با «،»)
+  static Future<void> setTags(int id, List<String> tags) async {
+    final db = await Db.instance();
+    await db.update('users', {
+      'tags': tags.join('، '),
+      'updated_at': DateTime.now().toIso8601String(),
+    }, where: 'id = ?', whereArgs: [id]);
   }
 
   static Future<Map<String, Object?>?> byUsernameRow(String username) async {

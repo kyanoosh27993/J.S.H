@@ -185,3 +185,219 @@ class SearchablePickField extends StatelessWidget {
     );
   }
 }
+
+// ═══ v3.6.5 — انتخابگر چندگانه برچسب‌ها (آیتم ۲) ═══
+
+/// دیالوگ انتخاب چندگانه با جستجو + افزودن برچسب جدید در لحظه
+/// خروجی: فهرست مقادیر انتخاب‌شده یا null (انصراف)
+Future<List<String>?> showMultiPickDialog(
+  BuildContext context, {
+  required String title,
+  required List<String> options,
+  List<String> initial = const [],
+  String searchHint = 'جستجوی برچسب…',
+  Future<void> Function(String title)? onAddNew,
+}) {
+  return showDialog<List<String>>(
+    context: context,
+    builder: (ctx) => _MultiPickDialog(
+      title: title,
+      options: options,
+      initial: initial,
+      searchHint: searchHint,
+      onAddNew: onAddNew,
+    ),
+  );
+}
+
+class _MultiPickDialog extends StatefulWidget {
+  final String title;
+  final List<String> options;
+  final List<String> initial;
+  final String searchHint;
+  final Future<void> Function(String title)? onAddNew;
+  const _MultiPickDialog({
+    required this.title,
+    required this.options,
+    required this.initial,
+    required this.searchHint,
+    this.onAddNew,
+  });
+  @override
+  State<_MultiPickDialog> createState() => _MultiPickDialogState();
+}
+
+class _MultiPickDialogState extends State<_MultiPickDialog> {
+  String query = '';
+  late List<String> selected;
+  late List<String> options;
+
+  @override
+  void initState() {
+    super.initState();
+    options = [...widget.options];
+    selected = [...widget.initial];
+  }
+
+  List<String> get _filtered {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return options;
+    return options.where((o) => o.toLowerCase().contains(q)).toList();
+  }
+
+  Future<void> _addNew() async {
+    final t = query.trim();
+    if (t.isEmpty) return;
+    setState(() {
+      if (!options.contains(t)) options.add(t);
+      if (!selected.contains(t)) selected.add(t);
+      query = '';
+    });
+    if (widget.onAddNew != null) {
+      try {
+        await widget.onAddNew!(t);
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _filtered;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: Text(widget.title),
+        content: SizedBox(
+          width: 440,
+          height: 440,
+          child: Column(
+            children: [
+              TextField(
+                autofocus: true,
+                onChanged: (v) => setState(() => query = v),
+                onSubmitted: (_) => _addNew(),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  hintText: widget.searchHint,
+                  isDense: true,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerRight,
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final s in selected)
+                      InputChip(
+                        label: Text(s, style: const TextStyle(fontSize: 12)),
+                        deleteIcon: const Icon(Icons.close, size: 16),
+                        onDeleted: () =>
+                            setState(() => selected.remove(s)),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+              Expanded(
+                child: list.isEmpty
+                    ? Center(
+                        child: Text(
+                            query.trim().isEmpty
+                                ? 'برچسبی ثبت نشده — در کادر بالا بنویسید و Enter بزنید'
+                                : 'برچسبی یافت نشد — برای افزودن Enter بزنید',
+                            style: const TextStyle(color: Colors.grey)),
+                      )
+                    : ListView.builder(
+                        itemCount: list.length,
+                        itemBuilder: (c, i) {
+                          final o = list[i];
+                          final sel = selected.contains(o);
+                          return CheckboxListTile(
+                            dense: true,
+                            value: sel,
+                            title: Text(o, style: const TextStyle(fontSize: 13.5)),
+                            onChanged: (v) => setState(() {
+                              if (v == true) {
+                                selected.add(o);
+                              } else {
+                                selected.remove(o);
+                              }
+                            }),
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('انصراف'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, selected),
+            child: const Text('تایید'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// فیلد فرم برچسب‌های چندگانه — نمایش چیپ‌ها + باز کردن دیالوگ انتخاب
+class LabelsPickField extends StatelessWidget {
+  final String label;
+  final List<String> selected;
+  final VoidCallback onPick;
+  const LabelsPickField({
+    super.key,
+    required this.label,
+    required this.selected,
+    required this.onPick,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onPick,
+      borderRadius: BorderRadius.circular(8),
+      child: InputDecorator(
+        decoration: InputDecoration(
+          labelText: label,
+          border: const OutlineInputBorder(),
+          isDense: true,
+          suffixIcon: const Icon(Icons.label_outline, size: 20),
+        ),
+        child: selected.isEmpty
+            ? Text(
+                '— انتخاب برچسب‌ها (اختیاری) —',
+                style: TextStyle(
+                    fontSize: 13, color: Theme.of(context).hintColor),
+              )
+            : Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final s in selected)
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .primaryContainer
+                            .withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(s, style: const TextStyle(fontSize: 12)),
+                    ),
+                ],
+              ),
+      ),
+    );
+  }
+}

@@ -1,6 +1,7 @@
 /// باز کردن و ساخت پایگاه‌داده SQLite محلی (آفلاین‌محور — F-02)
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -49,9 +50,19 @@ CREATE TABLE IF NOT EXISTS customers (
   phone TEXT DEFAULT '',
   address TEXT DEFAULT '',
   tag TEXT DEFAULT '',
+  tags TEXT DEFAULT '',
   note TEXT DEFAULT '',
   created_at TEXT NOT NULL
 );
+-- v3.6.5 — مدیریت متمرکز برچسب‌ها (مشتری/فروشنده/کاربر/کالا)
+CREATE TABLE IF NOT EXISTS labels (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT 'customer',
+  note TEXT DEFAULT '',
+  created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_labels_scope_title ON labels(scope, title);
 CREATE TABLE IF NOT EXISTS devices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   customer_id INTEGER NOT NULL REFERENCES customers(id),
@@ -77,6 +88,7 @@ CREATE TABLE IF NOT EXISTS tickets (
   accessories TEXT DEFAULT '[]',
   terms_accepted INTEGER DEFAULT 0,
   signature_path TEXT DEFAULT '',
+  signature_kind TEXT DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -309,6 +321,7 @@ CREATE TABLE IF NOT EXISTS users (
   salt TEXT NOT NULL DEFAULT '',
   password_hash TEXT NOT NULL DEFAULT '',
   is_active INTEGER NOT NULL DEFAULT 1,
+  tags TEXT DEFAULT '',
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -343,6 +356,7 @@ CREATE TABLE IF NOT EXISTS vendors (
   name TEXT NOT NULL,
   phone TEXT DEFAULT '',
   national_id TEXT DEFAULT '',
+  tags TEXT DEFAULT '',
   note TEXT DEFAULT '',
   created_at TEXT NOT NULL
 );
@@ -549,6 +563,70 @@ class Db {
   /// صندوق) به ردیف اصلی (کمترین id) منتقل می‌شوند؛ سپس شاخص یکتا ساخته
   /// می‌شود تا دیگر هرگز تکراری‌ای ساخته نشود. هر جمله در گارد خودش —
   /// خطای یکی مانع بقیه نمی‌شود.
+  /// v3.6.5 — بذر و هم‌گامی برچسب‌ها (سازگاری کامل با بک‌آپ نسخه‌های قبلی)
+  /// ۱) برچسب‌های تک‌مقداری قدیمی مشتری (ستون tag) → ستون tags حفظ می‌شود.
+  /// ۲) فهرست مدیریت‌شدهٔ قدیمی «customer_tags» در تنظیمات → جدول labels.
+  /// ۳) برچسب‌های کالا (parts.tags) → جدول labels (scope=part).
+  /// اجرای ایده‌مپوتنت: هر بار فقط مقادیر خالی/ناموجود پر می‌شوند.
+  /// عمومی است تا گارد تست پس از درج داده قدیمی هم بتواند اجرا کند.
+  static Future<void> runLabelSeeds(Database db) async {
+    try {
+      await db.execute(
+          "UPDATE customers SET tags = tag WHERE TRIM(IFNULL(tag,'')) != '' AND TRIM(IFNULL(tags,'')) = ''");
+      final ctRaw =
+          await db.query('settings', where: 'key = ?', whereArgs: ['customer_tags']);
+      if (ctRaw.isNotEmpty) {
+        final dec = jsonDecode(ctRaw.first['value'] as String);
+        if (dec is List) {
+          for (final t in dec) {
+            final s = t.toString().trim();
+            if (s.isEmpty) continue;
+            await db.insert('labels', {
+              'title': s,
+              'scope': 'customer',
+              'note': '',
+              'created_at': DateTime.now().toIso8601String(),
+            }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          }
+        }
+      }
+      // برچسب‌های کالا — مقادیر جدا با ویرگول/«،» به ردیف جدا
+      final ptRows = await db.rawQuery(
+          "SELECT DISTINCT tags FROM parts WHERE TRIM(IFNULL(tags,'')) != ''");
+      for (final r in ptRows) {
+        for (final t in (r['tags'] as String).split(RegExp(r'[,،]'))) {
+          final s = t.trim();
+          if (s.isEmpty) continue;
+          await db.insert('labels', {
+            'title': s,
+            'scope': 'part',
+            'note': '',
+            'created_at': DateTime.now().toIso8601String(),
+          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        }
+      }
+      // برچسب‌های تک‌مقداری ثبت‌شدهٔ قبلی مشتری هم به فهرست مدیریت بیایند
+      final cTagRows = await db.rawQuery(
+          "SELECT DISTINCT TRIM(tag) AS t FROM customers WHERE TRIM(IFNULL(tag,'')) != ''");
+      for (final r in cTagRows) {
+        final s = (r['t'] as String).trim();
+        if (s.isEmpty) continue;
+        await db.insert('labels', {
+          'title': s,
+          'scope': 'customer',
+          'note': '',
+          'created_at': DateTime.now().toIso8601String(),
+        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+      }
+      try {
+        await db.insert('schema_migrations', {
+          'id': '002_labels_seed',
+          'applied_at': DateTime.now().toIso8601String(),
+        });
+      } catch (_) {}
+    } catch (_) {}
+  }
+
   static Future<void> _dedupDefaultSeeds(Database db) async {
     const keptOf = 'SELECT MIN(w2.id) FROM {T} w2 WHERE w2.name = '
         '(SELECT w1.name FROM {T} w1 WHERE w1.id = {REF})';
@@ -604,6 +682,16 @@ class Db {
   static Future<void> _migrate(Database db) async {
     // ستون‌های متنی
     final textCols = <String, List<String>>{
+      // v3.6.5 — ستون برچسب‌های چندگانه (سازگاری بک‌آپ قدیمی: ALTER ایده‌مپوتنت)
+      'customers': [
+        'tags',
+      ],
+      'vendors': [
+        'tags',
+      ],
+      'users': [
+        'tags',
+      ],
       // فاز ۱۰-الف — K-3: برچسب/نقطه سفارش کالا (گزارش برچسب‌ها و نقطه سفارش)
       'parts': [
         'tags',
@@ -615,10 +703,11 @@ class Db {
         'activated_at',
         'last_seen_date',
       ],
-      // فاز ۲ — واگذاری سفارش | فاز ۴ — پترن قفل (بند ۷)
+      // فاز ۲ — واگذاری سفارش | فاز ۴ — پترن قفل (بند ۷) | v3.6.5 — نوع اخذ امضای مشتری
       'tickets': [
         'assigned_at',
         'lock_pattern',
+        'signature_kind',
       ],
       // فاز ۲ — تاریخچه وضعیت با کاربر و دلیل
       'ticket_status_log': [
@@ -667,12 +756,13 @@ class Db {
       // نسخه ۳ — فاز ۴ (بند ۲۶): فلگ sync برای ردیف‌های گوشی
       'customers': ['synced'],
       'devices': ['synced'],
-      'tickets': ['synced'],
       'ticket_items': ['synced', 'user_id'],
       'payments': ['synced', 'op_id', 'user_id', 'dest_kind', 'dest_id', 'dest_name', 'fish_no'],
       'reminders': ['synced'],
       'account_ops': ['synced'],
+      // v3.6.5 — ستون‌های فاز ۲ با فلگ sync ادغام شدند (رفع کلید تکراری)
       'tickets': [
+        'synced',
         'created_by',
         'assigned_to',
         'assigned_by',
@@ -846,6 +936,10 @@ class Db {
       for (final u in ['عدد', 'دستگاه', 'جعبه', 'کیلو', 'گرم', 'متر', 'لیتر']) {
         await db.execute('INSERT OR IGNORE INTO units(name) VALUES(?)', [u]);
       }
+    } catch (_) {}
+
+    try {
+      await runLabelSeeds(db);
     } catch (_) {}
 
     // بند ۱۷ نسخه ۳ — فاکتورهای قدیمی kind='' دارند و در هیچ سربرگی دیده نمی‌شوند

@@ -173,6 +173,8 @@ class EscPosDocService {
         ('کد سفارش', f('{code}')),
         ('مدل', f('{device_model}')),
         ('سریال', f('{serial}')),
+        // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا
+        ('تحویل', f('{due_datetime}')),
       ],
       items: items,
       itemsTitle: 'اقلام فاکتور',
@@ -202,6 +204,8 @@ class EscPosDocService {
       date: f('{p_date}'),
       fields: [
         ('فروشنده', f('{vendor_name}')),
+        // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا
+        ('تحویل', f('{p_datetime}')),
       ],
       items: rows,
       itemsTitle: 'اقلام خرید',
@@ -250,6 +254,8 @@ class EscPosDocService {
         ('تلفن', doc.customer?.phone ?? ''),
         ('فاکتور مرجع', doc.invoiceNumber),
         ('کد سفارش', doc.ticket?.code ?? ''),
+        // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل کالا (سفارش مرجع)
+        if (doc.ticket != null) ('تحویل', _dueDateTimeOf(doc.ticket!)),
         ('دلیل', reason),
         ('روش بازگشت', kind),
         if (kind.contains('نقدی'))
@@ -296,6 +302,8 @@ class EscPosDocService {
       fields: [
         ('فروشنده', vendor),
         ('فاکتور مرجع', doc.invoiceNumber),
+        // v3.6.5 (آیتم ۵) — تاریخ و ساعت تحویل/بازگشت کالا
+        ('تحویل', '${date} ${toPersianDigits(_timeOf(r))}'),
         ('دلیل', reason),
         ('روش بازگشت', kind),
         if (kind.contains('نقدی'))
@@ -309,5 +317,17 @@ class EscPosDocService {
         if ('${r['status'] ?? ''}' == 'cancelled') ('وضعیت', 'ابطال‌شده'),
       ],
     );
+  }
+
+  // v3.6.5 (آیتم ۵) — متن تاریخ و ساعت تحویل از سفارش مرجع
+  static String _dueDateTimeOf(Ticket t) => t.dueUnknown
+      ? 'پس از بررسی اعلام می‌شود'
+      : '${shamsiDate(t.dueDate)} ${toPersianDigits(t.dueTime)}';
+
+  // v3.6.5 (آیتم ۵) — ساعت HH:MM از زمان ثبت ردیف سند
+  static String _timeOf(Map<String, Object?> r) {
+    final d = DateTime.tryParse('${r['created_at'] ?? ''}');
+    if (d == null) return '';
+    return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
   }
 }

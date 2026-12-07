@@ -9,6 +9,8 @@ import '../../core/db/db.dart';
 import '../../core/repos_returns.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/doc_print_service.dart';
+import '../../core/services/print_form_service.dart';
+import '../../core/services/customer_signature_service.dart';
 import '../../core/services/return_print_service.dart';
 import '../../core/services/thermal_printer/escpos_doc_service.dart';
 import '../../core/utils.dart';
@@ -119,6 +121,19 @@ class _SalesReturnTabState extends State<SalesReturnTab> {
       suggestedName: 'sales-return-${r.number}',
       build: (fmt, template) async {
         final doc = await SalesReturnDoc.load(r.id);
+        // v3.6.5 (آیتم ۶) — اولویت فایل ورد ویرایش‌شده کاربر
+        final docx = await DocPrintService.tryDocxRender(
+          formKey: 'sales_return',
+          format: fmt,
+          template: template,
+          dataBuilder: () => PrintFormService.salesReturnData(doc: doc),
+          items: PrintFormService.returnItemsRows(doc.items),
+          itemColumns: const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع', 'واحد'],
+          signatureBytes: doc.ticket == null
+              ? null
+              : await CustomerSignatureService.bytesForTicket(doc.ticket!),
+        );
+        if (docx != null) return docx;
         return DocPrintResult(
             bytes: await ReturnPrintService.buildSalesBytes(doc: doc, format: fmt));
       },
@@ -339,6 +354,16 @@ class _PurchaseReturnTabState extends State<PurchaseReturnTab> {
       suggestedName: 'purchase-return-${r.number}',
       build: (fmt, template) async {
         final doc = await PurchaseReturnDoc.load(r.id);
+        // v3.6.5 (آیتم ۶) — اولویت فایل ورد ویرایش‌شده کاربر
+        final docx = await DocPrintService.tryDocxRender(
+          formKey: 'purchase_return',
+          format: fmt,
+          template: template,
+          dataBuilder: () => PrintFormService.purchaseReturnData(doc: doc),
+          items: PrintFormService.returnItemsRows(doc.items),
+          itemColumns: const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع', 'واحد'],
+        );
+        if (docx != null) return docx;
         return DocPrintResult(
             bytes: await ReturnPrintService.buildPurchaseBytes(
                 doc: doc, format: fmt));

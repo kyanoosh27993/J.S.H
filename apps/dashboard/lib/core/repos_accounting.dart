@@ -20,14 +20,16 @@ class AccountingRepo {
       (await Db.instance()).delete('units', where: 'id=?', whereArgs: [id]);
 
   // ── فروشندگان ──
+  // v3.6.5 — جستجو بر اساس نام/تلفن/کد ملی/برچسب‌ها/یادداشت (درخواست آیتم ۱ و ۲)
   static Future<List<Map<String, Object?>>> vendors({String q = ''}) async {
     final db = await Db.instance();
     if (q.isEmpty) {
       return (await db.query('vendors', orderBy: 'name')).toList();
     }
     return (await db.query('vendors',
-        where: 'name LIKE ? OR phone LIKE ?',
-        whereArgs: ['%$q%', '%$q%'],
+        where: 'name LIKE ? OR phone LIKE ? OR national_id LIKE ? '
+            'OR tags LIKE ? OR note LIKE ?',
+        whereArgs: ['%$q%', '%$q%', '%$q%', '%$q%', '%$q%'],
         orderBy: 'name')).toList();
   }
 
@@ -42,6 +44,52 @@ class AccountingRepo {
 
   static Future<void> deleteVendor(int id) async =>
       (await Db.instance()).delete('vendors', where: 'id=?', whereArgs: [id]);
+
+  /// v3.6.5 — حذف امن فروشنده: فروشنده دارای فاکتور خرید حذف نمی‌شود
+  static Future<bool> deleteVendorIfNoDocs(int id) async {
+    final db = await Db.instance();
+    final rows = await db.query('purchase_invoices',
+        columns: ['COUNT(*) AS n'],
+        where: 'vendor_id = ?',
+        whereArgs: [id]);
+    final n = (rows.first['n'] ?? 0) as int;
+    if (n > 0) return false;
+    await deleteVendor(id);
+    return true;
+  }
+
+  // ── برچسب‌ها (v3.6.5 — آیتم ۲) — جدول متمرکز labels با scope ──
+  // scope: customer | vendor | user | part
+  static Future<List<Map<String, Object?>>> labels({String scope = ''}) async {
+    final db = await Db.instance();
+    if (scope.isEmpty) {
+      return (await db.query('labels', orderBy: 'scope, title')).toList();
+    }
+    return (await db.query('labels',
+        where: 'scope = ?', whereArgs: [scope],
+        orderBy: 'title')).toList();
+  }
+
+  /// همه برچسب‌های ثبت‌شده به‌صورت متن جدا با «،» برای scope مشخص
+  static Future<List<String>> labelTitles(String scope) async =>
+      (await labels(scope: scope)).map((r) => r['title'] as String).toList();
+
+  static Future<int> addLabel(String title, String scope, {String note = ''}) async {
+    final db = await Db.instance();
+    return db.insert('labels', {
+      'title': title.trim(),
+      'scope': scope,
+      'note': note,
+      'created_at': DateTime.now().toIso8601String(),
+    }, conflictAlgorithm: ConflictAlgorithm.ignore);
+  }
+
+  static Future<void> updateLabel(int id, String title, {String note = ''}) async =>
+      (await Db.instance()).update('labels', {'title': title.trim(), 'note': note},
+          where: 'id=?', whereArgs: [id]);
+
+  static Future<void> deleteLabel(int id) async =>
+      (await Db.instance()).delete('labels', where: 'id=?', whereArgs: [id]);
 
   // ── انبارها ──
   static Future<List<Map<String, Object?>>> warehouses() async =>

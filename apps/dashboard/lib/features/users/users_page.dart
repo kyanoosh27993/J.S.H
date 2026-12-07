@@ -11,8 +11,10 @@ import '../../core/services/app_session.dart';
 import 'groups_page.dart';
 import '../../core/services/auth_service.dart';
 import '../../core/repos.dart';
+import '../../core/repos_accounting.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/app_text.dart';
+import '../../shared/widgets/searchable_pick.dart';
 import '../../shared/widgets/shamsi_date_field.dart';
 import '../../shared/widgets/smart_data_table.dart';
 
@@ -348,6 +350,8 @@ class _UserEditDialogState extends State<_UserEditDialog> {
   late final TextEditingController passCtrl;
   late String role;
   late bool active;
+  // v3.6.5 (آیتم ۲) — برچسب‌های کاربر/همکار از مدیریت برچسب‌ها
+  List<String> uTags = <String>[];
 
   bool get isEdit => widget.existing != null;
   bool get isCreator =>
@@ -365,6 +369,11 @@ class _UserEditDialogState extends State<_UserEditDialog> {
         ? kRoleAdmin
         : kRoleUser;
     active = ((widget.existing?['is_active'] ?? 1) as int) == 1;
+    uTags = ((widget.existing?['tags'] ?? '') as String)
+        .split(RegExp(r'[,،]'))
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
   }
 
   @override
@@ -378,8 +387,10 @@ class _UserEditDialogState extends State<_UserEditDialog> {
   Future<void> _save() async {
     final me = AppSession.I.currentUser;
     String? err;
+    int? savedId;
     if (isEdit) {
       final id = widget.existing!['id'] as int;
+      savedId = id;
       // بند ۸: مدیر می‌تواند نام کاربری خودش را عوض کند
       if (userCtrl.text.trim() != (widget.existing!['username'] ?? '')) {
         err = await UserRepo.setUsername(
@@ -397,13 +408,14 @@ class _UserEditDialogState extends State<_UserEditDialog> {
       }
     } else {
       // RBAC-002 — actor برای بستن مسیر خود-ارتقای غیرمدیر
-      final (id, createErr) = await UserRepo.create(
+      final (newId, createErr) = await UserRepo.create(
         username: userCtrl.text,
         displayName: nameCtrl.text,
         role: role,
         password: passCtrl.text,
         actor: me,
       );
+      savedId = newId;
       err = createErr;
     }
     if (!mounted) return;
@@ -415,6 +427,10 @@ class _UserEditDialogState extends State<_UserEditDialog> {
       ));
       return;
     }
+    // v3.6.5 (آیتم ۲) — ثبت برچسب‌ها روی کاربر تازه‌ساخته یا ویرایش‌شده
+    try {
+      if (savedId != null) await UserRepo.setTags(savedId, uTags);
+    } catch (_) {}
     Navigator.pop(context);
   }
 
@@ -469,6 +485,25 @@ class _UserEditDialogState extends State<_UserEditDialog> {
                 onChanged: isEdit && isSelf
                     ? null
                     : (v) => setState(() => role = v ?? kRoleUser),
+              ),
+              const SizedBox(height: 10),
+              // v3.6.5 (آیتم ۲) — برچسب‌ها برای تفکیک همکاران (فروشنده، تعمیرکار، …)
+              LabelsPickField(
+                label: 'برچسب‌ها (از مدیریت برچسب‌ها)',
+                selected: uTags,
+                onPick: () async {
+                  final opts = await AccountingRepo.labelTitles('user');
+                  if (!mounted) return;
+                  final sel = await showMultiPickDialog(
+                    context,
+                    title: 'انتخاب برچسب کاربر',
+                    options: opts,
+                    initial: uTags,
+                    onAddNew: (t) async =>
+                        AccountingRepo.addLabel(t, 'user'),
+                  );
+                  if (sel != null) setState(() => uTags = sel);
+                },
               ),
               if (isEdit) ...[
                 const SizedBox(height: 6),

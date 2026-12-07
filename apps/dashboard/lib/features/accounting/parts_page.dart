@@ -16,6 +16,7 @@ import '../../core/models.dart';
 import '../../core/repos_accounting.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/export_saver.dart';
+import '../../core/services/list_print_service.dart';
 import '../../core/services/supervisor_service.dart' show AuditRepo;
 import '../../core/services/xlsx_export_service.dart';
 import '../../core/utils.dart';
@@ -23,6 +24,8 @@ import '../../shared/widgets/app_text.dart';
 import '../../shared/widgets/data_table_pro.dart';
 import '../../shared/widgets/list_page_pro.dart' show excelTable;
 import '../../shared/widgets/persian_number_field.dart';
+import '../../shared/widgets/perm.dart';
+import '../../shared/widgets/searchable_pick.dart';
 
 class PartsPage extends StatefulWidget {
   const PartsPage({super.key});
@@ -90,6 +93,9 @@ class _PartsPageState extends State<PartsPage> {
     final minQty = TextEditingController(text: '${edit?['min_qty'] ?? '0'}');
     final reorder = TextEditingController(text: '${edit?['reorder_point'] ?? '0'}');
     final unitCtrl = TextEditingController(text: 'عدد');
+    // v3.6.5 (آیتم ۲) — برچسب‌های کالا از مدیریت برچسب‌ها (ستون tags قبلاً خفته بود)
+    List<String> pTags =
+        '${edit?['tags'] ?? ''}'.split(RegExp(r'[,،]')).where((s) => s.trim().isNotEmpty).map((s) => s.trim()).toList();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => Directionality(
@@ -134,6 +140,23 @@ class _PartsPageState extends State<PartsPage> {
                       decoration: const InputDecoration(
                           labelText: 'واحد شمارش (مثل عدد/بسته)'),
                     ),
+                  const SizedBox(height: 8),
+                  LabelsPickField(
+                    label: 'برچسب‌ها (از مدیریت برچسب‌ها)',
+                    selected: pTags,
+                    onPick: () async {
+                      final opts = await AccountingRepo.labelTitles('part');
+                      final sel = await showMultiPickDialog(
+                        ctx,
+                        title: 'انتخاب برچسب کالا',
+                        options: opts,
+                        initial: pTags,
+                        onAddNew: (t) async =>
+                            AccountingRepo.addLabel(t, 'part'),
+                      );
+                      if (sel != null) setD(() => pTags = sel);
+                    },
+                  ),
                 ]),
               ),
             ),
@@ -165,6 +188,7 @@ class _PartsPageState extends State<PartsPage> {
       'sell_price': int.tryParse(toEnglishDigits(sell.text)) ?? 0,
       'min_qty': int.tryParse(toEnglishDigits(minQty.text)) ?? 0,
       'reorder_point': int.tryParse(toEnglishDigits(reorder.text)) ?? 0,
+      'tags': pTags.join('، '),
     };
     try {
       if (isEdit) {
@@ -210,6 +234,26 @@ class _PartsPageState extends State<PartsPage> {
     await db.delete('parts', where: 'id = ?', whereArgs: [r['id']]);
     await AuditRepo.log('part_delete', 'کالا «${r['name']}» حذف شد');
     _load();
+  }
+
+  /// چاپ PDF مشخصات کالا (آیتم ۳)
+  Future<void> _printPart(Map<String, Object?> r) async {
+    await ListPrintService.printList(
+      context,
+      title: 'مشخصات کالا — ${r['name']}',
+      fileName: 'part_${r['id']}',
+      columns: ['مورد', 'مقدار'],
+      rows: [
+        ['نام کالا', '${r['name']}'],
+        ['بارکد', '${r['barcode'] ?? ''}'],
+        ['برچسب‌ها', '${r['tags'] ?? ''}'],
+        ['قیمت خرید', money((r['buy_price'] ?? 0) as int)],
+        ['قیمت فروش', money((r['sell_price'] ?? 0) as int)],
+        ['موجودی فعلی', toPersianDigits('${r['qty'] ?? 0}')],
+        ['حداقل موجودی', toPersianDigits('${r['min_qty'] ?? 0}')],
+        ['نقطه سفارش', toPersianDigits('${r['reorder_point'] ?? 0}')],
+      ],
+    );
   }
 
   Future<void> _exportExcel(List<Map<String, Object?>> list) async {
@@ -387,8 +431,48 @@ class _PartsPageState extends State<PartsPage> {
                             rows: filtered,
                             tableId: 'parts_catalog',
                             searchIndex: (r) =>
-                                '${r['name']} ${r['barcode'] ?? ''}',
+                                '${r['name']} ${r['barcode'] ?? ''} ${r['tags'] ?? ''}',
                             onRowTap: (r) => _actionsDialog(r),
+                            // v3.6.5 (آیتم ۳) — سه دکمه استاندارد هر سطر کالا
+                            // (ستون‌های اکشن جدا — بدون سرریز)
+                            actionColumns: [
+                              ProActionColumn<Map<String, Object?>>(
+                                label: 'چاپ',
+                                width: 50,
+                                builder: (r) => IconButton(
+                                  tooltip: 'چاپ PDF',
+                                  icon: const Icon(Icons.picture_as_pdf,
+                                      size: 19),
+                                  onPressed: () => _printPart(r),
+                                ),
+                              ),
+                              ProActionColumn<Map<String, Object?>>(
+                                label: 'ویرایش',
+                                width: 50,
+                                builder: (r) => IconButton(
+                                  tooltip: 'ویرایش',
+                                  icon: const Icon(Icons.edit, size: 19),
+                                  onPressed: () => _openForm(r),
+                                ),
+                              ),
+                              ProActionColumn<Map<String, Object?>>(
+                                label: 'حذف',
+                                width: 50,
+                                builder: (r) => IconButton(
+                                  tooltip: 'حذف',
+                                  icon: const Icon(Icons.delete_outline,
+                                      size: 19),
+                                  onPressed: () async {
+                                    if (!PermGuard.delete(context,
+                                        AppSession.I, 'page.orders',
+                                        sectionLabel: 'حذف کالا')) {
+                                      return;
+                                    }
+                                    await _delete(r);
+                                  },
+                                ),
+                              ),
+                            ],
                             columns: [
                               ProColumn<Map<String, Object?>>(
                                   label: 'کالا',
@@ -398,6 +482,12 @@ class _PartsPageState extends State<PartsPage> {
                                   label: 'بارکد',
                                   display: (r) => '${r['barcode'] ?? ''}',
                                   width: 130),
+                              ProColumn<Map<String, Object?>>(
+                                  label: 'برچسب‌ها',
+                                  display: (r) =>
+                                      '${(r['tags'] ?? '') == '' ? '—' : r['tags']}',
+                                  width: 130,
+                                  filterable: true),
                               ProColumn<Map<String, Object?>>(
                                   label: 'قیمت خرید',
                                   display: (r) => money((r['buy_price'] ?? 0) as int),
