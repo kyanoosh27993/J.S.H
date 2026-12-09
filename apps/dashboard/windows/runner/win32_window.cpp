@@ -194,20 +194,33 @@ bool Win32Window::Create(const std::wstring& title,
 #define SM_CYSMSICON 50
 #endif
   const HINSTANCE hinst = GetModuleHandle(nullptr);
+  // v3.8 (فاز ۵) — سه اصلاح ریشه‌ای:
+  // ۱) اندازه‌های صفر یا منفی (SM_* در مقیاس DPI خاص صفر می‌دهند) به
+  //    LR_DEFAULTSIZE واگذار می‌شوند؛ قبلاً LoadImage با cx=0 ردیف خام
+  //    ۱۶px ICO را برمی‌گرداند و تسک‌بار آیکن ریز/نامفهوم می‌شد.
+  // ۲) LR_CREATEDIBSECTION: رندر آلفا پرسیز (PNG/BMP 32bpp) بدون
+  //    افت کیفیت در مسیر شتاب‌دار تسک‌بار.
+  const int bigCx = GetSystemMetrics(SM_CXICON);
+  const int bigCy = GetSystemMetrics(SM_CYICON);
+  const int smallCx = GetSystemMetrics(SM_CXSMSICON);
+  const int smallCy = GetSystemMetrics(SM_CYSMSICON);
+  const UINT lr = LR_CREATEDIBSECTION;
   const HICON hIconBig = static_cast<HICON>(LoadImage(
       hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
-      GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
-      LR_DEFAULTCOLOR));
+      bigCx > 0 ? bigCx : 0, bigCy > 0 ? bigCy : 0,
+      (bigCx > 0 ? lr : lr | LR_DEFAULTSIZE)));
   const HICON hIconSmall = static_cast<HICON>(LoadImage(
       hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
-      GetSystemMetrics(SM_CXSMSICON), GetSystemMetrics(SM_CYSMSICON),
-      LR_DEFAULTCOLOR));
+      smallCx > 0 ? smallCx : 0, smallCy > 0 ? smallCy : 0,
+      (smallCx > 0 ? lr : lr | LR_DEFAULTSIZE)));
   if (hIconBig) {
     SendMessage(window, WM_SETICON, ICON_BIG, (LPARAM)hIconBig);
   }
   if (hIconSmall) {
     SendMessage(window, WM_SETICON, ICON_SMALL, (LPARAM)hIconSmall);
   }
+  // v3.8 (فاز ۵) — لاگ مسیر Create هم (قبلاً فقط WM_ACTIVATE لاگ داشت)
+  LogIconDiagnostics(window, hIconBig, hIconSmall);
 
   return OnCreate();
 }
@@ -279,14 +292,21 @@ Win32Window::MessageHandler(HWND hwnd,
       // از آیکن درست است. وضعیت در icon_diag.txt لاگ می‌شود (مورد ۳).
       {
         const HINSTANCE hinst = GetModuleHandle(nullptr);
+        // v3.8 (فاز ۵) — همان سه اصلاح مسیر Create (صفر → LR_DEFAULTSIZE،
+        // LR_CREATEDIBSECTION برای آلفای پرسیز)
+        const int bigCx = GetSystemMetrics(SM_CXICON);
+        const int bigCy = GetSystemMetrics(SM_CYICON);
+        const int smallCx = GetSystemMetrics(SM_CXSMSICON);
+        const int smallCy = GetSystemMetrics(SM_CYSMSICON);
+        const UINT lr = LR_CREATEDIBSECTION;
         const HICON hIconBig = static_cast<HICON>(LoadImage(
             hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
-            GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON),
-            LR_DEFAULTCOLOR));
+            bigCx > 0 ? bigCx : 0, bigCy > 0 ? bigCy : 0,
+            (bigCx > 0 ? lr : lr | LR_DEFAULTSIZE)));
         const HICON hIconSmall = static_cast<HICON>(LoadImage(
             hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
-            GetSystemMetrics(SM_CXSMSICON), GetSystemMetrics(SM_CYSMSICON),
-            LR_DEFAULTCOLOR));
+            smallCx > 0 ? smallCx : 0, smallCy > 0 ? smallCy : 0,
+            (smallCx > 0 ? lr : lr | LR_DEFAULTSIZE)));
         if (hIconBig) {
           SendMessage(window_handle_, WM_SETICON, ICON_BIG, (LPARAM)hIconBig);
         }

@@ -76,10 +76,16 @@ Source: "..\apps\dashboard\windows\runner\resources\app_icon.ico"; \
 
 [Icons]
 ; نسخه ۳ — فاز ۱: IconFilename صریح روی jsh.ico نصب‌شده (نه کش آیکن exe)
-Name: "{group}\{#MyAppNameFa}"; Filename: "{app}\{#MyAppExeName}"; IconFilename: "{app}\jsh.ico"
+; v3.8 (فاز ۵) — AppUserModelID یکسان با SetCurrentProcessExplicitAppUserModelID
+; در main.cpp روی همه شورتکات‌ها: تسک‌بار ویندوز گروه‌بندی/آیکن را از AUMID
+; می‌سازد؛ بدون آن، شورتکات‌ها هر کدام آیکن کش‌شده جدا می‌گیرند و روی
+; ارتقا، آیکن قدیمی در تسک‌بار می‌ماند (ریشه‌یابی بند ج).
+Name: "{group}\{#MyAppNameFa}"; Filename: "{app}\{#MyAppExeName}"; \
+    IconFilename: "{app}\jsh.ico"; AppUserModelID: "Kyanoosh.JSH.ServiceDashboard"
 Name: "{group}\{cm:UninstallProgram,{#MyAppNameFa}}"; Filename: "{uninstallexe}"
 Name: "{autodesktop}\{#MyAppNameFa}"; Filename: "{app}\{#MyAppExeName}"; \
-    IconFilename: "{app}\jsh.ico"; Tasks: desktopicon
+    IconFilename: "{app}\jsh.ico"; Tasks: desktopicon; \
+    AppUserModelID: "Kyanoosh.JSH.ServiceDashboard"
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#MyAppNameFa}}"; \
@@ -155,6 +161,16 @@ begin
         // نشانگر پرتابل هم حذف می‌شود تا نصب بعدی تازه شروع شود
         DeleteFile(ExpandConstant('{app}\portable.marker'));
       end;
+    end;
+  end;
+  // v3.8 (فاز ۵) — بند ج: پاک‌سازی کش آیکن ویندوز هنگام حذف کامل —
+  // بدون این، آیکن برنامه در تسک‌بار/استارت پس از uninstall می‌ماند و
+  // نصب مجدد آیکن کهنه کش‌شده را نشان می‌داد.
+  if CurUninstallStep = usPostUninstall then
+  begin
+    try
+      SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, 0, 0);
+    except
     end;
   end;
 end;
