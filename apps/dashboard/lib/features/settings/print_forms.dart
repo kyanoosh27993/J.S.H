@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/docx_template_service.dart';
+import '../../core/services/print_targets.dart';
 import '../../core/services/print_form_service.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/services/pdf_service.dart';
@@ -32,6 +33,8 @@ class PrintFormsPage extends StatefulWidget {
 
 class _PrintFormsPageState extends State<PrintFormsPage> {
   String formKey = 'intake';
+  // v3.8 (فاز ۶) — کاغذ انتخابی برای «بازخوانی از ورد» (پیش‌فرض A4)
+  PrintFormat? selectedPaper;
   PrintFormTemplate? t;
   bool loading = true;
   bool isCustom = false; // v0.14.3 — آیا قالب ذخیره‌شده شخصی است یا پیش‌فرض ورد
@@ -46,19 +49,85 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
 
   Future<void> _load() async {
     setState(() => loading = true);
-    // v0.14.3 — قالب مؤثر: سفارشی کاربر؛ در نبود آن قالب پیش‌فرض فایل ورد
-    // به‌عنوان نقطه شروع شخصی‌سازی در طراح باز می‌شود
-    final tpl = await PrintFormService.resolve(formKey);
-    final custom = tpl != null &&
-        (await PrintFormService.load(formKey) != null);
+    // v3.8 (فاز ۶) — بند د: بوم همیشه از آخرین فایل ورد ساخته می‌شود.
+    // اگر فایل ورد نبود، ابتدا ساخته می‌شود (exportOne)؛ سپس parseDocx
+    // بلوک‌های بوم را از روی همان فایل می‌سازد — قالب دیتابیسی از UI بوم
+    // حذف شد (طبق دستور صاحب برنامه: «قالب‌ها را کلا حذف کن و هر دفعه از
+    // فایل ورد باز کن و در بوم نمایش بده»).
+    try {
+      var fmt = PrintFormat.a4;
+      if (selectedPaper != null) fmt = selectedPaper!;
+      final path = await DocxTemplateService.docxPath(formKey, fmt);
+      if (!File(path).existsSync()) {
+        await DocxTemplateService.exportAll();
+      }
+      final bytes = await File(
+              await DocxTemplateService.docxPath(formKey, fmt))
+          .readAsBytes();
+      t = _templateFromDocx(bytes);
+      isCustom = false;
+    } catch (_) {
+      // پشتیبان امن: قالب داخلی فقط اگر فایل ورد رندر نشد
+      t = PrintFormService.defaultTemplate(formKey);
+      isCustom = false;
+    }
     if (!mounted) return;
     setState(() {
-      t = tpl;
-      isCustom = custom;
       loading = false;
       selectedId = null;
     });
   }
+
+  /// v3.8 (فاز ۶) — ساخت قالب بوم از روی فایل ورد (وفادار به همان فایل):
+  /// پاراگراف‌ها به ترتیب سند؛ خط‌های جدول به جدول؛ توکن‌ها باقی می‌مانند.
+  PrintFormTemplate? _templateFromDocx(List<int> docxBytes) {
+    try {
+      final elements = DocxTemplateService.parseDocx(docxBytes);
+      final blocks = <PrintBlock>[];
+      var y = 4.0;
+      for (final el in elements) {
+        if (el is DocxPara) {
+          final text = el.text.trim();
+          if (text.isEmpty) {
+            y += 4;
+            continue;
+          }
+          blocks.add(PrintBlock(
+            id: 'w${blocks.length}',
+            type: 'label',
+            x: 4,
+            y: y,
+            value: text,
+          ));
+          y += 7;
+        } else if (el is DocxTable) {
+          for (final row in el.rows) {
+            blocks.add(PrintBlock(
+              id: 'w${blocks.length}',
+              type: 'label',
+              x: 4,
+              y: y,
+              value: row.join(' | '),
+            ));
+            y += 6;
+          }
+          y += 3;
+        } else if (el is DocxSpacer) {
+          y += 5;
+        }
+      }
+      return PrintFormTemplate(
+          formKey: formKey,
+          page: (selectedPaper ?? PrintFormat.a4).key,
+          blocks: blocks);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// v3.8 (فاز ۶) — دکمه «بازخوانی از ورد»: بوم با آخرین وضعیت فایل ورد
+  /// تازه می‌شود (همان رفع بند «تغییرات ورد آنلاین در بوم اعمال نمی‌شود»)
+  Future<void> _reloadFromWord() => _load();
 
   Future<void> _save() async {
     if (t == null) return;
@@ -115,14 +184,21 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
     });
   }
 
-  // ── چاپ آزمایشی با داده نمونه ──
+  // ── چاپ آزمایشی با داده نمونه — v3.8 (فاز ۶): همیشه از خود فایل ورد ──
   Future<void> _testPrint() async {
-    if (t == null) return;
     try {
+      final fmt = selectedPaper ?? PrintFormat.a4;
+      // اگر فایل ورد غایب است، بازتولید — چاپ داخلی جایگزین نیست (بند د)
+      final path = await DocxTemplateService.docxPath(formKey, fmt);
+      if (!File(path).existsSync()) {
+        await DocxTemplateService.exportAll();
+      }
+      final bytes =
+          await File(await DocxTemplateService.docxPath(formKey, fmt))
+              .readAsBytes();
       final sample = <String, String>{
         for (final k in PrintFormService.fieldCatalog[formKey]!.keys)
           k: 'نمونه ${k.replaceAll('{', '').replaceAll('}', '')}',
-        // نمونه چک‌لیست لوازم — یکی تیک‌خورده برای نمایش
         '{accessories_all}': 'درب پشت|باتری|مموری|سیم کارت',
         '{accessories}': 'درب پشت|سیم کارت',
       };
@@ -130,19 +206,24 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
         ['تغییر تاچ ال سی دی آیفون ۱۲', '1', '2500000', '2500000', 'قطعه'],
         ['خدمات نرم‌افزاری', '1', '500000', '500000', 'خدمات'],
       ];
-      final path = await PrintFormService.build(
-        t: t!,
+      final pdf = await DocxTemplateService.renderDocxBytes(
+        docxBytes: bytes,
+        format: fmt,
         data: sample,
-        tableTitle: formKey == 'intake' ? 'اقلام سفارش' : 'اقلام فاکتور',
         items: items,
+        itemColumns: const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع'],
       );
       if (!mounted) return;
-      // v2.3 — چاپ مستقیم یا ذخیره در مسیر دلخواه (بدون Explorer)
-      await ExportSaver.printOrSave(context, path, 'print-form-test.pdf');
+      // نوشتن در فایل موقت و سپس چاپ/ذخیره — ExportSaver مسیر می‌گیرد
+      final tmpPath =
+          '${Directory.systemTemp.path}/print-form-test-$formKey-${fmt.key}.pdf';
+      File(tmpPath).writeAsBytesSync(pdf);
+      await ExportSaver.printOrSave(
+          context, tmpPath, 'print-form-test-$formKey-${fmt.key}.pdf');
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('خطا در ساخت PDF: $e'), backgroundColor: Colors.red));
+          content: Text('خطا در چاپ آزمایشی: $e'), backgroundColor: Colors.red));
     }
   }
 
@@ -180,6 +261,28 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                 _load();
               },
               underline: const SizedBox(),
+            ),
+            const SizedBox(width: 10),
+            // v3.8 (فاز ۶) — انتخاب کاغذ برای بوم/چاپ آزمایشی از ورد
+            DropdownButton<PrintFormat>(
+              value: selectedPaper ?? PrintFormat.a4,
+              items: [
+                for (final f in PrintFormat.values)
+                  DropdownMenuItem(value: f, child: Text(f.label)),
+              ],
+              onChanged: (v) {
+                if (v == null) return;
+                selectedPaper = v;
+                _load();
+              },
+              underline: const SizedBox(),
+            ),
+            const SizedBox(width: 10),
+            // v3.8 (فاز ۶) — بند د: بازخوانی آنی بوم از آخرین فایل ورد
+            OutlinedButton.icon(
+              onPressed: _reloadFromWord,
+              icon: const Icon(Icons.sync, size: 16),
+              label: const Text('بازخوانی از ورد'),
             ),
             const SizedBox(width: 10),
             // فاز ۱۱ — کلید سربرگ برای همه قالب‌ها (لوگو/نام/آدرس/تلفن)

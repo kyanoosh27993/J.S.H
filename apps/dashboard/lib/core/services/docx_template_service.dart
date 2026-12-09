@@ -372,26 +372,126 @@ class DocxTemplateService {
         '<w:cols w:space="708"/>'
         '</w:sectPr>'
         '</w:body></w:document>';
+    // ═══ v3.8 (فاز ۶) — بسته کامل OOXML (رفع خطای باز شدن در Word) ═══
+    // قبلاً بسته حداقلی بود (فقط document+rels) و Word برای برخی نسخه‌ها
+    // پیام «یافتن مشکلات در محتوا / ترمیم» می‌داد. اکنون بسته استاندارد کامل:
+    // [Content_Types] + _rels/.rels + word/document.xml + word/styles.xml +
+    // word/settings.xml + word/fontTable.xml + word/webSettings.xml +
+    // docProps/core.xml + docProps/app.xml + مهر تولید.
     final contentTypes =
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
         '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="txt" ContentType="text/plain"/>'
         '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>'
+        '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>'
+        '<Override PartName="/word/fontTable.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml"/>'
+        '<Override PartName="/word/webSettings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.webSettings+xml"/>'
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>'
+        '<Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/>'
         '</Types>';
     final rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/>'
         '</Relationships>';
     final docRels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>'
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>'
+        '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable" Target="fontTable.xml"/>'
+        '<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/webSettings" Target="webSettings.xml"/>'
         '</Relationships>';
+    // استایل پایه: فونت پیش‌فرض وزیرمتن + راست‌به‌چپ + جدول با خطوط
+    final styles =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:docDefaults>'
+        '<w:rPrDefault><w:rPr>'
+        '<w:rFonts w:ascii="Vazirmatn" w:hAnsi="Vazirmatn" w:cs="Vazirmatn"/>'
+        '<w:sz w:val="22"/><w:szCs w:val="22"/>'
+        '<w:lang w:val="fa-IR" w:bidi="fa-IR"/>'
+        '</w:rPr></w:rPrDefault>'
+        '<w:pPrDefault><w:pPr><w:bidi/></w:pPr></w:pPrDefault>'
+        '</w:docDefaults>'
+        '<w:style w:type="paragraph" w:default="1" w:styleId="Normal">'
+        '<w:name w:val="Normal"/><w:qFormat/>'
+        '<w:pPr><w:bidi/></w:pPr>'
+        '</w:style>'
+        '<w:style w:type="table" w:styleId="TableGrid">'
+        '<w:name w:val="Table Grid"/>'
+        '<w:tblPr>'
+        '<w:tblBorders>'
+        '<w:top w:val="single" w:sz="4" w:color="auto"/>'
+        '<w:left w:val="single" w:sz="4" w:color="auto"/>'
+        '<w:bottom w:val="single" w:sz="4" w:color="auto"/>'
+        '<w:right w:val="single" w:sz="4" w:color="auto"/>'
+        '<w:insideH w:val="single" w:sz="4" w:color="auto"/>'
+        '<w:insideV w:val="single" w:sz="4" w:color="auto"/>'
+        '</w:tblBorders>'
+        '<w:bidiVisual/>'
+        '</w:tblPr>'
+        '</w:style>'
+        '</w:styles>';
+    // تنظیمات سند: rtlGutter + حتی‌الصفحه و جداکننده
+    final settings =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:zoom w:percent="100"/>'
+        '<w:bordersDoNotSurroundHeader/><w:bordersDoNotSurroundFooter/>'
+        '<w:defaultTabStop w:val="420"/>'
+        '<w:drawingGridHorizontalSpacing w:val="156"/>'
+        '<w:drawingGridVerticalSpacing w:val="156"/>'
+        '<w:displayHorizontalDrawingGridEvery>0</w:displayHorizontalDrawingGridEvery>'
+        '<w:displayVerticalDrawingGridEvery>0</w:displayVerticalDrawingGridEvery>'
+        '<w:compat/>'
+        '</w:settings>';
+    final fontTable =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:fonts xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:font w:name="Vazirmatn">'
+        '<w:charset w:val="00"/><w:family w:val="swiss"/><w:pitch w:val="variable"/>'
+        '</w:font>'
+        '</w:fonts>';
+    final webSettings =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:webSettings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:optimizeForBrowser/>'
+        '</w:webSettings>';
+    final now = DateTime.now();
+    final coreProps =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
+        'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" '
+        'xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">'
+        '<dc:title>${formTitleOf(formKey)} — ${paperFile(fmt)}</dc:title>'
+        '<dc:creator>JSH Service Dashboard</dc:creator>'
+        '<cp:lastModifiedBy>JSH Service Dashboard</cp:lastModifiedBy>'
+        '<dcterms:created xsi:type="dcterms:W3CDTF">${now.toIso8601String()}</dcterms:created>'
+        '<dcterms:modified xsi:type="dcterms:W3CDTF">${now.toIso8601String()}</dcterms:modified>'
+        '</cp:coreProperties>';
+    final appProps =
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" '
+        'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
+        '<Application>JSH Service Dashboard</Application>'
+        '<Company>Kyanoosh</Company>'
+        '</Properties>';
     final encoder = ZipEncoder();
     final archive = Archive()
       ..addFile(_zipFile('[Content_Types].xml', utf8.encode(contentTypes)))
       ..addFile(_zipFile('_rels/.rels', utf8.encode(rels)))
       ..addFile(_zipFile('word/_rels/document.xml.rels', utf8.encode(docRels)))
       ..addFile(_zipFile('word/document.xml', utf8.encode(doc)))
+      ..addFile(_zipFile('word/styles.xml', utf8.encode(styles)))
+      ..addFile(_zipFile('word/settings.xml', utf8.encode(settings)))
+      ..addFile(_zipFile('word/fontTable.xml', utf8.encode(fontTable)))
+      ..addFile(_zipFile('word/webSettings.xml', utf8.encode(webSettings)))
+      ..addFile(_zipFile('docProps/core.xml', utf8.encode(coreProps)))
+      ..addFile(_zipFile('docProps/app.xml', utf8.encode(appProps)))
       // v3.6.6 (آیتم ۹) — مهر تولید برای تفکیک خروجی برنامه از فایل کاربر
       ..addFile(_zipFile(_markerName,
           utf8.encode('jsh-generated|$formKey|${paperFile(fmt)}')));
