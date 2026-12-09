@@ -57,6 +57,8 @@ import '../users/users_page.dart';
 import '../warranty/warranty_page.dart';
 // v3.8 (فاز ۲) — سیستم چندپنجره (بند ب)
 import '../windows/window_host.dart';
+// v3.8 (فاز ۳) — آموزش صفرتاصد همه بخش‌ها (منو ۹)
+import '../education/education_page.dart';
 import '../windows/window_service.dart';
 import '../windows/open_windows_page.dart';
 
@@ -1659,13 +1661,9 @@ class _MainShellState extends State<MainShell> {
       // منوی ۱ — مدیریت پنجره‌های باز (لیست/فوکوس/بستن تکی/بستن همه)
       case 'مدیریت پنجره‌های باز':
         return const OpenWindowsPage();
-      // فاز ۳: راهنمای صفرتاصد همه بخش‌ها
+      // منوی ۹ — زیرمنو آموزش: راهنمای صفرتاصد همه بخش‌ها (فاز ۳)
       case 'آموزش':
-        return const _ComingSoonPage(
-            icon: Icons.school_rounded,
-            title: 'آموزش',
-            note: 'راهنمای کامل صفرتاصد همه بخش‌های برنامه به‌همراه شرح '
-                'فرم‌ها و کلیدها به‌زودی در همین صفحه قرار می‌گیرد.');
+        return const EducationPage();
       // فاز ۴: تعریف کلیدهای میانبر منوها
       case 'تعریف کلیدهای میانبر':
         return const _ComingSoonPage(
