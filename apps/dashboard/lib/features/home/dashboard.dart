@@ -26,7 +26,8 @@ import '../../shared/widgets/shamsi_date_field.dart';
 
 class DashboardPage extends StatefulWidget {
   final AppSession session;
-  final void Function(int pageIndex) onGo;
+  /// v3.8 (فاز ۱) — پرش با «برچسب منو» به‌جای ایندکس؛ مقاوم به ترتیب جدید ریل
+  final void Function(String menuLabel) onGo;
   const DashboardPage({super.key, required this.session, required this.onGo});
 
   @override
@@ -384,7 +385,7 @@ class _DashboardPageState extends State<DashboardPage> {
             MotionPress(
               enabled: AppThemeScope.of(context).clickMotionEnabled,
               child: FilledButton.icon(
-                onPressed: () => widget.onGo(1),
+                onPressed: () => widget.onGo('پذیرش'),
                 icon: const Icon(Icons.add_box),
                 label: const Text('پذیرش دستگاه جدید'),
               ),
@@ -392,7 +393,7 @@ class _DashboardPageState extends State<DashboardPage> {
             MotionPress(
               enabled: AppThemeScope.of(context).clickMotionEnabled,
               child: OutlinedButton.icon(
-                onPressed: () => widget.onGo(7),
+                onPressed: () => widget.onGo('تقویم'),
                 icon: const Icon(Icons.calendar_month),
                 label: const Text('تقویم سفارشات'),
               ),
@@ -400,7 +401,7 @@ class _DashboardPageState extends State<DashboardPage> {
             MotionPress(
               enabled: AppThemeScope.of(context).clickMotionEnabled,
               child: OutlinedButton.icon(
-                onPressed: () => widget.onGo(9),
+                onPressed: () => widget.onGo('دستیار'),
                 icon: const Icon(Icons.auto_awesome),
                 label: const Text('دستیار هوشمند'),
               ),

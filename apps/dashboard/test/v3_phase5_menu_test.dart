@@ -94,21 +94,23 @@ void main() {
       await tester.pump(const Duration(milliseconds: 120));
       await gesture.moveTo(const Offset(1558, 320));
       await tester.pump(const Duration(milliseconds: 500));
-      // حالا ریل باز است — گروه «دستیار» را لمس می‌کنیم
-      final groupTile = find.text('دستیار').first;
-      expect(groupTile, findsWidgets, reason: 'گروه دستیار در ریل هست');
+      // حالا ریل باز است — گروه «تعاریف پایه» را لمس می‌کنیم
+      // (v3.8 فاز ۱: «دستیار» مستقل شد؛ تقویم/یادآوری‌ها به گزارش‌ها و
+      // ابزارها رفتند — گروه نمونه تعاریف پایه است)
+      final groupTile = find.text('تعاریف پایه').first;
+      expect(groupTile, findsWidgets, reason: 'گروه تعاریف پایه در ریل هست');
       await tester.tap(groupTile);
       await tester.pump(const Duration(milliseconds: 300));
       // بعد از باز شدن آبشاری، برچسب صفحات گروه رندر شده‌اند
-      expect(find.text('یادآوری‌ها'), findsWidgets,
-          reason: 'زیرمنو آبشاری داخل ریل — صفحه یادآوری‌ها پیدا می‌شود');
-      expect(find.text('تقویم'), findsWidgets,
-          reason: 'صفحه تقویم هم در آبشاری ریل ظاهر می‌شود');
+      expect(find.text('تنظیمات'), findsWidgets,
+          reason: 'زیرمنو آبشاری داخل ریل — صفحه تنظیمات پیدا می‌شود');
+      expect(find.text('تم و ظاهر'), findsWidgets,
+          reason: 'صفحه تم و ظاهر هم در آبشاری ریل ظاهر می‌شود');
       // هیچ دیالوگ SimpleDialog وسط صفحه باز نشده
       expect(find.byType(SimpleDialog), findsNothing,
           reason: 'بند ۷: زیرمنو وسط صفحه باز نمی‌شود — داخل ریل است');
       // کلیک روی صفحه داخل آبشاری → ناوبری
-      await tester.tap(find.text('یادآوری‌ها').last);
+      await tester.tap(find.text('تنظیمات').last);
       await tester.pump(const Duration(milliseconds: 250));
     });
   });

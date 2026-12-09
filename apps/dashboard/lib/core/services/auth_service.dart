@@ -37,7 +37,8 @@ class PermPages {
   /// برچسب‌های قدیمی که در دیالوگ کاربران حفظ شده‌اند (ثبات نمایش)
   static const Map<String, String> _legacyLabels = {
     'page.users': 'مدیریت کاربران',
-    'page.dbmanager': 'دیتابیس',
+    // v3.8 (فاز ۱) — نام جدید منو (قبلاً «دیتابیس»)
+    'page.dbmanager': 'پشتیبان‌گیری و بازیابی',
     'page.mobilelink': 'اتصال موبایل / اسکن',
     'page.logfile': 'گزارش LOGFILE',
   };

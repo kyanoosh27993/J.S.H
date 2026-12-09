@@ -55,6 +55,10 @@ import '../settings/theme_settings.dart';
 import '../support/support.dart';
 import '../users/users_page.dart';
 import '../warranty/warranty_page.dart';
+// v3.8 (فاز ۲) — سیستم چندپنجره (بند ب)
+import '../windows/window_host.dart';
+import '../windows/window_service.dart';
+import '../windows/open_windows_page.dart';
 
 class _NavItem {
   final IconData icon;
@@ -108,6 +112,8 @@ class _MainShellState extends State<MainShell> {
   // تا در طول انیمیشن، ردیف سرریز عرض نکند (نوار زرد)
   bool railFullyOpen = false;
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  // v3.8 (فاز ۲) — سیستم چندپنجره: پنجره‌های باز روی صفحه اصلی
+  final WindowService _wins = WindowService.I;
 
   @override
   void initState() {
@@ -119,6 +125,17 @@ class _MainShellState extends State<MainShell> {
       SyncService.startLoop();
       SyncService.syncNow();
     }
+    // v3.8 (فاز ۲) — فوکوس پنجره، منوی زیرین شل را هم می‌برد روی همان صفحه
+    _wins.onMenuFocus = (menuIndex) {
+      if (!mounted) return;
+      if (menuIndex >= 0 && menuIndex < _items.length) {
+        setState(() {
+          index = menuIndex;
+          _intakeFormOpen = false;
+        });
+      }
+    };
+    _wins.addListener(_onWindowsChanged);
     MenuOrder.load().then((_) {
       if (!mounted) return;
       _rebuildItemsFromDefault();
@@ -128,6 +145,39 @@ class _MainShellState extends State<MainShell> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _showExpiryNoticeIfAny();
     });
+  }
+
+  @override
+  void dispose() {
+    _wins.removeListener(_onWindowsChanged);
+    super.dispose();
+  }
+
+  /// v3.8 (فاز ۲) — تغییر لیست پنجره‌ها → بازسازی لایه پنجره‌ها
+  void _onWindowsChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// v3.8 (فاز ۲) — باز کردن منو در پنجره مجزا (بند ب).
+  /// «خانه» و «مدیریت پنجره‌های باز» پنجره نمی‌شوند (خودشان لنگر شل‌اند)؛
+  /// بقیه منوها: اگر پنجره‌شان باز است فوکوس، وگرنه پنجره جدید.
+  void _openInWindow(int i) {
+    if (i < 0 || i >= _items.length) return;
+    final it = _items[i];
+    if (it.label == 'خانه' || it.label == 'مدیریت پنجره‌های باز') {
+      _navigate(i);
+      return;
+    }
+    setState(() {
+      index = i;
+      _intakeFormOpen = false;
+    });
+    _wins.open(
+      id: it.label,
+      title: it.label,
+      icon: it.icon,
+      menuIndex: i,
+    );
   }
 
   /// v2.3 (مورد ۱) — دیالوگ جابجایی منوها و زیرمنوها
@@ -356,9 +406,9 @@ class _MainShellState extends State<MainShell> {
   // static final — شامل شرط پلتفرم است و const نمی‌تواند باشد
   static final List<_NavItem> _defaultItems = <_NavItem>[
     ...const <_NavItem>[
-    _NavItem(Icons.dashboard_rounded, 'خانه',
-        permKey: 'page.home',
-        sections: ['خلاصه امروز', 'نمودارها', 'پیش‌بینی درآمد']),
+    // v3.8 (فاز ۱) — منوی ۰ «خانه»: مستقل از گروه‌ها، بدون زیرمنو و همیشه
+    // صفحه ورود برنامه است (ترتیب ریل: v3_8 _railOrder).
+    _NavItem(Icons.dashboard_rounded, 'خانه', permKey: 'page.home'),
     _NavItem(Icons.add_box_rounded, 'پذیرش',
         permKey: 'page.intake',
         sections: ['فرم رسید سپردن', 'چک‌لیست لوازم', 'پترن قفل']),
@@ -389,7 +439,9 @@ class _MainShellState extends State<MainShell> {
     _NavItem(Icons.verified_user_rounded, 'گارانتی',
         permKey: 'page.warranty',
         sections: ['فعال', 'نزدیک انقضا', 'منقضی']),
-    _NavItem(Icons.settings_backup_restore_rounded, 'دیتابیس',
+    // v3.8 (فاز ۱) — منوی ۷: نام جدید «پشتیبان‌گیری و بازیابی» (آیتم مستقل
+    // ریل؛ قبلاً «دیتابیس» در گروه «پشتیبان‌گیری» بود)
+    _NavItem(Icons.settings_backup_restore_rounded, 'پشتیبان‌گیری و بازیابی',
         permKey: 'page.dbmanager',
         sections: ['بک‌آپ دستی', 'بک‌آپ اتوماتیک', 'پوشه', 'منطقه خطر']),
     _NavItem(Icons.manage_accounts_rounded, 'کاربران',
@@ -500,6 +552,23 @@ class _MainShellState extends State<MainShell> {
         permKey: 'page.settings',
         rbacKey: 'pnl',
         sections: ['بازه‌های زمانی', 'سهم کاربران', 'مقایسه دوره‌ها', 'نمودار']),
+    // ═══ v3.8 (فاز ۱) — آیتم‌های منوی جدید طبق چیدمان ۰..۱۰ ═══
+    // منوی ۱ — مدیریت پنجره‌های باز (سیستم چندپنجره فاز ۲؛ همه کاربران)
+    _NavItem(Icons.web_asset_rounded, 'مدیریت پنجره‌های باز',
+        permKey: 'page.home',
+        sections: ['پنجره‌های باز', 'نمایش/فوکوس', 'بستن تکی/همه']),
+    // منوی ۹ — زیرمنو آموزش (راهنمای صفرتاصد همه بخش‌ها — فاز ۳)
+    _NavItem(Icons.school_rounded, 'آموزش',
+        permKey: 'page.home',
+        sections: ['همه بخش‌ها', 'راهنمای گام‌به‌گام', 'شرح کلیدها']),
+    // منوی ۹ — زیرمنو تعریف کلیدهای میانبر (فاز ۴)
+    _NavItem(Icons.keyboard_rounded, 'تعریف کلیدهای میانبر',
+        permKey: 'page.home',
+        sections: ['لیست منوها', 'ترکیب کلیدها', 'حذف میانبر']),
+    // منوی ۱۰ — زیرمنوی اطلاعات شرکت سازنده (منتقل از تنظیمات/پشتیبانی)
+    _NavItem(Icons.business_rounded, 'اطلاعات شرکت سازنده',
+        permKey: 'page.support',
+        sections: ['اطلاعات سازنده', 'لایسنس']),
   ];
 
   /// ═══ منوهای اصلی نسخه ۰.۱۵ — گروه‌های بازشو با زیرمنو ═══
@@ -507,6 +576,15 @@ class _MainShellState extends State<MainShell> {
   // آیتم ۱۸ شرطی پلتفرم است (ویندوز: اتصال موبایل / اندروید: اسکن و دوربین)
   // پس شمارش آیتم‌ها روی ویندوز ۲۶ و روی اندروید ۲۷ است؛ ایندکس ثابت
   // روی ویندوز RangeError می‌داد و صفحه بعد از لاگین خاکستری می‌شد.
+  //
+  // ═══ v3.8 (فاز ۱) — انتقال‌های خواسته صاحب برنامه ═══
+  // • «خانه» از «گزارش‌ها و ابزارها» بیرون آمد → آیتم مستقل ۰ ریل (بدون زیرمنو)
+  // • «تقویم» و «یادآوری‌ها» از «دستیار» → «گزارش‌ها و ابزارها»
+  // • «دستیار» مستقل شد (زیرمنو ندارد)
+  // • «دیتابیس» → «پشتیبان‌گیری و بازیابی» مستقل (گروه قبلی حذف شد)
+  // • «پشتیبانی» از «گزارش‌ها و ابزارها» → گروه جدید «تماس با ما»
+  // • «اطلاعات شرکت سازنده» (قبلاً صفحه پشتیبانی) زیرمنوی اول «تماس با ما»
+  // • گروه جدید «آموزش و تعریف کلیدهای میانبر»: زیرمنوهای آموزش + کلیدها
   static const Map<String, Set<String>> _groupLabels = {
     'ثبت و عملیات': {
       'پذیرش', 'سفارشات', 'کارتابل', 'فاکتورها', 'صندوق', 'گارانتی',
@@ -519,11 +597,13 @@ class _MainShellState extends State<MainShell> {
       'تعاریف پایه',
     },
     'گزارش‌ها و ابزارها': {
-      'خانه', 'گزارش فعالیت‌ها', 'دفتر حساب', 'بدهکاران و بستانکاران',
-      'سود و زیان', 'گزارش‌ساز', 'LOGFILE', 'پشتیبانی',
+      'گزارش فعالیت‌ها', 'دفتر حساب', 'بدهکاران و بستانکاران',
+      'سود و زیان', 'گزارش‌ساز', 'LOGFILE', 'تقویم', 'یادآوری‌ها',
     },
-    'دستیار': {'تقویم', 'یادآوری‌ها', 'دستیار'},
-    'پشتیبان‌گیری': {'دیتابیس'},
+    // v3.8 (فاز ۱) — گروه جدید ۹: آموزش + تعریف کلیدهای میانبر
+    'آموزش و تعریف کلیدهای میانبر': {'آموزش', 'تعریف کلیدهای میانبر'},
+    // v3.8 (فاز ۱) — گروه جدید ۱۰: تماس با ما
+    'تماس با ما': {'اطلاعات شرکت سازنده', 'پشتیبانی'},
   };
 
   /// ایندکس‌های مجاز یک گروه — همیشه از روی _items واقعی محاسبه می‌شود
@@ -541,9 +621,66 @@ class _MainShellState extends State<MainShell> {
     'انبار': Icons.inventory_2_rounded,
     'تعاریف پایه': Icons.category_rounded,
     'گزارش‌ها و ابزارها': Icons.insert_chart_rounded,
-    'دستیار': Icons.auto_awesome_rounded,
-    'پشتیبان‌گیری': Icons.settings_backup_restore_rounded,
+    // v3.8 (فاز ۱) — گروه‌های جدید ۹ و ۱۰
+    'آموزش و تعریف کلیدهای میانبر': Icons.school_rounded,
+    'تماس با ما': Icons.contact_mail_rounded,
   };
+
+  /// ═══ v3.8 (فاز ۱) — ترتیب منوهای سایدبار از بالا به پایین (۰..۱۰) ═══
+  /// «I:» = آیتم مستقل (بدون زیرمنو) | «G:» = گروه با زیرمنوی آبشاری.
+  /// ساختار گروهی نسخه ۳ حفظ شده؛ فقط چیدمان/ترتیب طبق گزارش صاحب برنامه:
+  /// ۰ خانه، ۱ مدیریت پنجره‌های باز (فاز ۲)، ۲ تعاریف پایه، ۳ ثبت و عملیات،
+  /// ۴ انبار، ۵ گزارش‌ها و ابزارها، ۶ دستیار، ۷ پشتیبان‌گیری و بازیابی،
+  /// ۸ اتصال موبایل، ۹ آموزش و تعریف کلیدهای میانبر، ۱۰ تماس با ما.
+  /// ترتیب شخصی کاربر (MenuOrder.groupOrder) جای گروه‌ها را «داخل جایگاه‌های
+  /// G:» عوض می‌کند؛ مستقل‌ها همیشه سر جای ثابت خودشان هستند.
+  static const List<String> _railOrder = [
+    'I:خانه',
+    'I:مدیریت پنجره‌های باز',
+    'G:تعاریف پایه',
+    'G:ثبت و عملیات',
+    'G:انبار',
+    'G:گزارش‌ها و ابزارها',
+    'I:دستیار',
+    'I:پشتیبان‌گیری و بازیابی',
+    'I:اتصال موبایل',
+    'G:آموزش و تعریف کلیدهای میانبر',
+    'G:تماس با ما',
+  ];
+
+  /// برچسب واقعی آیتم مستقل روی این پلتفرم — «اتصال موبایل» دسکتاپ روی
+  /// اندروید «اسکن و دوربین» است (v0.12.4)
+  static String _railSingleLabel(String base) =>
+      base == 'اتصال موبایل' && !kIsWeb && Platform.isAndroid
+          ? 'اسکن و دوربین'
+          : base;
+
+  /// ایندکس آیتم مستقل در _items (با برچسب پلتفرمی) — -1 اگر نبود/مجاز نیست
+  int _singleIdx(String label) {
+    final target = _railSingleLabel(label);
+    for (var i = 0; i < _items.length; i++) {
+      if (_items[i].label == target && _canSee(_items[i])) return i;
+    }
+    return -1;
+  }
+
+  /// ترتیب نهایی رندر ریل: مستقل‌ها سر جای ثابتشان؛ گروه‌ها داخل جایگاه‌های
+  /// خودشان با ترتیب شخصی کاربر (اگر ذخیره کرده باشد)
+  static List<String> _orderedRailEntries() {
+    final groups = <String>[
+      for (final e in _railOrder)
+        if (e.startsWith('G:')) e.substring(2),
+    ];
+    final saved = MenuOrder.groupOrder;
+    if (saved.isNotEmpty) {
+      groups.sort((a, b) =>
+          MenuOrder.posOf(saved, a).compareTo(MenuOrder.posOf(saved, b)));
+    }
+    var gi = 0;
+    return [
+      for (final e in _railOrder) e.startsWith('G:') ? 'G:${groups[gi++]}' : e
+    ];
+  }
 
   /// عرض باریک (کشویی) — در build به‌روز می‌شود؛ برای بستن کشویی از گروه
   bool _narrow = false;
@@ -738,7 +875,9 @@ class _MainShellState extends State<MainShell> {
               IconButton(
                 tooltip: 'شخصی‌سازی کامل ظاهر',
                 icon: Icon(Icons.tune, size: 20, color: p.textSecondary),
-                onPressed: () => _navigate(14),
+                // v3.8 (فاز ۱) — پرش با برچسب (ایندکس ۱۴ با منوهای جدید جابجا شد)
+                onPressed: () => _navigate(
+                    _items.indexWhere((it) => it.label == 'تم و ظاهر')),
               ),
             // فاز ۲ — کاربر جاری + خروج
             if (me != null && !isNarrow)
@@ -837,6 +976,18 @@ class _MainShellState extends State<MainShell> {
               Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: _floatingRail(cfg),
+              ),
+            // ═══ v3.8 (فاز ۲) — پنجره‌های باز روی همه‌چیز (بند ب) ═══
+            // هر پنجره محتوای صفحه منوی خودش را دارد؛ ریل زیر پنجره‌ها
+            // می‌ماند (پنجره‌ها فقط روی ناحیه محتوا باز می‌شوند)
+            for (final w in _wins.windows)
+              WindowHost(
+                key: ValueKey('jsh-window-${w.id}'),
+                window: w,
+                child: KeyedSubtree(
+                  key: ValueKey('jsh-window-body-${w.id}'),
+                  child: _page(w.menuIndex),
+                ),
               ),
           ],
         ),
@@ -941,17 +1092,19 @@ class _MainShellState extends State<MainShell> {
               child: ListView(
                 padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
                 children: [
-                  // نسخه ۳ — بند ۷: گروه‌ها با ترتیب شخصی + زیرمنو آبشاری داخل ریل
-                  for (final name in _orderedGroups()) ...[
-                    _groupItem(name, open, cfg),
-                    if (open && _expandedGroup == name)
-                      for (final i in _groupVisibleIdx(name))
-                        _railSubItem(i, cfg),
+                  // v3.8 (فاز ۱) — ترتیب تخت ۰..۱۰: مستقل‌ها و گروه‌ها درهم،
+                  // دقیقاً طبق گزارش صاحب برنامه (ساختار گروهی حفظ شده)
+                  for (final entry in _orderedRailEntries()) ...[
+                    if (entry.startsWith('G:')) ...[
+                      _groupItem(entry.substring(2), open, cfg),
+                      if (open && _expandedGroup == entry.substring(2))
+                        for (final i in _groupVisibleIdx(entry.substring(2)))
+                          _railSubItem(i, cfg),
+                    ] else ...[
+                      if (_singleIdx(entry.substring(2)) >= 0)
+                        _railItem(_singleIdx(entry.substring(2)), open, cfg),
+                    ],
                   ],
-                  // اتصال موبایل / اسکن — مستقل از گروه‌ها (فقط یکی از دو)
-                  for (final i in _visibleIndexes)
-                    if (_items[i].permKey == 'page.mobilelink')
-                      _railItem(i, open, cfg),
                 ],
               ),
             ),
@@ -1067,7 +1220,7 @@ class _MainShellState extends State<MainShell> {
               SimpleDialogOption(
                 onPressed: () {
                   Navigator.pop(ctx);
-                  _navigate(i);
+                  _openInWindow(i); // v3.8 فاز ۲ — پنجره مجزا
                   if (_narrow) Navigator.of(context).pop();
                 },
                 child: Row(children: [
@@ -1184,7 +1337,7 @@ class _MainShellState extends State<MainShell> {
           child: InkWell(
             borderRadius: BorderRadius.circular(8),
             onTap: () {
-              _navigate(i);
+              _openInWindow(i); // v3.8 فاز ۲ — پنجره مجزا
               if (_narrow) Navigator.of(context).pop();
             },
             child: Padding(
@@ -1225,7 +1378,8 @@ class _MainShellState extends State<MainShell> {
           hoverColor: p.primary.withValues(alpha: 0.12),
           activeColor: p.primary.withValues(alpha: 0.18),
           animate: cfg.animsEnabled,
-          onTap: () => _navigate(i),
+          // v3.8 (فاز ۲) — کلیک منوی مستقل → پنجره مجزا (بند ب)
+          onTap: () => _openInWindow(i),
           child: SizedBox(
             height: 42,
             child: Row(
@@ -1323,70 +1477,77 @@ class _MainShellState extends State<MainShell> {
               ],
             ),
           ),
-          // نسخه ۳ — فاز ۵ (بند ۷): ساختار درختی آبشاری در کشویی اندروید —
-          // گروه با کلیک، زیرمنو را داخل همان کشویی باز می‌کند
-          for (final name in _orderedGroups())
-            ...(() {
-              final idx = _groupVisibleIdx(name);
-              if (idx.isEmpty) return <Widget>[];
-              return <Widget>[
-                Theme(
-                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                  child: ExpansionTile(
-                    tilePadding: const EdgeInsets.symmetric(horizontal: 16),
-                    childrenPadding: const EdgeInsets.only(right: 12),
-                    leading: Icon(_groupIcons[name],
-                        color: idx.contains(index) ? p.primary : p.textSecondary),
-                    title: Text(name,
-                        style: TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: idx.contains(index)
-                                ? FontWeight.bold
-                                : FontWeight.w600,
-                            color: idx.contains(index)
-                                ? p.primary
-                                : p.textPrimary)),
-                    initiallyExpanded: idx.contains(index),
-                    children: [
-                      for (final i in idx)
-                        ListTile(
-                          dense: true,
-                          leading: Icon(_items[i].icon,
-                              size: 18,
-                              color: index == i ? p.primary : p.textSecondary),
-                          title: Text(_items[i].label,
-                              style: TextStyle(
-                                  fontSize: 12.5,
-                                  color: index == i ? p.primary : p.textPrimary,
-                                  fontWeight: index == i
-                                      ? FontWeight.bold
-                                      : FontWeight.w500)),
-                          onTap: () {
-                            _navigate(i);
-                            Navigator.pop(context);
-                          },
-                        ),
-                    ],
+          // v3.8 (فاز ۱) — همان ترتیب تخت ۰..۱۰ سایدبار در کشویی اندروید:
+          // گروه‌ها ExpansionTile درختی + مستقل‌ها ListTile، هرکدام سر جای خودشان
+          for (final entry in _orderedRailEntries()) ...[
+            if (entry.startsWith('G:'))
+              ...(() {
+                final name = entry.substring(2);
+                final idx = _groupVisibleIdx(name);
+                if (idx.isEmpty) return <Widget>[];
+                return <Widget>[
+                  Theme(
+                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+                      childrenPadding: const EdgeInsets.only(right: 12),
+                      leading: Icon(_groupIcons[name],
+                          color: idx.contains(index) ? p.primary : p.textSecondary),
+                      title: Text(name,
+                          style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: idx.contains(index)
+                                  ? FontWeight.bold
+                                  : FontWeight.w600,
+                              color: idx.contains(index)
+                                  ? p.primary
+                                  : p.textPrimary)),
+                      initiallyExpanded: idx.contains(index),
+                      children: [
+                        for (final i in idx)
+                          ListTile(
+                            dense: true,
+                            leading: Icon(_items[i].icon,
+                                size: 18,
+                                color: index == i ? p.primary : p.textSecondary),
+                            title: Text(_items[i].label,
+                                style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: index == i ? p.primary : p.textPrimary,
+                                    fontWeight: index == i
+                                        ? FontWeight.bold
+                                        : FontWeight.w500)),
+                            onTap: () {
+                              _openInWindow(i); // v3.8 فاز ۲
+                              Navigator.pop(context);
+                            },
+                          ),
+                      ],
+                    ),
                   ),
-                ),
-              ];
-            })(),
-          // آیتم‌های مستقل از گروه — مثل LOGFILE/گزارش‌ساز/کالاها
-          for (final i in _visibleIndexes)
-            if (!_groupLabels.values
-                .any((set) => set.contains(_items[i].label)))
-              ListTile(
-                leading: Icon(_items[i].icon,
-                    color: index == i ? p.primary : p.textSecondary),
-                title: AppText(_items[i].label,
-                    style: TextStyle(
-                        color: index == i ? p.primary : p.textPrimary,
-                        fontWeight: index == i ? FontWeight.bold : FontWeight.w500)),
-                onTap: () {
-                  _navigate(i);
-                  Navigator.pop(context);
-                },
-              ),
+                ];
+              })()
+            else
+              ...(() {
+                final i = _singleIdx(entry.substring(2));
+                if (i < 0) return <Widget>[];
+                return <Widget>[
+                  ListTile(
+                    leading: Icon(_items[i].icon,
+                        color: index == i ? p.primary : p.textSecondary),
+                    title: AppText(_items[i].label,
+                        style: TextStyle(
+                            color: index == i ? p.primary : p.textPrimary,
+                            fontWeight:
+                                index == i ? FontWeight.bold : FontWeight.w500)),
+                    onTap: () {
+                      _openInWindow(i); // v3.8 فاز ۲ — پنجره مجزا
+                      Navigator.pop(context);
+                    },
+                  ),
+                ];
+              })(),
+          ],
           const Divider(),
           ListTile(
             leading: const Icon(Icons.logout),
@@ -1446,6 +1607,9 @@ class _MainShellState extends State<MainShell> {
       case 'گارانتی':
         return const WarrantyPage();
       case 'دیتابیس':
+      // v3.8 (فاز ۱) — منوی ۷: نام جدید «پشتیبان‌گیری و بازیابی»
+      // (برچسب قدیمی «دیتابیس» برای سازگاری با MenuOrder ذخیره‌شده می‌ماند)
+      case 'پشتیبان‌گیری و بازیابی':
         return const DbManagerPage();
       case 'کاربران':
         return const UsersPage();
@@ -1454,6 +1618,10 @@ class _MainShellState extends State<MainShell> {
       case 'تم و ظاهر':
         return const ThemeSettingsPage();
       case 'پشتیبانی':
+        return SupportPage(session: widget.session);
+      // v3.8 (فاز ۱) — زیرمنوی «تماس با ما»: اطلاعات شرکت سازنده برنامه
+      // (همان صفحه پشتیبانی — بخش اطلاعات سازنده و لایسنس)
+      case 'اطلاعات شرکت سازنده':
         return SupportPage(session: widget.session);
       case 'گزارش فعالیت‌ها':
         return const ActivityPage();
@@ -1487,15 +1655,69 @@ class _MainShellState extends State<MainShell> {
         return const DebtorsPage();
       case 'سود و زیان':
         return const PnlPage();
+      // ═══ v3.8 (فاز ۱/۲) — منوهای جدید چیدمان ۰..۱۰ ═══
+      // منوی ۱ — مدیریت پنجره‌های باز (لیست/فوکوس/بستن تکی/بستن همه)
+      case 'مدیریت پنجره‌های باز':
+        return const OpenWindowsPage();
+      // فاز ۳: راهنمای صفرتاصد همه بخش‌ها
+      case 'آموزش':
+        return const _ComingSoonPage(
+            icon: Icons.school_rounded,
+            title: 'آموزش',
+            note: 'راهنمای کامل صفرتاصد همه بخش‌های برنامه به‌همراه شرح '
+                'فرم‌ها و کلیدها به‌زودی در همین صفحه قرار می‌گیرد.');
+      // فاز ۴: تعریف کلیدهای میانبر منوها
+      case 'تعریف کلیدهای میانبر':
+        return const _ComingSoonPage(
+            icon: Icons.keyboard_rounded,
+            title: 'تعریف کلیدهای میانبر',
+            note: 'در این بخش می‌توانید برای هر منو یک کلید ترکیبی '
+                '(Ctrl/Shift/Alt + حرف یا کلید F) تعریف کنید تا با همان کلید '
+                'مستقیماً به آن منو وارد شوید.');
       default:
         return const SizedBox();
     }
   }
 
-  /// پرش از صفحه خانه — اگر صفحه مقصد مجاز نبود، نخستین صفحه مجاز
-  void _goFromHome(int n) {
+  /// پرش از صفحه خانه — با برچسب منو (مقاوم به جابجایی ترتیب؛ v3.8 فاز ۱)
+  void _goFromHome(String label) {
+    final i = _items.indexWhere((it) => it.label == label);
+    if (i < 0) return;
     final visible = _visibleIndexes;
-    _navigate(visible.contains(n) ? n : visible.first);
+    _navigate(visible.contains(i) ? i : visible.first);
+  }
+}
+
+/// v3.8 (فاز ۱) — صفحه جایگاه‌دار منوهای جدید تا زمانی که فاز مربوطه فعال شود
+class _ComingSoonPage extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String note;
+  const _ComingSoonPage(
+      {required this.icon, required this.title, required this.note});
+  @override
+  Widget build(BuildContext context) {
+    final p = AppThemeScope.of(context).palette;
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 56, color: p.primary),
+          const SizedBox(height: 14),
+          AppText(title,
+              style: TextStyle(
+                  fontSize: 18, fontWeight: FontWeight.bold, color: p.textPrimary)),
+          const SizedBox(height: 8),
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: AppText(note,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    fontSize: 13, height: 1.9, color: p.textSecondary)),
+          ),
+        ],
+      ),
+    );
   }
 }
 
