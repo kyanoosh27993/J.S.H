@@ -38,6 +38,8 @@ import '../../core/services/customer_signature_service.dart'; // v3.6.5 — ام
 import '../../core/services/docx_template_service.dart'; // v3.6.6 (آیتم ۹) — چاپ از فایل ورد کاربر
 import '../../core/services/print_form_service.dart'; // v3.6.6 — داده توکن‌های ورد
 import '../../core/services/reminder_service.dart';
+// v3.8 (فاز ۲) — رجیستری فرم ذخیره‌نشده (دیالوگ سه‌گزینه‌ای بستن)
+import '../../core/services/dirty_form_registry.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/lock_pattern_field.dart';
@@ -98,6 +100,22 @@ class _IntakePageState extends State<IntakePage> {
   List<String> tagOptions = [];
   // ضمیمه‌های انتخاب‌شده قبل از ثبت پذیرش
   final List<XFile> _pending = [];
+
+  // v3.8 (فاز ۲) — ردیابی تغییرات فرم برای دیالوگ «ذخیره‌نشده» هنگام بستن.
+  // _submit خودش در صورت موفقیت فرم را می‌بندد؛ نتیجه از _validationMsg خوانده
+  // می‌شود (null = بدون خطا = ذخیره موفق).
+  static const _dirtyKey = 'intake:new';
+  bool _dirty = false;
+  void _touchDirty() {
+    if (_dirty) return;
+    _dirty = true;
+    DirtyFormRegistry.markDirty(_dirtyKey, 'پذیرش دستگاه جدید',
+        onSave: () async {
+      _validationMsg = null;
+      await _submit();
+      return _validationMsg == null;
+    });
+  }
   // v2.1 — پیام اعتبارسنجی بدون دیالوگ مسدودکننده
   String? _validationMsg;
 
@@ -105,6 +123,7 @@ class _IntakePageState extends State<IntakePage> {
   void initState() {
     super.initState();
     _loadCustomers();
+    _initDirtyListeners(); // v3.8 (فاز ۲) — دیالوگ «ذخیره‌نشده» هنگام بستن
   }
 
   Future<void> _loadCustomers() async {
@@ -145,7 +164,19 @@ class _IntakePageState extends State<IntakePage> {
   }
 
   @override
+  // v3.8 (فاز ۲) — هر تغییر متن/تاریخ/انتخاب = فرم ذخیره‌نشده
+  void _initDirtyListeners() {
+    for (final c in [cName, cFather, cNid, cPhone, cAddress, cTag,
+        dModel, dSerial, defect, phoneState, estimate, deposit,
+        deviceCode, dueDateCtrl, intakeDateCtrl]) {
+      c.addListener(_touchDirty);
+    }
+  }
+
+  @override
   void dispose() {
+    // v3.8 (فاز ۲) — فرم که پایین گرفته می‌شود دیگر dirty نیست
+    DirtyFormRegistry.markClean(_dirtyKey);
     for (final c in [
       cName, cFather, cNid, cPhone, cAddress, cTag,
       dModel, dSerial, defect, phoneState,
@@ -440,6 +471,9 @@ class _IntakePageState extends State<IntakePage> {
     required int hour,
     required bool dueUnknown,
   }) async {
+    // v3.8 (فاز ۲) — ثبت پذیرش موفق: فرم دیگر «ذخیره‌نشده» نیست
+    _dirty = false;
+    DirtyFormRegistry.markClean(_dirtyKey);
     var sheet1 = true; // برگ مشتری
     var sheet2 = true; // برگ فروشگاه
     var sheet3 = false; // برگ بایگانی
@@ -775,7 +809,7 @@ class _IntakePageState extends State<IntakePage> {
                             LockPatternField(
                               label: 'شکل قفل پترن دستگاه (اگر دارد — بند ۷)',
                               initial: lockPattern,
-                              onChanged: (v) => setState(() => lockPattern = v),
+                              onChanged: (v) { _touchDirty(); setState(() => lockPattern = v); },
                             ),
                             const SizedBox(height: 8),
                             // v3.7 بند ۱۳ — کد/رمز برای دستگاه‌های بدون پترن
@@ -815,7 +849,7 @@ class _IntakePageState extends State<IntakePage> {
       Row(children: [
         Switch(
           value: newCustomer,
-          onChanged: (v) => setState(() => newCustomer = v),
+          onChanged: (v) { _touchDirty(); setState(() => newCustomer = v); },
         ),
         const Text('مشتری جدید'),
         const SizedBox(width: 14),
@@ -938,7 +972,7 @@ class _IntakePageState extends State<IntakePage> {
     final dateField = ShamsiDateField(
       label: 'تاریخ تحویل (شمسی) — خالی = بعد از بررسی اعلام می‌گردد',
       controller: dueDateCtrl,
-      onChanged: (dt) => setState(() => pickedDue = dt),
+      onChanged: (dt) { _touchDirty(); setState(() => pickedDue = dt); },
     );
     final timeField = DropdownButtonFormField<String>(
       initialValue: dueTime,
@@ -1096,11 +1130,11 @@ class _IntakePageState extends State<IntakePage> {
       _sectionTitle('اقرارنامه فرم سپردن', Icons.gavel_outlined),
       InkWell(
         borderRadius: BorderRadius.circular(8),
-        onTap: () => setState(() => terms = !terms),
+        onTap: () { _touchDirty(); setState(() => terms = !terms); },
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 6),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Checkbox(value: terms, onChanged: (v) => setState(() => terms = v ?? false)),
+            Checkbox(value: terms, onChanged: (v) { _touchDirty(); setState(() => terms = v ?? false); }),
             Expanded(
               child: Padding(
                 padding: const EdgeInsets.only(top: 12),
