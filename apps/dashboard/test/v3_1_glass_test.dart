@@ -39,7 +39,8 @@ void main() {
     expect(ThemePresetX.fromKey('darkGlass'), ThemePreset.darkGlass);
     expect(ThemePresetX.fromKey('glassLight'), ThemePreset.glassLight);
     expect(ThemePresetX.fromKey('royalGlass'), ThemePreset.royalGlass);
-    expect(ThemePresetX.fromKey('unknown'), ThemePreset.dark);
+    // v3.7 بند ۲ — تم پیش‌فرض برنامه Glass Black است؛ کلید نامعلوم هم Glass Black
+    expect(ThemePresetX.fromKey('unknown'), ThemePreset.darkGlass);
   });
 
   test('U3 — isGlass دقیقاً سه تم شیشه‌ای', () {
