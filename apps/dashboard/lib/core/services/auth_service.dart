@@ -236,7 +236,11 @@ class AuthService {
   static Future<bool> adminStillDefault() async {
     try {
       final row = await UserRepo.byUsernameRow(defaultAdminUsername);
-      if (row == null) return true; // بذر دوباره ساخته می‌شود
+      if (row == null) {
+        // v3.7 — اکانت admin وجود ندارد (نام‌کاربری در بند ۱ تغییر کرده است)
+        // → «دیگر روی پیش‌فرض نیست»؛ هیچ اکانتی برای پیش‌پر کردن نیست
+        return false;
+      }
       final stored = (row['password_hash'] ?? '') as String;
       final salt = (row['salt'] ?? '') as String;
       if (stored.isEmpty) return true;
@@ -244,6 +248,63 @@ class AuthService {
           fixedTimeEquals(strongHash(salt, defaultAdminPassword), stored);
     } catch (_) {
       return false; // خطای DB → فرم خالی (امن‌تر)
+    }
+  }
+
+  /// v3.7 (بند ۱ پرامپت 3.7) — تغییر اجباری هم‌زمان نام‌کاربری و رمز.
+  /// پیش‌تر فقط رمز اجباری بود و اکانت admin با همان نام کاربری باقی می‌ماند؛
+  /// اکنون مدیر در اولین ورود باید هم نام‌کاربری و هم رمز را عوض کند تا
+  /// «admin» به‌کلی از سیستم حذف شود (نسخه موبایل هم دیگر با admin/admin
+  /// وارد نمی‌شود چون چنین اکانتی وجود ندارد). خروجی: null = موفق، وگرنه
+  /// متن خطا برای نمایش در UI.
+  static Future<String?> changeUsernameAndPassword({
+    required int userId,
+    required String newUsername,
+    required String newPassword,
+  }) async {
+    final u = newUsername.trim();
+    if (u.length < 3) return 'نام کاربری باید حداقل ۳ نویسه باشد';
+    if (u.toLowerCase() == defaultAdminUsername) {
+      return 'نام کاربری جدید نمی‌تواند admin باشد';
+    }
+    if (!RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(u)) {
+      return 'نام کاربری فقط حروف انگلیسی، رقم و نقطه/خط تیره مجاز است';
+    }
+    if (newPassword == defaultAdminPassword) {
+      return 'رمز جدید نمی‌تواند admin باشد';
+    }
+    if (newPassword.length < 6) return 'رمز باید حداقل ۶ نویسه باشد';
+    try {
+      final db = await Db.instance();
+      final dup = await db.query('users',
+          where: 'username = ? AND id != ?', whereArgs: [u, userId], limit: 1);
+      if (dup.isNotEmpty) return 'این نام کاربری قبلاً ثبت شده است';
+      final rows = await db
+          .query('users', where: 'id = ?', whereArgs: [userId], limit: 1);
+      if (rows.isEmpty) return 'کاربر یافت نشد';
+      final row = rows.first;
+      if ((row['username'] ?? '') as String == creatorUsername) {
+        return 'نام‌کاربری اکانت سازنده قابل تغییر نیست';
+      }
+      final salt = randomSalt();
+      await db.update(
+        'users',
+        {
+          'username': u,
+          'salt': salt,
+          'password_hash': strongHash(salt, newPassword),
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [userId],
+      );
+      await AuditRepo.log('admin_rename',
+          'تغییر اجباری نام‌کاربری و رمز اکانت پیش‌فرض (v3.7 بند ۱) — شناسه $userId');
+      _failsByName.remove(u);
+      lastLoginWasDefault = false;
+      return null;
+    } catch (e) {
+      return 'خطا در تغییر نام‌کاربری/رمز: ${e.toString()}';
     }
   }
 
@@ -420,9 +481,13 @@ class AuthService {
     }
 
     // اکانت مدیر پیش‌فرض admin/admin — بند ۸
-    final adminRows = await db.query('users',
-        where: 'username = ?', whereArgs: [defaultAdminUsername], limit: 1);
-    if (adminRows.isEmpty) {
+    // v3.7 (بند ۱ پرامپت 3.7) — شرط بذر از «غیبت username='admin'» به «نبودِ
+    // هیچ کاربر با نقش admin» تغییر کرد. پیش‌تر پس از تغییر اجباری نام‌کاربری
+    // (همان بند ۱) در هر راه‌اندازی دوباره admin/admin ساخته می‌شد و کل
+    // مکانیزم اجبار را دور می‌زد.
+    final adminRoleRows = await db.query('users',
+        where: 'role = ?', whereArgs: [kRoleAdmin], limit: 1);
+    if (adminRoleRows.isEmpty) {
       final salt = randomSalt();
       await db.insert('users', {
         'username': defaultAdminUsername,
@@ -435,6 +500,8 @@ class AuthService {
         'created_at': now,
         'updated_at': now,
       });
+      await AuditRepo.log('user_seed',
+          'اکانت مدیر پیش‌فرض admin ایجاد شد — نبودِ هر کاربر admin-role (v3.7 بند ۱)');
     }
   }
 

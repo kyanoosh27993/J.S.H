@@ -161,8 +161,23 @@ class PrintFormService {
       '{due_datetime}': 'تاریخ و ساعت تحویل',
       '{deposit}': 'بیعانه',
       '{tag}': 'برچسب مشتری',
-      '{estimate}': 'قیمت احتمالی',
+      // v3.7 بند ۱۴ — «قیمت احتمالی» → «هزینه برآورد اولیه»
+      '{estimate}': 'هزینه برآورد اولیه',
+      // v3.7 بند ۸ — مانده برآورد اولیه پس از کسر بیعانه
+      '{estimate_remaining}': 'مانده هزینه برآورد اولیه (پس از بیعانه)',
       '{pattern}': 'پترن قفل (رشته اعداد)',
+      // v3.7 بند ۱۱ — پترن گرافیکی (شبکه ۳×۳ به ترتیب مسیر)
+      '{pattern_graphic}': 'پترن قفل (شکل گرافیکی)',
+      // v3.7 بند ۱۳ — کد/رمز دستگاه‌های بدون پترن
+      '{device_code}': 'کد یا رمز دستگاه',
+      // v3.7 بند ۷ — کاربری که پذیرش به او واگذار شده
+      '{assigned_to}': 'کارمند مسئول (واگذاری)',
+      // v3.7 بند ۱۶ — مالی قطعی: هزینه قطعی، جمع پرداختی‌ها و مانده
+      '{final_cost}': 'هزینه قطعی',
+      '{paid_total}': 'جمع پرداختی‌ها (بیعانه + پرداخت‌ها)',
+      '{balance_due}': 'مانده حساب (بر اساس هزینه قطعی)',
+      // v3.7 بند ۹ — توکن QR رسید پذیرش (محتوای کامل بند ۱۰)
+      '{qrcode}': 'کد QR رسید پذیرش',
       '{accessories}': 'لوازم همراه (انتخاب‌شده)',
       // نسخه ۳ — فاز ۲: شماره‌های سند و سربرگ فروشگاه
       '{pre_invoice_number}': 'شماره پیش‌فاکتور',
@@ -185,7 +200,17 @@ class PrintFormService {
       '{intake_date}': 'تاریخ ثبت سفارش',
       '{due_datetime}': 'تاریخ و ساعت تقریبی تحویل',
       '{deposit}': 'بیعانه',
-      '{estimate}': 'هزینه احتمالی',
+      // v3.7 بند ۱۴ — برچسب واحد «هزینه برآورد اولیه»
+      '{estimate}': 'هزینه برآورد اولیه',
+      '{estimate_remaining}': 'مانده هزینه برآورد اولیه (پس از بیعانه)',
+      '{pattern}': 'پترن قفل (رشته اعداد)',
+      '{pattern_graphic}': 'پترن قفل (شکل گرافیکی)',
+      '{device_code}': 'کد یا رمز دستگاه',
+      '{assigned_to}': 'کارمند مسئول (واگذاری)',
+      '{final_cost}': 'هزینه قطعی',
+      '{paid_total}': 'جمع پرداختی‌ها (بیعانه + پرداخت‌ها)',
+      '{balance_due}': 'مانده حساب (بر اساس هزینه قطعی)',
+      '{qrcode}': 'کد QR رسید پذیرش',
       '{accessories}': 'لوازم همراه (انتخاب‌شده)',
       // فاز ۵ — سربرگ فروشگاه
       '{shop_name}': 'نام فروشگاه (سربرگ)',
@@ -202,6 +227,15 @@ class PrintFormService {
       '{device_model}': 'مدل دستگاه',
       '{serial}': 'شماره سریال / IMEI',
       '{due_datetime}': 'تاریخ و ساعت تحویل',
+      // v3.7 — توکن‌های مشترک رسیدها در فرم تحویل کالا
+      '{pattern}': 'پترن قفل (رشته اعداد)',
+      '{pattern_graphic}': 'پترن قفل (شکل گرافیکی)',
+      '{device_code}': 'کد یا رمز دستگاه',
+      '{assigned_to}': 'کارمند مسئول (واگذاری)',
+      '{final_cost}': 'هزینه قطعی',
+      '{paid_total}': 'جمع پرداختی‌ها (بیعانه + پرداخت‌ها)',
+      '{balance_due}': 'مانده حساب (بر اساس هزینه قطعی)',
+      '{qrcode}': 'کد QR رسید پذیرش',
       '{accessories}': 'لوازم تحویل‌شده',
       // فاز ۵ — سربرگ فروشگاه
       '{shop_name}': 'نام فروشگاه (سربرگ)',
@@ -217,6 +251,12 @@ class PrintFormService {
       '{national_id}': 'شماره / شناسه ملی',
       '{device_model}': 'مدل دستگاه',
       '{serial}': 'شماره سریال / IMEI',
+      // v3.7 — توکن‌های مشترک رسیدها در فرم تست کامل
+      '{assigned_to}': 'کارمند مسئول (واگذاری)',
+      '{pattern}': 'پترن قفل (رشته اعداد)',
+      '{pattern_graphic}': 'پترن قفل (شکل گرافیکی)',
+      '{device_code}': 'کد یا رمز دستگاه',
+      '{qrcode}': 'کد QR رسید پذیرش',
       '{accessories}': 'لوازم همراه (انتخاب‌شده)',
       // فاز ۵ — سربرگ فروشگاه
       '{shop_name}': 'نام فروشگاه (سربرگ)',
@@ -244,6 +284,10 @@ class PrintFormService {
       '{total}': 'مبلغ کل',
       '{discount}': 'تخفیف',
       '{net}': 'مبلغ نهایی',
+      // v3.7 بند ۱۶ — هزینه قطعی و مانده بر اساس پرداختی‌ها
+      '{final_cost}': 'هزینه قطعی',
+      '{paid_total}': 'جمع پرداختی‌ها (بیعانه + پرداخت‌ها)',
+      '{balance_due}': 'مانده حساب',
     },
     'invoice_final': {
       // فاز ۵ — توکن‌های سربرگ (invoiceData پر می‌کند — طراح قالب)
@@ -264,6 +308,10 @@ class PrintFormService {
       '{total}': 'مبلغ کل',
       '{discount}': 'تخفیف',
       '{net}': 'مبلغ نهایی',
+      // v3.7 بند ۱۶ — هزینه قطعی و مانده بر اساس پرداختی‌ها
+      '{final_cost}': 'هزینه قطعی',
+      '{paid_total}': 'جمع پرداختی‌ها (بیعانه + پرداخت‌ها)',
+      '{balance_due}': 'مانده حساب',
     },
     // فاز ۱۱ — کاتالوگ فاکتور خرید (با توکن‌های سربرگ)
     'purchase_pre': {
@@ -348,6 +396,10 @@ class PrintFormService {
     'field': 'فیلد برنامه (توکن {…})',
     'lfield': 'فیلد برچسب‌دار (برچسب: مقدار)',
     'pattern': 'پترن قفل (گراف + رشته اعداد)',
+    // v3.7 بند ۱۱ — پترن فقط گرافیکی (توکن {pattern_graphic})
+    'pattern_graphic': 'پترن قفل (فقط شکل گرافیکی)',
+    // v3.7 بند ۱۶ — جدول خدمات و قطعات ثبت‌شده سفارش
+    'services_table': 'جدول خدمات و قطعات سفارش',
     'checklist': 'چک‌لیست لوازم همراه',
     'workshop_table': 'جدول عیوب و قطعات (۵ ردیف + جمع به حروف)',
     'items_table': 'جدول اقلام',
@@ -818,6 +870,28 @@ class PrintFormService {
     return parts.isEmpty ? '' : 'JSH-DOC|${parts.join('|')}';
   }
 
+  /// v3.7 بند ۱۰ — محتوای QR فرم‌های پذیرش: خط اول شماره رسید پذیرش با اینتر
+  /// (قابل استفاده به‌عنوان بارکد در اسکن اول) سپس: تاریخ پذیرش، تاریخ تحویل،
+  /// نام کالای پذیرش‌شده، عیب کالا، شماره سریال، نام مشتری، نام فروشنده (فروشگاه).
+  /// فقط برای فرم‌های خانواده پذیرش داده می‌شود (حضور {intake_date})؛ خروجی
+  /// خالی یعنی این سند از خانواده پذیرش نیست → موتورهای دیگر JSH-DOC می‌سازند.
+  static String intakeQrData(Map<String, String> data) {
+    final code = (data['{code}'] ?? '').trim();
+    if (code.isEmpty || (data['{intake_date}'] ?? '').trim().isEmpty) {
+      return '';
+    }
+    return [
+      code,
+      (data['{intake_date}'] ?? '').trim(),
+      (data['{due_datetime}'] ?? data['{due_date}'] ?? '').trim(),
+      (data['{device_model}'] ?? '').trim(),
+      (data['{defect}'] ?? '').trim(),
+      (data['{serial}'] ?? '').trim(),
+      (data['{customer_name}'] ?? '').trim(),
+      (data['{shop_name}'] ?? '').trim(),
+    ].join('\n');
+  }
+
   /// ساخت کوتاه جزء پیش‌فرض
   static PrintBlock lb(String type,
       {String label = '',
@@ -897,8 +971,15 @@ class PrintFormService {
     List<List<String>> items = const [],
     String tableTitle = '',
     Uint8List? signatureBytes,
+    Uint8List? patternGraphicBytes,
   }) async {
     await PdfService.ensureFonts();
+    // v3.7 بند ۱۲ — پترن ثبت‌نشده در همه مسیرهای رندر با عبارت «پترن ندارد»
+    // چاپ می‌شود (نه «ثبت نشده» و نه خالی) — از این‌جا به بعد داده مؤثر است.
+    data = Map<String, String>.of(data)
+      ..addAll((data['{pattern}'] ?? '').trim().isEmpty
+          ? const {'{pattern}': 'پترن ندارد'}
+          : const {});
     // فاز ۱۱ — کلید سربرگ: خاموش → لوگو/مهر فروشگاه در همه قالب‌ها حذف می‌شود
     final letterheadOn = await ShopSettingsService.letterheadEnabled();
     final logo = letterheadOn ? await ShopSettingsService.bytesOf(ShopImage.logo) : null;
@@ -966,11 +1047,15 @@ class PrintFormService {
               ? pw.Image(custImg, fit: pw.BoxFit.contain)
               : pw.SizedBox();
         case 'qr':
-          // نسخه ۳ — فاز ۲ (بند ۱۱): QR سند دقیقاً شامل شماره سفارش و
-          // شماره پیش‌فاکتور/فاکتور است (قالب JSH-DOC|RCP:…|PRE:…|INV:…)
-          final qrData = _docQrData(data) != ''
-              ? _docQrData(data)
-              : (data['{code}'] ?? '');
+          // v3.7 بند ۱۰ — QR فرم‌های پذیرش: خط اول شماره رسید پذیرش با اینتر
+          // (قابل استفاده به‌عنوان بارکد در اسکن اول) سپس تاریخ پذیرش/تحویل،
+          // نام کالا، عیب، سریال، مشتری و فروشنده. سایر اسناد: JSH-DOC (قانون ۱۸)
+          final intakeQr = intakeQrData(data);
+          final qrData = intakeQr.isNotEmpty
+              ? intakeQr
+              : (_docQrData(data) != ''
+                  ? _docQrData(data)
+                  : (data['{code}'] ?? ''));
           if (qrData.isEmpty) return pw.SizedBox();
           return pw.BarcodeWidget(
             barcode: pw.Barcode.qrCode(),
@@ -995,6 +1080,17 @@ class PrintFormService {
                   style: pw.TextStyle(
                       font: font, fontSize: size, lineSpacing: size * 0.6));
         case 'field':
+          // v3.7 بند ۹ — توکن {qrcode} در قالب: رندر تصویر QR با محتوای کامل
+          if (b.value == '{qrcode}') {
+            final qd = intakeQrData(data).isNotEmpty
+                ? intakeQrData(data)
+                : (_docQrData(data) != ''
+                    ? _docQrData(data)
+                    : (data['{code}'] ?? ''));
+            if (qd.isEmpty) return pw.SizedBox();
+            return pw.BarcodeWidget(
+                barcode: pw.Barcode.qrCode(), data: qd, color: PdfColors.black);
+          }
           final resolved = data[b.value] ?? '';
           // نسخه ۲.۵.۱ — شرینک‌توفیت: متن طولانی به‌جای بریده‌شدن، کوچک می‌شود
           if (resolved.isEmpty) return pw.SizedBox();
@@ -1031,7 +1127,18 @@ class PrintFormService {
         case 'pattern':
           // v0.14.3 — پترن قفل: هم به صورت گراف (شبکه ۳×۳ با ترتیب مسیر)
           // و هم به صورت رشته‌ای از اعداد — مطابق فایل ورد
+          // v3.7 بند ۱۲ — گوشیِ بدون پترن: فقط عبارت «پترن ندارد» چاپ می‌شود
           final raw = data['{pattern}'] ?? '';
+          final patternValid =
+              RegExp(r'^\d{1,2}(-\d{1,2})*$').hasMatch(raw.trim());
+          if (!patternValid) {
+            return pw.Center(
+              child: pw.Text('پترن ندارد',
+                  textAlign: pw.TextAlign.center,
+                  style:
+                      pw.TextStyle(font: PdfService.boldFont, fontSize: size)),
+            );
+          }
           final order = raw
               .split('-')
               .map((e) => int.tryParse(e.trim()) ?? 0)
@@ -1081,8 +1188,63 @@ class PrintFormService {
                       color: PdfColors.grey700)),
             ],
           );
+        case 'pattern_graphic':
+          // v3.7 بند ۱۱ — پترن فقط گرافیکی: اولویت با PNG ذخیره‌شده هنگام
+          // پذیرش؛ در نبود آن شبکه ۳×۳ برداری به ترتیب مسیر رسم می‌شود
+          if (patternGraphicBytes != null && patternGraphicBytes.isNotEmpty) {
+            try {
+              return pw.Center(
+                  child: pw.Image(pw.MemoryImage(patternGraphicBytes),
+                      fit: pw.BoxFit.contain));
+            } catch (_) {}
+          }
+          final orderG = (data['{pattern}'] ?? '')
+              .split('-')
+              .map((e) => int.tryParse(e.trim()) ?? 0)
+              .where((e) => e >= 1 && e <= 9)
+              .toList();
+          if (orderG.isEmpty) {
+            return pw.Center(
+                child: pw.Text('پترن ندارد',
+                    textAlign: pw.TextAlign.center,
+                    style:
+                        pw.TextStyle(font: PdfService.boldFont, fontSize: size)));
+          }
+          String labelG(int n) => orderG.contains(n)
+              ? toPersianDigits('${orderG.indexOf(n) + 1}')
+              : '•';
+          return pw.Center(
+            child: pw.SizedBox(
+              width: size * 6,
+              child: pw.Table(
+                border:
+                    pw.TableBorder.all(color: PdfColors.grey500, width: 0.6),
+                children: [
+                  for (var r = 0; r < 3; r++)
+                    pw.TableRow(children: [
+                      for (var c = 0; c < 3; c++)
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(3),
+                          child: pw.Text(labelG(r * 3 + c + 1),
+                              textAlign: pw.TextAlign.center,
+                              style: pw.TextStyle(
+                                  font: orderG.contains(r * 3 + c + 1)
+                                      ? PdfService.boldFont
+                                      : PdfService.regularFont,
+                                  fontSize: size,
+                                  color: orderG.contains(r * 3 + c + 1)
+                                      ? PdfColors.blue800
+                                      : PdfColors.grey600)),
+                        ),
+                    ]),
+                ],
+              ),
+            ),
+          );
         case 'checklist':
           // v0.14.3 — چک‌لیست لوازم همراه: اقلام فروشگاه + تیک خودکار انتخاب‌شده‌ها
+          // v3.7 بند ۱۵ — فقط اقلام انتخاب‌شده چاپ می‌شوند نه کل فهرست؛
+          // اقلام افزوده از تنظیمات هم اگر انتخاب شده باشند چاپ می‌شوند.
           final allAcc = (data['{accessories_all}'] ?? '')
               .split('|')
               .map((e) => e.trim())
@@ -1093,7 +1255,8 @@ class PrintFormService {
               .map((e) => e.trim())
               .where((e) => e.isNotEmpty)
               .toSet();
-          if (allAcc.isEmpty) return pw.SizedBox();
+          final chosen = allAcc.where((a) => selAcc.contains(a)).toList();
+          if (chosen.isEmpty) return pw.SizedBox();
           return pw.Wrap(
             spacing: size * 1.6,
             runSpacing: 4,
@@ -1103,7 +1266,7 @@ class PrintFormService {
             runAlignment: pw.WrapAlignment.center,
             crossAxisAlignment: pw.WrapCrossAlignment.center,
             children: [
-              for (final a in allAcc)
+              for (final a in chosen)
                 pw.Row(
                     mainAxisSize: pw.MainAxisSize.min,
                     crossAxisAlignment: pw.CrossAxisAlignment.center,
@@ -1115,14 +1278,12 @@ class PrintFormService {
                       border: pw.Border.all(
                           color: PdfColors.grey600, width: 0.8),
                     ),
-                    alignment: pw.Alignment.center,
-                    child: selAcc.contains(a)
-                        ? pw.Text('✓',
-                            style: pw.TextStyle(
-                                font: PdfService.symbolFont,
-                                fontSize: size * 0.85,
-                                color: PdfColors.black))
-                        : null,
+                      alignment: pw.Alignment.center,
+                      child: pw.Text('✓',
+                          style: pw.TextStyle(
+                              font: PdfService.symbolFont,
+                              fontSize: size * 0.85,
+                              color: PdfColors.black)),
                   ),
                   pw.SizedBox(width: 4),
                   pw.Text(a,
@@ -1355,6 +1516,8 @@ class PrintFormService {
               crossAxisAlignment: pw.CrossAxisAlignment.stretch,
               children: lines);
         case 'items_table':
+        case 'services_table':
+          // v3.7 بند ۱۶ — نام مستعار: جدول خدمات و قطعات سفارش
           // ستون‌ها بر اساس انتخاب کاربر
           final cols = b.columns.split(',');
           final widths = <pw.TableColumnWidth>[];
@@ -1504,6 +1667,39 @@ class PrintFormService {
     // نسخه ۳ — فاز ۲ (بند ۴): جاهای خالی سربرگ از اطلاعات فروشگاه پر می‌شود
     final shopMap = await ShopSettingsService.applyLetterhead(shop);
     final ein = await SettingsRepo.get('shop_ein', '');
+    // v3.7 بند ۷ — نام کارمند مسئول واگذاری (کاربری که پذیرش به او سپرده شده)
+    String assignedName = '';
+    if (ticket.assignedTo != null) {
+      try {
+        assignedName = await UserRepo.displayNameOf(ticket.assignedTo!);
+      } catch (_) {}
+    }
+    // v3.7 بند ۱۶ — هزینه قطعی از خدمات/قطعات ثبت‌شده سفارش
+    // (تخفیف کسر، خسارت اضافه، خدمات/قطعات جمع)
+    int finalCost = 0;
+    if (ticket.id != null) {
+      try {
+        for (final it in await TicketItemRepo.byTicket(ticket.id!)) {
+          if (it.type == 'discount') {
+            finalCost -= (it.qty * it.price).abs();
+          } else if (it.type == 'damage') {
+            finalCost += (it.qty * it.price).abs();
+          } else {
+            finalCost += it.qty * it.price;
+          }
+        }
+      } catch (_) {}
+    }
+    // v3.7 بند ۱۶ — جمع همه پرداختی‌ها (بیعانه + پرداخت‌های بعدی مشتری)
+    int paidTotal = 0;
+    if (ticket.id != null) {
+      try {
+        for (final pay in await PaymentRepo.byTicket(ticket.id!)) {
+          paidTotal += pay.amount;
+        }
+      } catch (_) {}
+    }
+    final balanceDue = (finalCost - paidTotal).clamp(0, 1 << 62);
     return {
       '{code}': ticket.code,
       '{customer_name}': customer.name,
@@ -1523,7 +1719,23 @@ class PrintFormService {
       '{estimate}': ticket.estimateAmount > 0
           ? moneyToman(ticket.estimateAmount)
           : '—',
+      // v3.7 بند ۸ — مانده برآورد اولیه پس از کسر بیعانه
+      '{estimate_remaining}': ticket.estimateAmount > 0
+          ? moneyToman(
+              (ticket.estimateAmount - ticket.depositAmount).clamp(0, 1 << 62))
+          : '—',
       '{pattern}': ticket.lockPattern,
+      // v3.7 بند ۱۱/۱۳ — رشته پترن + کد/رمز با پیام صریح نبود
+      '{device_code}': ticket.devicePassword.trim().isEmpty
+          ? 'کد/رمز ندارد'
+          : ticket.devicePassword,
+      '{assigned_to}': assignedName,
+      // v3.7 بند ۱۶ — مالی قطعی
+      '{final_cost}': finalCost > 0 ? moneyToman(finalCost) : '—',
+      '{paid_total}': paidTotal > 0 ? moneyToman(paidTotal) : '—',
+      '{balance_due}': finalCost > 0 ? moneyToman(balanceDue) : '—',
+      // v3.7 بند ۱۱ — داده گرافیکی پترن (توکن ساختاری؛ رندر از همین رشته)
+      '{pattern_graphic}': ticket.lockPattern,
       '{accessories}': ticket.accessories.join('|'),
       '{accessories_all}': accAll.join('|'),
       // نسخه ۳ — فاز ۲ (بند ۱۱ و ۴): شماره‌ها و سربرگ فروشگاه
@@ -1555,10 +1767,19 @@ class PrintFormService {
     if (t == null) throw Exception('قالب چاپ «$formKey» یافت نشد');
     final data = await intakeData(
         ticket: ticket, customer: customer, device: device, shop: shop);
-    // جدول کارگاه فقط در رسید سپردن پر می‌شود — از اقلام ثبت‌شده سفارش
-    final items = formKey == 'intake' && ticket.id != null
+    // v3.7 بند ۱۶ — جدول خدمات/قطعات برای همه فرم‌های پذیرش (نه فقط رسید سپردن)
+    final items = ticket.id != null &&
+            const ['intake', 'intake_commitment', 'delivery', 'test_ok']
+                .contains(formKey)
         ? await invoiceItemsRows(ticket.id!)
         : const <List<String>>[];
+    // v3.7 بند ۱۱ — پترن گرافیکی ذخیره‌شده هنگام پذیرش (PNG base64)
+    Uint8List? patPng;
+    try {
+      if (ticket.lockPatternPng.isNotEmpty) {
+        patPng = base64Decode(ticket.lockPatternPng);
+      }
+    } catch (_) {}
     Uint8List? sig;
     try {
       if (ticket.signaturePath.isNotEmpty) {
@@ -1569,8 +1790,9 @@ class PrintFormService {
       t: t,
       data: data,
       items: items,
-      tableTitle: 'اقلام سفارش',
+      tableTitle: formKey == 'intake' ? 'اقلام سفارش' : 'خدمات و قطعات',
       signatureBytes: sig,
+      patternGraphicBytes: patPng,
     );
   }
 
@@ -1725,6 +1947,10 @@ class PrintFormService {
       // قبلاً اشتباهاً «مانده» (پس از کسر پرداخت) چاپ می‌شد و فاکتور تسویه‌شده
       // «مبلغ نهایی: ۰» می‌گرفت (رفع نسخه ۲.۵.۱)
       '{net}': moneyToman(taxable + tax),
+      // v3.7 بند ۱۶ — هزینه قطعی و مانده بر اساس بیعانه + پرداختی‌های دیگر
+      '{final_cost}': moneyToman(taxable + tax),
+      '{paid_total}': paid > 0 ? moneyToman(paid) : '—',
+      '{balance_due}': moneyToman(remaining),
       '{note}': '${inv['note'] ?? ''}',
       // سربرگ فروشگاه — نسخه ۳ فاز ۲
       '{pre_invoice_number}': '',

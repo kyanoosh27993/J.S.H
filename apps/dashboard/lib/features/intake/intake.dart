@@ -13,6 +13,7 @@ library;
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
@@ -76,6 +77,8 @@ class _IntakePageState extends State<IntakePage> {
   final phoneState = TextEditingController();
   final estimate = TextEditingController();
   final deposit = TextEditingController();
+  // v3.7 بند ۱۳ — کد/رمز دستگاه‌هایی که پترن ندارند
+  final deviceCode = TextEditingController();
   final dueDateCtrl = TextEditingController();
   final intakeDateCtrl = TextEditingController();
 
@@ -146,7 +149,7 @@ class _IntakePageState extends State<IntakePage> {
     for (final c in [
       cName, cFather, cNid, cPhone, cAddress, cTag,
       dModel, dSerial, defect, phoneState,
-      estimate, deposit, dueDateCtrl, intakeDateCtrl,
+      estimate, deposit, deviceCode, dueDateCtrl, intakeDateCtrl,
     ]) {
       c.dispose();
     }
@@ -160,6 +163,58 @@ class _IntakePageState extends State<IntakePage> {
       int.tryParse(toEnglishDigits(deposit.text).replaceAll(',', '')) ?? 0;
   int get _preInvoiceRemaining =>
       _estimateVal - _depositVal > 0 ? _estimateVal - _depositVal : 0;
+
+  /// v3.7 بند ۱۱ — تولید تصویر گرافیکی پترن هنگام پذیرش (PNG base64):
+  /// علاوه بر ذخیره به‌صورت عدد به عدد، شکل گرافیکی هم در دیتابیس ذخیره
+  /// می‌شود تا در قالب‌های چاپی (توکن {pattern_graphic}) عیناً همان شکل
+  /// ثبت‌شده چاپ شود.
+  Future<String> _patternPngBase64(String pattern) async {
+    final digits = pattern
+        .split('-')
+        .map((e) => int.tryParse(e.trim()) ?? 0)
+        .where((e) => e >= 1 && e <= 9)
+        .toList();
+    if (digits.isEmpty) return '';
+    try {
+      final rec = ui.PictureRecorder();
+      final canvas =
+          Canvas(rec, const Rect.fromLTWH(0, 0, 240, 240));
+      canvas.drawRect(const Rect.fromLTWH(0, 0, 240, 240),
+          Paint()..color = const Color(0xFFFFFFFF));
+      Offset centerOf(int n) {
+        final idx = n - 1;
+        return Offset(12 + (idx % 3) * 72 + 36, 12 + (idx ~/ 3) * 72 + 36);
+      }
+
+      // خط مسیر زیر دایره‌ها
+      final linePaint = Paint()
+        ..color = const Color(0xFF1565C0)
+        ..strokeWidth = 3
+        ..style = PaintingStyle.stroke;
+      for (var i = 0; i < digits.length - 1; i++) {
+        canvas.drawLine(
+            centerOf(digits[i]), centerOf(digits[i + 1]), linePaint);
+      }
+      final dotPaint = Paint();
+      for (var row = 0; row < 3; row++) {
+        for (var col = 0; col < 3; col++) {
+          final n = row * 3 + col + 1;
+          dotPaint.color = digits.contains(n)
+              ? const Color(0xFF1565C0)
+              : const Color(0xFFBDBDBD);
+          canvas.drawCircle(centerOf(n), 11, dotPaint);
+        }
+      }
+      final pic = rec.endRecording();
+      final img = await pic.toImage(240, 240);
+      final bytes = await img.toByteData(format: ui.ImageByteFormat.png);
+      return bytes == null
+          ? ''
+          : base64Encode(bytes.buffer.asUint8List());
+    } catch (_) {
+      return '';
+    }
+  }
 
   Future<void> _submit() async {
     final errors = <String>[];
@@ -231,6 +286,9 @@ class _IntakePageState extends State<IntakePage> {
       assignedBy: me?.id,
       assignedAt: DateTime.now().toIso8601String(),
       lockPattern: lockPattern,
+      // v3.7 بند ۱۱/۱۳ — پترن گرافیکی (PNG) + کد/رمز دستگاه بدون پترن
+      devicePassword: toEnglishDigits(deviceCode.text).trim(),
+      lockPatternPng: await _patternPngBase64(lockPattern),
       dueUnknown: dueUnknown,
     );
     final tid = await TicketRepo.insert(ticket);
@@ -711,10 +769,22 @@ class _IntakePageState extends State<IntakePage> {
                   if (showPattern)
                     Guard(
                         section: 'پترن قفل دستگاه',
-                        child: LockPatternField(
-                          label: 'شکل قفل پترن دستگاه (اگر دارد — بند ۷)',
-                          initial: lockPattern,
-                          onChanged: (v) => setState(() => lockPattern = v),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            LockPatternField(
+                              label: 'شکل قفل پترن دستگاه (اگر دارد — بند ۷)',
+                              initial: lockPattern,
+                              onChanged: (v) => setState(() => lockPattern = v),
+                            ),
+                            const SizedBox(height: 8),
+                            // v3.7 بند ۱۳ — کد/رمز برای دستگاه‌های بدون پترن
+                            PersianNumberField(
+                              label: 'کد یا رمز دستگاه (اگر پترن ندارد)',
+                              controller: deviceCode,
+                              hint: 'اگر کد/رمز ندارد خالی بگذارید',
+                            ),
+                          ],
                         )),
                   Guard(section: 'ضمیمه‌ها', child: _attachmentSection()),
                   const SizedBox(height: 8),
@@ -934,7 +1004,8 @@ class _IntakePageState extends State<IntakePage> {
       Row(children: [
         Expanded(
           child: PersianNumberField(
-            label: 'قیمت احتمالی (تومان)',
+            // v3.7 بند ۱۴ — برچسب واحد برآورد اولیه (جایگزین برچسب پیشین)
+            label: 'هزینه برآورد اولیه (تومان)',
             controller: estimate,
             hint: '0',
             groupThousands: true,

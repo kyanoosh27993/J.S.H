@@ -121,6 +121,10 @@ class Ticket {
   // فاز ۴ — پترن قفل دستگاه (بند ۷) و تحویل بی‌تاریخ (بند ۱۰)
   String lockPattern; // مثل «1-5-9»
   bool dueUnknown; // تاریخ تحویل بعد از بررسی اعلام می‌شود
+  // v3.7 بند ۱۳ — کد/رمز دستگاه‌هایی که پترن ندارند
+  String devicePassword;
+  // v3.7 بند ۱۱ — پترن گرافیکی (PNG به base64) ذخیره‌شده هنگام پذیرش
+  String lockPatternPng;
 
   /// کش نام مشتری برای کارتابل لیستی — ذخیره در بانک نمی‌شود
   String? customerNameCache;
@@ -148,6 +152,8 @@ class Ticket {
     this.assignedBy,
     this.assignedAt = '',
     this.lockPattern = '',
+    this.devicePassword = '',
+    this.lockPatternPng = '',
     this.dueUnknown = false,
     String? createdAt,
   })  : accessories = accessories ?? [],
@@ -177,6 +183,8 @@ class Ticket {
         assignedBy: m['assigned_by'] as int?,
         assignedAt: (m['assigned_at'] ?? '') as String,
         lockPattern: (m['lock_pattern'] ?? '') as String,
+        devicePassword: (m['device_password'] ?? '') as String,
+        lockPatternPng: (m['lock_pattern_png'] ?? '') as String,
         dueUnknown: ((m['due_unknown'] ?? 0) as int) == 1,
         createdAt: (m['created_at'] ?? '') as String,
       );
@@ -221,6 +229,8 @@ class Ticket {
         if (assignedBy != null) 'assigned_by': assignedBy,
         'assigned_at': assignedAt,
         'lock_pattern': lockPattern,
+        'device_password': devicePassword,
+        'lock_pattern_png': lockPatternPng,
         'due_unknown': dueUnknown ? 1 : 0,
         'created_at': createdAt,
         'updated_at': updatedAt,

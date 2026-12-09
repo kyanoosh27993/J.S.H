@@ -434,7 +434,7 @@ void main() {
       expect(pdf[3], 0x46); // F
     });
 
-    test('اولویت ورد: فایل دست‌نخورده → موتور داخلی؛ فایل ویرایش‌شده → ورد',
+    test('اولویت ورد v3.7: چاپ فقط از فایل ورد — حتی دست‌نخورده و حتی انتخاب قدیمی «پیش‌فرض»',
         () async {
       await DocxTemplateService.exportAll(force: true);
       // دست‌نخورده: ویرایش‌شده نیست
@@ -442,22 +442,24 @@ void main() {
           await DocxTemplateService.isUserEdited(
               'purchase_invoice', PrintFormat.a4),
           isFalse);
-      // tryDocxRender با قالب پیش‌فرض صریح → هیچ
+      // v3.7 بند ۵ — چاپ فقط وردی: حتی مقدار قدیمی 'default' به فایل ورد
+      // هدایت می‌شود (فایلِ تولیدِ برنامه همان قالب وردی پیش‌فرض است)
       final r0 = await DocPrintService.tryDocxRender(
         formKey: 'purchase_invoice',
         format: PrintFormat.a4,
         template: 'default',
         dataBuilder: () async => {'{p_number}': 'P1'},
       );
-      expect(r0, isNull);
-      // با فایل دست‌نخورده و قالب custom → هنوز موتور داخلی (null)
+      expect(r0, isNotNull, reason: 'چاپ فقط وردی — فایل ورد مبناست');
+      expect(r0!.bytes, isNotNull);
+      // فایل دست‌نخورده + قالب custom → باز هم ورد (موتور داخلی مسیر چاپ نیست)
       final r1 = await DocPrintService.tryDocxRender(
         formKey: 'purchase_invoice',
         format: PrintFormat.a4,
         template: 'custom',
         dataBuilder: () async => {'{p_number}': 'P1'},
       );
-      expect(r1, isNull, reason: 'فایل ویرایش نشده — موتور داخلی');
+      expect(r1, isNotNull, reason: 'چاپ فقط وردی — فایل ورد غایب نیست');
       // حالا کاربر فایل را در «Word» ویرایش می‌کند (بایت متفاوت)
       final f = File(await DocxTemplateService.docxPath(
           'purchase_invoice', PrintFormat.a4));

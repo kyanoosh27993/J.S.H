@@ -221,7 +221,8 @@ void main() {
       await fill(tester, 'وضعیت ظاهری کالا', o['state']!);
 
       // ۴) مبالغ — با ارقام فارسی همان‌طور که کاربر تایپ می‌کند
-      await fill(tester, 'قیمت احتمالی (تومان)',
+      // v3.7 بند ۱۴ — برچسب واحد «هزینه برآورد اولیه»
+      await fill(tester, 'هزینه برآورد اولیه (تومان)',
           toPersianDigits(o['estimate']!));
       await fill(tester, 'بیعانه دریافتی (تومان)',
           o['deposit'] == '0' ? '' : toPersianDigits(o['deposit']!));

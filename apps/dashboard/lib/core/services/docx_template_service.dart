@@ -30,11 +30,13 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
 import '../repos.dart';
+import '../utils.dart';
 import 'install_paths.dart';
 import 'pdf_service.dart';
 import 'print_form_service.dart';
 import 'print_targets.dart';
 import 'shop_settings_service.dart';
+import 'windows_font_resolver.dart';
 
 class DocxTemplateService {
   /// ۱۰ قالب توکن‌محور — پوشه‌های هم‌نام با ترتیب
@@ -128,6 +130,32 @@ class DocxTemplateService {
     return n;
   }
 
+  /// v3.7 بند ۵ — همگامی بوم↔ورد: پس از هر ذخیره در طراح بوم، فایل ورد
+  /// همان فرم از بلوک‌های تازه بازتولید می‌شود تا تغییرات بوم دقیقاً در
+  /// فایل ورد هم اعمال گردد. هش ثبت می‌شود تا چاپ از همین نسخه بخواند و
+  /// پرچم adopt پاک می‌شود (این بازنویسی اراده صریح کاربر در بوم است).
+  static Future<int> exportOne(String formKey) async {
+    var n = 0;
+    final root = await templatesRoot();
+    final dir = Directory(p.join(root, _folderOf(formKey)));
+    await dir.create(recursive: true);
+    final t = await PrintFormService.load(formKey) ??
+        PrintFormService.defaultTemplate(formKey);
+    final catalog = PrintFormService.fieldCatalog[formKey] ?? const {};
+    for (final fmt in PrintFormat.values) {
+      final bytes = _buildDocx(formKey, t, catalog, fmt);
+      final f = File(p.join(dir.path, '${paperFile(fmt)}.docx'));
+      await f.writeAsBytes(bytes, flush: true);
+      await SettingsRepo.set(
+          'docx_hash_${formKey}_${paperFile(fmt)}',
+          sha256.convert(bytes).toString());
+      await SettingsRepo.set('docx_adopt_${formKey}_${paperFile(fmt)}', '');
+      n++;
+    }
+    await _writeGuide(dir.path, formKey);
+    return n;
+  }
+
   /// مهر تولید — بخش اضافی داخل zip خروجی خودمان؛ Word حفظش می‌کند ولی
   /// اگر کاربر از نو ذخیره کند معمولاً حذف می‌شود؛ نبودِ مهر + نبودِ هش
   /// یعنی فایل دست‌ساز کاربر است و نباید بازنویسی شود (آیتم ۹).
@@ -148,20 +176,42 @@ class DocxTemplateService {
     final sb = StringBuffer();
     sb.writeln('پوشه قالب «${formTitleOf(formKey)}»');
     sb.writeln('==================================================');
-    sb.writeln('این پوشه قالب چاپ «${formTitleOf(formKey)}» است.');
+    sb.writeln('این پوشه قالب چاپ «${formTitleOf(formKey)}» است و چاپ همین قالب');
+    sb.writeln('فقط و فقط بر اساس همین فایل‌های ورد انجام می‌شود.');
     sb.writeln('هر فایل مخصوص یک کاغذ است:');
     sb.writeln('  A4.docx  → کاغذ A4');
     sb.writeln('  A5.docx  → کاغذ A5');
     sb.writeln('  58.docx  → کاغذ پرینتر حرارتی ۵ سانتی‌متر (فیش ۵۸)');
     sb.writeln('  80.docx  → کاغذ پرینتر حرارتی ۸ سانتی‌متر (فیش ۸۰)');
     sb.writeln();
-    sb.writeln('نحوه استفاده:');
+    sb.writeln('نحوه ویرایش در Word:');
     sb.writeln('۱) فایل ورد مربوط به کاغذ موردنظر را در Word باز کنید.');
     sb.writeln('۲) سربرگ، جای مهر، جای امضا و … را بازطراحی کنید.');
     sb.writeln('۳) از داخل Word ذخیره کنید (همان قالب .docx).');
-    sb.writeln('۴) برنامه هنگام چاپ همان قالب، از همین فایل ورد استفاده می‌کند.');
+    sb.writeln('۴) برنامه هنگام چاپ همان قالب، از همین فایل ورد استفاده می‌کند');
+    sb.writeln('   (چاپ داخلیِ جداگانه برای این قالب‌ها حذف شده است).');
     sb.writeln('۵) برای بازگشت به قالب پیش‌فرض: فایل را حذف کنید و در برنامه');
     sb.writeln('   «فرم‌ها و چاپ ← قالب‌های ورد ← ساخت دوباره فایل‌های ورد» را بزنید.');
+    sb.writeln();
+    sb.writeln('مهم — اندازه کاغذ (همگامی بوم و ورد):');
+    sb.writeln('• اندازه کاغذ فایل ورد باید دقیقاً با اندازه کاغذ بوم چاپی یکی باشد');
+    sb.writeln('  (Page Layout ← Size) تا بعد از ویرایش، چیدمان به هم نریزد.');
+    sb.writeln('• اگر در ورد اندازه کاغذ را عوض کردید، برنامه به‌صورت خودکار این');
+    sb.writeln('  تغییر را تشخیص می‌دهد و اندازه بوم و ساختار چاپ همان قالب را');
+    sb.writeln('  نیز به همان کاغذ تغییر می‌دهد (A4/A5/58/80).');
+    sb.writeln();
+    sb.writeln('مهم — فونت هوشمند:');
+    sb.writeln('• اگر از فونتی در ورد استفاده کنید که در برنامه نباشد، برنامه');
+    sb.writeln('  همان فونت را از پوشه فونت‌های ویندوز تشخیص می‌دهد، برمی‌دارد و');
+    sb.writeln('  در چاپ به‌کار می‌برد تا خروجی دقیقاً مطابق Word باشد.');
+    sb.writeln('  (اگر فونت در ویندوز نصب نباشد، فونت پیش‌فرض برنامه چاپ می‌شود.)');
+    sb.writeln();
+    sb.writeln('مهم — ویرایش دوطرفه ورد↔بوم:');
+    sb.writeln('• قالب وردِ ویرایش‌شده شما به‌عنوان قالب پیش‌فرض چاپ همان سند');
+    sb.writeln('  در بوم نمایش و استفاده می‌شود.');
+    sb.writeln('• اگر همان قالب را از طریق بوم برنامه ویرایش کنید، تغییرات بوم');
+    sb.writeln('  در فایل ورد این پوشه هم دقیقاً اعمال می‌شود (دو سمت همیشه');
+    sb.writeln('  هم‌گام می‌مانند).');
     sb.writeln();
     sb.writeln('توکن‌های این قالب (به‌جای هر توکن، مقدار واقعی سند چاپ می‌شود):');
     for (final e in catalog.entries) {
@@ -169,13 +219,24 @@ class DocxTemplateService {
     }
     sb.writeln();
     sb.writeln('توکن‌های ساختاری:');
-    sb.writeln('  {items_table}  → جدول اقلام سند (سطرها خودکار ساخته می‌شوند)');
-    sb.writeln('  {totals}       → بلوک جمع‌ها (کل/تخفیف/مالیات/مانده)');
-    sb.writeln('  {logo}         → تصویر لوگوی فروشگاه');
-    sb.writeln('  {stamp}        → تصویر مهر فروشگاه');
-    sb.writeln('  {sign_seller}  → تصویر امضای فروشگاه (فقط کادر فروشگاه)');
-    sb.writeln('  {sign_customer}→ تصویر امضای مشتری (ثبت‌شده روی سند)');
-    sb.writeln('  {checklist}    → چک‌لیست لوازم همراه');
+    sb.writeln('  {items_table}      → جدول اقلام سند (سطرها خودکار ساخته می‌شوند)');
+    sb.writeln('  {services_table}   → جدول خدمات و قطعات ثبت‌شده سفارش');
+    sb.writeln('  {workshop_table}   → جدول کارگاه (برآورد/بیعانه/برچسب)');
+    sb.writeln('  {totals}           → بلوک جمع‌ها (کل/تخفیف/مالیات/مانده/هزینه قطعی)');
+    sb.writeln('  {logo}             → تصویر لوگوی فروشگاه');
+    sb.writeln('  {stamp}            → تصویر مهر فروشگاه');
+    sb.writeln('  {sign_seller}      → تصویر امضای فروشگاه');
+    sb.writeln('  {sign_customer}    → تصویر امضای مشتری (ثبت‌شده روی سند)');
+    sb.writeln('  {checklist}        → لوازم همراه انتخاب‌شده (فقط انتخاب‌شده‌ها با تیک)');
+    sb.writeln('  {qrcode}           → کد QR رسید پذیرش (شماره رسید در خط اول +');
+    sb.writeln('                       تاریخ پذیرش/تحویل، کالا، عیب، سریال، مشتری، فروشنده)');
+    sb.writeln('  {pattern_graphic}  → پترن قفل به‌صورت شکل گرافیکی (شبکه ۳×۳ به ترتیب مسیر)');
+    sb.writeln();
+    sb.writeln('نکته‌های پترن و کد/رمز:');
+    sb.writeln('  {pattern}          → رشته اعداد پترن؛ اگر گوشی پترن نداشته باشد');
+    sb.writeln('                       عبارت «پترن ندارد» چاپ می‌شود.');
+    sb.writeln('  {device_code}      → کد/رمز دستگاه‌های بدون پترن؛ اگر ثبت نشده');
+    sb.writeln('                       باشد «کد/رمز ندارد» چاپ می‌شود.');
     final f = File(p.join(dirPath, 'راهنما.txt'));
     await f.writeAsString(sb.toString(), encoding: utf8);
   }
@@ -191,8 +252,13 @@ class DocxTemplateService {
       sb.writeln('- $folder  (${formTitleOf(formKey)})');
     }
     sb.writeln();
-    sb.writeln('بعد از ویرایش و ذخیره در Word، برنامه همان فایل را مبنای چاپ');
-    sb.writeln('همان قالب/کاغذ قرار می‌دهد. حذف فایل = بازگشت به قالب پیش‌فرض.');
+    sb.writeln('چاپ هر سند فقط و فقط بر اساس همین فایل‌های ورد انجام می‌شود؛');
+    sb.writeln('بعد از ویرایش و ذخیره در Word، همان فایل مبنای چاپ و بوم است.');
+    sb.writeln('• اندازه کاغذ ورد باید با بوم یکی باشد؛ تغییر اندازه در ورد');
+    sb.writeln('  خودکار به بوم و ساختار چاپ همان قالب منتقل می‌شود.');
+    sb.writeln('• فونت غیربرنامه‌ای ورد از ویندوز بارگیری و در چاپ استفاده می‌شود.');
+    sb.writeln('• ویرایش از بوم هم در فایل ورد همان قالب اعمال می‌شود.');
+    sb.writeln('• حذف فایل = بازگشت به قالب پیش‌فرض (بازتولید خودکار).');
     final f = File(p.join(root, 'README-قالب-ها.txt'));
     await f.writeAsString(sb.toString(), encoding: utf8);
   }
@@ -378,6 +444,67 @@ class DocxTemplateService {
   }
 
   /// استخراج پاراگراف‌ها/جدول‌های فایل docx به ترتیب سند
+  /// v3.7 بند ۴ — اندازه صفحه (w,h) به twips از sectPr فایل ورد؛ null = بدون تعریف
+  static (double, double)? docxPageSizeTwips(List<int> bytes) {
+    try {
+      final arc = ZipDecoder().decodeBytes(bytes);
+      ArchiveFile? docFile;
+      for (final f in arc.files) {
+        if (f.name == 'word/document.xml') docFile = f;
+      }
+      if (docFile == null) return null;
+      final xml = utf8.decode(docFile.content as List<int>);
+      final m = RegExp(r'<w:pgSz[^>]*>').firstMatch(xml);
+      if (m == null) return null;
+      final tag = m.group(0)!;
+      final w = RegExp(r'w:w="(\d+)"').firstMatch(tag)?.group(1);
+      final h = RegExp(r'w:h="(\d+)"').firstMatch(tag)?.group(1);
+      if (w == null || h == null) return null;
+      return (double.parse(w), double.parse(h));
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// v3.7 بند ۴ — نوع کاغذ تشخیص‌داده‌شده از فایل ورد برای همگامی بوم/چاپ:
+  /// a4 | a5 | t80 | t58 | null — تحمل ±۳mm برای اندازه‌های استاندارد بازار
+  static String? detectPaperKind(List<int> bytes) {
+    final pg = docxPageSizeTwips(bytes);
+    if (pg == null) return null;
+    final wmm = pg.$1 * 25.4 / 1440;
+    final hmm = pg.$2 * 25.4 / 1440;
+    bool near(double a, double b) => (a - b).abs() <= 3;
+    if (near(wmm, 210) && near(hmm, 297)) return 'a4';
+    if (near(wmm, 148) && near(hmm, 210)) return 'a5';
+    if (near(wmm, 80) || near(wmm, 79.5) || near(wmm, 76)) return 't80';
+    if (near(wmm, 58) || near(wmm, 57)) return 't58';
+    return null;
+  }
+
+  /// v3.7 بند ۴ — نام فونت‌های به‌کاررفته در فایل ورد (document + styles)
+  static List<String> docxFontNames(List<int> bytes) {
+    final names = <String>{};
+    try {
+      final arc = ZipDecoder().decodeBytes(bytes);
+      for (final f in arc.files) {
+        if (f.name != 'word/document.xml' && f.name != 'word/styles.xml') {
+          continue;
+        }
+        final xml = utf8.decode(f.content as List<int>);
+        for (final m
+            in RegExp(r'w:(?:ascii|hAnsi|cs)="([^"]+)"').allMatches(xml)) {
+          final v = m.group(1)!;
+          if (v.isEmpty) continue;
+          if (v == 'theme' || v.startsWith('minor') || v.startsWith('major')) {
+            continue;
+          }
+          names.add(v);
+        }
+      }
+    } catch (_) {}
+    return names.toList();
+  }
+
   static List<DocxElement> parseDocx(List<int> bytes) {
     final arc = ZipDecoder().decodeBytes(bytes);
     ArchiveFile? docFile;
@@ -440,8 +567,32 @@ class DocxTemplateService {
     List<List<String>> items = const [],
     List<String> itemColumns = const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع'],
     Uint8List? signatureBytes,
+    Uint8List? patternGraphicBytes,
   }) async {
     await PdfService.ensureFonts();
+    // v3.7 بند ۱۲ — پترن ثبت‌نشده در چاپ «پترن ندارد» می‌شود
+    data = Map<String, String>.of(data)
+      ..addAll((data['{pattern}'] ?? '').trim().isEmpty
+          ? const {'{pattern}': 'پترن ندارد'}
+          : const {});
+    // v3.7 بند ۴ — فونت هوشمند: فونت‌های به‌کاررفته در فایل ورد که در برنامه
+    // نیستند از ویندوز بارگیری می‌شوند تا چاپ دقیقاً مطابق Word باشد
+    pw.Font? customFont;
+    for (final name in docxFontNames(docxBytes)) {
+      if (WindowsFontResolver.isBundled(name)) continue;
+      final fb = await WindowsFontResolver.load(name);
+      if (fb != null && fb.length > 8) {
+        try {
+          customFont = pw.Font.ttf(
+              ByteData.sublistView(Uint8List.fromList(List<int>.from(fb))));
+          break;
+        } catch (_) {}
+      }
+    }
+    // v3.7 بند ۴ — فونت یافت‌شده از ویندوز مبنای همه متن‌های رندر می‌شود؛
+    // در نبود آن فونت پیش‌فرض برنامه (وزیرمتن) استفاده می‌گردد
+    final bodyFont = customFont ?? PdfService.regularFont;
+    final headFont = customFont ?? PdfService.boldFont;
     final elements = parseDocx(docxBytes);
 
     // تصاویر توکن‌ها — فقط از مرجع واقعی (قانون ۱۷ + قانون ۲۰)
@@ -482,7 +633,98 @@ class DocxTemplateService {
                   padding: const pw.EdgeInsets.symmetric(vertical: 3),
                   child: pw.Center(child: pw.Image(custSigImg, width: 46)))
               : pw.SizedBox(height: 18);
+        case '{qrcode}':
+          // v3.7 بند ۹/۱۰ — QR رسید پذیرش: خط اول شماره رسید (بارکد اسکن اول)
+          // سپس تاریخ پذیرش/تحویل، کالا، عیب، سریال، مشتری، فروشنده
+          final qd = PrintFormService.intakeQrData(data).isNotEmpty
+              ? PrintFormService.intakeQrData(data)
+              : (data['{code}'] ?? '');
+          if (qd.isEmpty) return pw.SizedBox();
+          // نکته: Center داخل MultiPage ارتفاع بی‌کران می‌گیرد و کرش می‌کند؛
+          // تراز مرکز با Row(mainAxisAlignment) انجام می‌شود
+          return pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 4),
+            child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.center,
+                children: [
+                  // عرض و ارتفاع صریح — در بافت بی‌کران MultiPage،
+                  // BarcodeWidget بی‌ارتفاع به Infinity می‌رسد و کرش می‌کند
+                  pw.BarcodeWidget(
+                      barcode: pw.Barcode.qrCode(),
+                      data: qd,
+                      color: PdfColors.black,
+                      width: 92,
+                      height: 92),
+                ]),
+          );
+        case '{pattern_graphic}':
+          // v3.7 بند ۱۱ — پترن گرافیکی داخل قالب وردی: اولویت PNG پذیرش،
+          // در نبود آن شبکه ۳×۳ برداری به ترتیب مسیر
+          if (patternGraphicBytes != null && patternGraphicBytes.isNotEmpty) {
+            try {
+              return pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(vertical: 4),
+                child: pw.Center(
+                    child: pw.Image(pw.MemoryImage(patternGraphicBytes),
+                        width: 96)),
+              );
+            } catch (_) {}
+          }
+          final orderG = (data['{pattern}'] ?? '')
+              .split('-')
+              .map((e) => int.tryParse(e.trim()) ?? 0)
+              .where((e) => e >= 1 && e <= 9)
+              .toList();
+          if (orderG.isEmpty) {
+            return pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(vertical: 4),
+                child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.center,
+                    children: [
+                      pw.Text('پترن ندارد',
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(font: headFont, fontSize: 12)),
+                    ]));
+          }
+          String labelG(int n) => orderG.contains(n)
+              ? toPersianDigits('${orderG.indexOf(n) + 1}')
+              : '•';
+          return pw.Padding(
+            padding: const pw.EdgeInsets.symmetric(vertical: 4),
+            child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.center,
+                children: [
+                  pw.SizedBox(
+                    width: 84,
+                    child: pw.Table(
+                      border: pw.TableBorder.all(
+                          color: PdfColors.grey500, width: 0.6),
+                      children: [
+                        for (var r = 0; r < 3; r++)
+                          pw.TableRow(children: [
+                            for (var c = 0; c < 3; c++)
+                              pw.Padding(
+                                padding: const pw.EdgeInsets.all(3),
+                                child: pw.Text(labelG(r * 3 + c + 1),
+                                    textAlign: pw.TextAlign.center,
+                                    style: pw.TextStyle(
+                                        font: orderG.contains(r * 3 + c + 1)
+                                            ? headFont
+                                            : bodyFont,
+                                        fontSize: 11,
+                                        color: orderG.contains(r * 3 + c + 1)
+                                            ? PdfColors.blue800
+                                            : PdfColors.grey600)),
+                              ),
+                          ]),
+                      ],
+                    ),
+                  ),
+                ]),
+          );
         case '{items_table}':
+        case '{services_table}':
+          // v3.7 بند ۱۶ — نام مستعار: جدول خدمات و قطعات سفارش
           if (!hasItems) return pw.SizedBox();
           return pw.Padding(
             padding: const pw.EdgeInsets.symmetric(vertical: 6),
@@ -493,9 +735,9 @@ class DocxTemplateService {
                   [for (final c in r) interpolateToken(c, data)],
               ],
               headerStyle: pw.TextStyle(
-                  font: PdfService.boldFont, fontSize: 9.5),
+                  font: headFont, fontSize: 9.5),
               cellStyle:
-                  pw.TextStyle(font: PdfService.regularFont, fontSize: 9),
+                  pw.TextStyle(font: bodyFont, fontSize: 9),
               headerDecoration:
                   const pw.BoxDecoration(color: PdfColors.grey300),
               cellAlignment: pw.Alignment.centerRight,
@@ -521,8 +763,8 @@ class DocxTemplateService {
               for (final e in rows) [e.$1, e.$2]
             ],
             headerStyle:
-                pw.TextStyle(font: PdfService.boldFont, fontSize: 9.5),
-            cellStyle: pw.TextStyle(font: PdfService.regularFont, fontSize: 9),
+                pw.TextStyle(font: headFont, fontSize: 9.5),
+            cellStyle: pw.TextStyle(font: bodyFont, fontSize: 9),
             headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
             cellAlignment: pw.Alignment.centerRight,
             headerAlignment: pw.Alignment.centerRight,
@@ -537,11 +779,11 @@ class DocxTemplateService {
               child: pw.Row(children: [
                 pw.Text('$label: ',
                     style: pw.TextStyle(
-                        font: PdfService.boldFont, fontSize: 10)),
+                        font: headFont, fontSize: 10)),
                 pw.Expanded(
                     child: pw.Text(v,
                         style: pw.TextStyle(
-                            font: PdfService.regularFont, fontSize: 10))),
+                            font: bodyFont, fontSize: 10))),
               ]),
             ));
           }
@@ -552,15 +794,20 @@ class DocxTemplateService {
           row('پرداخت‌شده', data['{paid}'] ?? '');
           row('مانده', data['{remaining}'] ?? '');
           row('مبلغ نهایی', data['{net}'] ?? '');
+          // v3.7 بند ۱۶ — مالی قطعی در قالب‌های وردی
+          row('هزینه قطعی', data['{final_cost}'] ?? '');
+          row('جمع پرداختی‌ها (بیعانه + پرداخت‌ها)', data['{paid_total}'] ?? '');
+          row('مانده حساب', data['{balance_due}'] ?? '');
           if (lines.isEmpty) return pw.SizedBox();
           return pw.Padding(
               padding: const pw.EdgeInsets.symmetric(vertical: 4),
               child: pw.Column(children: lines));
         case '{checklist}':
+          // v3.7 بند ۱۵ — فقط اقلام انتخاب‌شده با تیک چاپ می‌شوند
           final acc = (data['{accessories}'] ?? '')
               .split('|')
               .where((s) => s.trim().isNotEmpty)
-              .map((s) => '☐ $s')
+              .map((s) => '✓ $s')
               .toList();
           if (acc.isEmpty) return pw.SizedBox();
           return pw.Padding(
@@ -570,9 +817,8 @@ class DocxTemplateService {
                 for (final a in acc)
                   pw.Align(
                       alignment: pw.Alignment.centerRight,
-                      child: pw.Text(a,
-                          style: pw.TextStyle(
-                              font: PdfService.regularFont, fontSize: 10)))
+                      child: PrintFormService.mixedSymbolText(a,
+                          pw.TextStyle(font: bodyFont, fontSize: 10)))
               ]));
         default:
           break;
@@ -582,7 +828,7 @@ class DocxTemplateService {
       final out = interpolateToken(text, data);
       return pw.Text(out.isEmpty ? ' ' : out,
           textAlign: pw.TextAlign.right,
-          style: pw.TextStyle(font: PdfService.regularFont, fontSize: 11),
+          style: pw.TextStyle(font: bodyFont, fontSize: 11),
           textDirection: pw.TextDirection.rtl);
     }
 
@@ -604,8 +850,8 @@ class DocxTemplateService {
             for (var i = 1; i < rows.length; i++)
               [for (final c in rows[i]) interpolateToken(c, data)],
           ],
-          headerStyle: pw.TextStyle(font: PdfService.boldFont, fontSize: 9.5),
-          cellStyle: pw.TextStyle(font: PdfService.regularFont, fontSize: 9),
+          headerStyle: pw.TextStyle(font: headFont, fontSize: 9.5),
+          cellStyle: pw.TextStyle(font: bodyFont, fontSize: 9),
           headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
           cellAlignment: pw.Alignment.centerRight,
           headerAlignment: pw.Alignment.centerRight,
@@ -627,10 +873,17 @@ class DocxTemplateService {
       PrintFormat.a5 => const pw.EdgeInsets.all(18),
       _ => const pw.EdgeInsets.all(8),
     };
+    // v3.7 بند ۴ — سایز کاغذ فایل ورد مرجع است: اگر کاربر در Word اندازه
+    // کاغذ را تغییر داده باشد، رندر دقیقاً با همان اندازه انجام می‌شود تا
+    // چیدمان چاپ با Word یکی بماند (twips → point: ×72/1440)
+    final pgSz = docxPageSizeTwips(docxBytes);
+    final effectiveFormat = pgSz != null
+        ? PdfPageFormat(pgSz.$1 * 72 / 1440, pgSz.$2 * 72 / 1440)
+        : pageFormat;
     final doc = pw.Document();
     doc.addPage(pw.MultiPage(
       textDirection: pw.TextDirection.rtl,
-      pageFormat: pageFormat,
+      pageFormat: effectiveFormat,
       margin: margin,
       maxPages: 20,
       build: (ctx) => children.isEmpty
@@ -649,6 +902,7 @@ class DocxTemplateService {
     // توکن ساختاری داخل خط متنی — حذف (اگر خط فقط همان توکن بود قبلاً هندل شده)
     const structural = [
       '{items_table}',
+      '{services_table}',
       '{workshop_table}',
       '{totals}',
       '{checklist}',
@@ -656,6 +910,8 @@ class DocxTemplateService {
       '{stamp}',
       '{sign_seller}',
       '{sign_customer}',
+      '{qrcode}',
+      '{pattern_graphic}',
     ];
     for (final t in structural) {
       out = out.replaceAll(t, '');

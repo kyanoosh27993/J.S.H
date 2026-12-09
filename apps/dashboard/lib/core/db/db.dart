@@ -710,6 +710,9 @@ class Db {
       'tickets': [
         'assigned_at',
         'lock_pattern',
+        // v3.7 بند ۱۳ — کد/رمز دستگاه بدون پترن | بند ۱۱ — پترن گرافیکی (base64)
+        'device_password',
+        'lock_pattern_png',
         'signature_kind',
         'created_at',
         'updated_at',

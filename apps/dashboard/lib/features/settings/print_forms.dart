@@ -63,6 +63,11 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
   Future<void> _save() async {
     if (t == null) return;
     await PrintFormService.save(t!);
+    // v3.7 بند ۵ — همگامی بوم↔ورد: تغییرات بوم دقیقاً در فایل ورد همان
+    // قالب هم اعمال می‌شود تا چاپ همیشه از آخرین نسخه هر دو سمت باشد
+    try {
+      await DocxTemplateService.exportOne(formKey);
+    } catch (_) {}
     if (!mounted) return;
     setState(() => isCustom = true);
     ScaffoldMessenger.of(context).showSnackBar(

@@ -142,9 +142,13 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
           final hasDocx = withDocx.any((c) => c.$1 == 'docx');
           if (!mounted || !hasDocx) return;
           setState(() {
-            _templateChoices = withDocx;
-            // بدون انتخاب قبلی → فایل ورد پیش‌گزینی می‌شود
-            if (rawT.isEmpty && !_templateChoices.any((c) => c.$1 == _template)) {
+            // v3.7 بند ۵ — چاپ این قالب‌ها فقط و فقط بر اساس فایل ورد:
+            // گزینه «پیش‌فرض برنامه» از انتخاب‌ها حذف می‌شود (حذف فایل ورد =
+            // بازتولید خودکار همان قالب وردی؛ قالب داخلی جایگزین نمی‌شود)
+            _templateChoices = withDocx
+                .where((c) => c.$1 != 'default')
+                .toList(growable: false);
+            if (!_templateChoices.any((c) => c.$1 == _template)) {
               _template = 'docx';
             }
           });

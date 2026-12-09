@@ -180,30 +180,31 @@ class ThermalTemplateRender {
               PrintFormService.interpolate(data[b.value] ?? '', data), fs);
         case 'pattern':
           final raw = data['{pattern}'] ?? '';
+          final patternValid =
+              RegExp(r'^\d{1,2}(-\d{1,2})*$').hasMatch(raw.trim());
+          if (!patternValid) {
+            // v3.7 بند ۱۲ — گوشی بدون پترن در فیش رول هم «پترن ندارد»
+            return row('پترن قفل', 'پترن ندارد', fs);
+          }
           final order = raw
               .split('-')
               .map((e) => int.tryParse(e.trim()) ?? 0)
               .where((e) => e >= 1 && e <= 9)
               .toList();
-          final nums =
-              order.isEmpty ? 'ثبت نشده' : toPersianDigits(order.join(' - '));
+          final nums = toPersianDigits(order.join(' - '));
           return row('پترن قفل', nums, fs);
         case 'checklist':
-          final allAcc = (data['{accessories_all}'] ?? '')
-              .split('|')
-              .map((e) => e.trim())
-              .where((e) => e.isNotEmpty)
-              .toList();
+          // v3.7 بند ۱۵ — فقط اقلام انتخاب‌شده در فیش چاپ می‌شوند
           final selAcc = (data['{accessories}'] ?? '')
               .split('|')
               .map((e) => e.trim())
               .where((e) => e.isNotEmpty)
-              .toSet();
-          if (allAcc.isEmpty) return pw.SizedBox();
+              .toList();
+          if (selAcc.isEmpty) return pw.SizedBox();
           return pw.Padding(
             padding: const pw.EdgeInsets.symmetric(vertical: 1.5),
             child: pw.Text(
-                'لوازم همراه: ${allAcc.map((a) => selAcc.contains(a) ? '✓ $a' : a).join('، ')}',
+                'لوازم همراه: ${selAcc.map((a) => '✓ $a').join('، ')}',
                 style: pw.TextStyle(font: PdfService.regularFont, fontSize: fs)),
           );
         case 'workshop_table':

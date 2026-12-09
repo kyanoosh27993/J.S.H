@@ -1057,6 +1057,22 @@ class MobileLinkService {
   static Future<Map<String, Object?>> _secureLogin(Map<String, Object?> p) async {
     final username = (p['username'] ?? '').toString();
     final password = (p['password'] ?? '').toString();
+    // v3.7 (بند ۱ پرامپت 3.7) — ورود گوشی با اکانت پیش‌فرض admin/admin ممنوع.
+    // گوشی فقط با اکانت‌های واقعی ثبت‌شده در برنامه ویندوزی وارد می‌شود؛
+    // تغییر اجباری نام‌کاربری/رمز هم فقط در ویندوز انجام می‌شود و گوشی
+    // مجبور به تعویض نیست (must_change_password همیشه false برمی‌گردد).
+    if (username.trim().toLowerCase() ==
+        AuthService.defaultAdminUsername.toLowerCase()) {
+      final stillDefault = await AuthService.adminStillDefault();
+      if (stillDefault) {
+        return {
+          'ok': false,
+          'error': 'ورود با admin پیش‌فرض ممنوع است؛ ابتدا در برنامه ویندوزی '
+              'نام کاربری و رمز را تغییر دهید.',
+          'lock_remaining': 0,
+        };
+      }
+    }
     final (user, err) = await AuthService.login(username, password);
     if (user == null) {
       return {
@@ -1077,7 +1093,8 @@ class MobileLinkService {
         'role': user.role,
       },
       'perms': user.perms.toList(),
-      'must_change_password': AuthService.lastLoginWasDefault,
+      // v3.7 بند ۱ — تغییر اجباری فقط در ویندوز؛ گوشی اجباری به تعویض ندارد
+      'must_change_password': false,
       'lock_remaining': AuthService.lockRemainingSeconds,
     };
   }

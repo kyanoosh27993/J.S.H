@@ -40,12 +40,16 @@ extension ThemePresetX on ThemePreset {
         ThemePreset.royalGlass => 'Royal Glass',
       };
   static ThemePreset fromKey(String k) => switch (k) {
+        // v3.7 بند ۲ — کلید 'dark' باید صریح نگه داشته شود؛ پیش‌تر فقط
+        // fallback بود و تغییر پیش‌فرض، تم ذخیره‌شده تیره را شیشه‌ای می‌کرد
+        'dark' => ThemePreset.dark,
         'light' => ThemePreset.light,
         'creamGold' => ThemePreset.creamGold,
         'darkGlass' => ThemePreset.darkGlass,
         'glassLight' => ThemePreset.glassLight,
         'royalGlass' => ThemePreset.royalGlass,
-        _ => ThemePreset.dark,
+        // تم پیش‌فرض برنامه Glass Black است (حتی برای کلید نامعلوم)
+        _ => ThemePreset.darkGlass,
       };
 }
 
@@ -267,7 +271,8 @@ class ThemeConfig {
   bool motionLighting; // نورپردازی تم‌آگاه (لبه و درخشش BoxShadow)
 
   ThemeConfig({
-    this.preset = 'dark',
+    // v3.7 بند ۲ — تم پیش‌فرض ورود به برنامه Glass Black است نه تیره مدرن
+    this.preset = 'darkGlass',
     this.accentHex = '',
     this.radiusScale = 1.0,
     this.fontScale = 1.0,

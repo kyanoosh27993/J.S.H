@@ -157,16 +157,17 @@ class _LoginPageState extends State<LoginPage> {
       await SavedLoginService.clear();
     }
     if (!mounted) return;
-    // فاز ۱ Commercial 3.0 — تغییر رمز اجباری پس از ورود با رمز پیش‌فرض
+    // فاز ۱ Commercial 3.0 — تغییر اجباری پس از ورود با رمز پیش‌فرض
+    // v3.7 بند ۱ — اکنون هم نام‌کاربری و هم رمز باید تغییر کند
     if (widget.session.mustChangePassword) {
-      final changed = await _forceChangePassword();
+      final changed = await _forceChangeUsernameAndPassword();
       if (!changed) {
-        // بدون تغییر رمز ادامه ممکن نیست — خروج از نشست و پیام
+        // بدون تغییر ادامه ممکن نیست — خروج از نشست و پیام
         await widget.session.logout();
         if (!mounted) return;
         setState(() {
           busy = false;
-          error = 'ادامه برنامه فقط با تغییر رمز پیش‌فرض ممکن است.';
+          error = 'ادامه برنامه فقط با تغییر نام‌کاربری و رمز پیش‌فرض ممکن است.';
         });
         return;
       }
@@ -177,8 +178,11 @@ class _LoginPageState extends State<LoginPage> {
     widget.onLoggedIn();
   }
 
-  /// دیالوغ غیرقابل‌بستن تغییر رمز — خروجی true فقط پس از تغییر موفق
-  Future<bool> _forceChangePassword() async {
+  /// دیالوغ غیرقابل‌بستن تغییر اجباری نام‌کاربری و رمز — خروجی true فقط پس از تغییر موفق
+  /// v3.7 بند ۱ — پیش‌تر فقط رمز اجباری بود؛ اکنون مدیر باید نام‌کاربری admin
+  /// را هم عوض کند تا «admin» به‌کلی از سیستم حذف شود.
+  Future<bool> _forceChangeUsernameAndPassword() async {
+    final c0 = TextEditingController();
     final c1 = TextEditingController();
     final c2 = TextEditingController();
     String? dlgErr;
@@ -190,6 +194,7 @@ class _LoginPageState extends State<LoginPage> {
       builder: (ctx) => StatefulBuilder(builder: (ctx, setD) {
         Future<void> doChange() async {
           if (dlgBusy) return; // ضد ثبت چندباره
+          final u = c0.text.trim();
           final p1 = c1.text.trim();
           final p2 = c2.text.trim();
           if (p1.length < 6) {
@@ -200,29 +205,47 @@ class _LoginPageState extends State<LoginPage> {
             setD(() => dlgErr = 'تکرار رمز مطابقت ندارد');
             return;
           }
-          if (p1 == 'admin') {
-            setD(() => dlgErr = 'رمز جدید نمی‌تواند admin باشد');
+          setD(() => dlgBusy = true);
+          final err = await AuthService.changeUsernameAndPassword(
+              userId: widget.session.currentUser!.id,
+              newUsername: u,
+              newPassword: p1);
+          setD(() => dlgBusy = false);
+          if (err != null) {
+            setD(() => dlgErr = err);
             return;
           }
-          setD(() => dlgBusy = true);
-          final err = await UserRepo.setPassword(
-              id: widget.session.currentUser!.id, password: p1);
-          setD(() => dlgBusy = false);
-          Navigator.of(ctx).pop(err == null);
+          // هم‌گام‌سازی نشست جاری با نام‌کاربری جدید
+          final old = widget.session.currentUser!;
+          widget.session.currentUser = AuthUser(
+              id: old.id,
+              username: u,
+              displayName: old.displayName,
+              role: old.role,
+              isActive: old.isActive,
+              perms: old.perms);
+          Navigator.of(ctx).pop(true);
         }
 
         final p = Theme.of(ctx).colorScheme;
         return Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
-            title: const Text('تغییر رمز اجباری'),
+            title: const Text('تغییر اجباری نام کاربری و رمز'),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Text('شما با رمز پیش‌فرض وارد شده‌اید؛ برای امنیت فروشگاه '
-                    'باید رمز مدیر را تغییر دهید تا ادامه دهید.',
+                Text('شما با نام‌کاربری/رمز پیش‌فرض وارد شده‌اید؛ برای امنیت '
+                    'فروشگاه باید هر دو را تغییر دهید تا ادامه دهید.',
                     style: TextStyle(fontSize: 12.5, color: p.outline)),
                 const SizedBox(height: 12),
+                TextField(
+                  controller: c0,
+                  autofillHints: const [],
+                  decoration: const InputDecoration(
+                      labelText: 'نام کاربری جدید (انگلیسی، حداقل ۳ نویسه)'),
+                ),
+                const SizedBox(height: 8),
                 TextField(
                   controller: c1,
                   obscureText: true,
@@ -252,7 +275,7 @@ class _LoginPageState extends State<LoginPage> {
                         height: 16,
                         child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Icons.lock_reset),
-                label: const Text('تغییر رمز و ادامه'),
+                label: const Text('تغییر و ادامه'),
               ),
             ],
           ),

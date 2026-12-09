@@ -8,6 +8,7 @@
 ///   فاکتور فروش | فاکتور خرید | برگشت از فروش | برگشت از خرید
 library;
 
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -134,11 +135,16 @@ class DocPrintService {
     List<List<String>> items = const [],
     List<String> itemColumns = const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع'],
     Uint8List? signatureBytes,
+    Uint8List? patternGraphicBytes,
   }) async {
-    if (template == 'default') return null; // انتخاب صریح پیش‌فرض
+    // v3.7 بند ۵ — گزینه «پیش‌فرض داخلی» حذف شد؛ چاپ این قالب‌ها فقط و فقط
+    // بر اساس فایل ورد انجام می‌شود (حتی مقدار قدیمی ذخیره‌شده 'default').
     try {
-      if (!await DocxTemplateService.isUserEdited(formKey, format)) {
-        return null;
+      // اگر فایل ورد غایب است (حذف توسط کاربر) همان قالب به‌صورت وردی
+      // خودکار بازتولید می‌شود — قالب دیتابیسی/داخلی جایگزین نمی‌شود.
+      final path0 = await DocxTemplateService.docxPath(formKey, format);
+      if (!File(path0).existsSync()) {
+        await DocxTemplateService.exportOne(formKey);
       }
       final file = File(await DocxTemplateService.docxPath(formKey, format));
       final bytes = await file.readAsBytes();
@@ -149,6 +155,7 @@ class DocPrintService {
         items: items,
         itemColumns: itemColumns,
         signatureBytes: signatureBytes,
+        patternGraphicBytes: patternGraphicBytes,
       );
       // v3.6.6 (آیتم ۹) — ردپای مسیر ورد برای عیب‌یابی پشتیبانی
       debugPrint('docx-print: $formKey/${format.key} از فایل ورد کاربر رندر شد');
@@ -183,14 +190,24 @@ class DocPrintService {
         if (customer == null || device == null) {
           throw Exception('مشتری یا دستگاه سفارش یافت نشد');
         }
-        // v3.6.5 (آیتم ۶) — اولویت فایل ورد ویرایش‌شده کاربر (همه فرمت‌ها)
-        final docxItems = formKey == 'intake' && t.id != null
+        // v3.6.5 (آیتم ۶) — اولویت فایل ورد کاربر (همه فرمت‌ها)
+        // v3.7 بند ۱۶ — جدول خدمات/قطعات برای همه فرم‌های پذیرش
+        final docxItems = t.id != null &&
+                const ['intake', 'intake_commitment', 'delivery', 'test_ok']
+                    .contains(formKey)
             ? await PrintFormService.invoiceItemsRows(t.id!)
             : const <List<String>>[];
         Uint8List? custSig;
         try {
           if (t.signaturePath.isNotEmpty) {
             custSig = await File(t.signaturePath).readAsBytes();
+          }
+        } catch (_) {}
+        // v3.7 بند ۱۱ — پترن گرافیکی ذخیره‌شده هنگام پذیرش
+        Uint8List? patPng;
+        try {
+          if (t.lockPatternPng.isNotEmpty) {
+            patPng = base64Decode(t.lockPatternPng);
           }
         } catch (_) {}
         final docx = await tryDocxRender(
@@ -201,6 +218,7 @@ class DocPrintService {
               ticket: t, customer: customer, device: device),
           items: docxItems,
           signatureBytes: custSig,
+          patternGraphicBytes: patPng,
         );
         if (docx != null) return docx;
         if (fmt == PrintFormat.a4 || fmt == PrintFormat.a5) {
@@ -272,7 +290,14 @@ class DocPrintService {
         if (customer == null || device == null) {
           throw Exception('مشتری یا دستگاه سفارش یافت نشد');
         }
-        // v3.6.6 (آیتم ۹) — اولویت فایل ورد ویرایش‌شده کاربر
+        // v3.6.6 (آیتم ۹) — اولویت فایل ورد کاربر
+        // v3.7 بند ۱۱ — پترن گرافیکی ذخیره‌شده هنگام پذیرش
+        Uint8List? patPng;
+        try {
+          if (t.lockPatternPng.isNotEmpty) {
+            patPng = base64Decode(t.lockPatternPng);
+          }
+        } catch (_) {}
         final docx = await tryDocxRender(
           formKey: 'intake',
           format: fmt,
@@ -280,6 +305,7 @@ class DocPrintService {
           dataBuilder: () => PrintFormService.intakeData(
               ticket: t, customer: customer, device: device),
           items: await PrintFormService.invoiceItemsRows(t.id ?? 0),
+          patternGraphicBytes: patPng,
         );
         if (docx != null) return docx;
         final items = await TicketItemRepo.byTicket(t.id!);
