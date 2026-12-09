@@ -9,7 +9,7 @@
 - [x] فاز ۴ — زیرمنو تعریف کلیدهای میانبر + دیسپچر سراسری (کامیت 52671d8 — گارد v3_8_shortcuts ۴ تستی سبز)
 - [x] فاز ۵ — آیکن تسک‌بار: کاوش از صفر هر ۷ لایه؛ ۳ ریشه واقعی رفع شد (ICO همه-PNG → BMP 16..128 + PNG 256 | گارد صفر SM_* در LoadImage → LR_DEFAULTSIZE+LR_CREATEDIBSECTION هر دو مسیر | AUMID/فلاش کش: +AppUserModelID شورتکات‌ها + SHChangeNotify پس از حذف) — سند docs/v3/ICON_FIX_V38.md + گارد دائمی ۷ تستی v3_8_taskbar_icon_guard
 - [x] فاز ۶ — قالب‌های ورد: بسته OOXML کامل (styles/settings/fontTable/webSettings/docProps core+app — رفع خطای باز شدن Word) | بوم همیشه از parseDocx آخرین فایل ورد (طبق دستور: قالب داخلی از UI حذف) + دکمه «بازخوانی از ورد» + انتخاب کاغذ | چاپ آزمایشی مستقیم renderDocxBytes همان فایل ورد | گارد ۵ تستی v3_8_docx_canvas (۴۰ قالب/کاغذ قابل‌پارس)
-- [x] فاز ۷ — ریلیز 3.8.0 (تگ + Release + zip/exe/APK + checksums)
+- [x] فاز ۷ — ریلیز 3.8.0: تگ 25e907c | CI سبز | Release با ۶ دارایی (exe نصب‌کننده + zip ویندوز + APK + zip سورس + checksums + SBOM) | راستی‌آزمایی سه خروجی: zip سورس (۱۸ فایل کلیدی v3.8 + pubspec 3.8.0 + shell/_railOrder) + exe (MZ + AUMID UTF-16LE + ICO شش‌تصویری) + APK (۵ آیکن launcher، تفاوت پیکسلی ۰٫۰۰) | sha256 هر سه == checksums رسمی
 رگرسیون کامل در سندباکس: ۸۱۳ سبز — ۱۵۱ شکست همگی golden/اسکرین‌شات محیطی (theme_screenshots/screenshot/eval_pages/v3_1_glass_golden — بدون GPU رندر پیکسلی تفاوت دارد؛ روی مرجع v3.7.1 تمیز هم همین‌قدر شکست؛ CI گیت‌هاب مرجع سبز است)
 نسخه جاری: 3.8.0 — هر ۷ فاز پلان v3.8 کامل (چیدمان سایدبار، چندپنجره، آموزش، میانبرها، آیکن دائمی، قالب ورد)؛ گاردها: sidebar ۵ + window ۷ + education ۶ + shortcuts ۴ + icon ۷ + docx ۵ = ۳۴ تست اختصاصی سبز
 
