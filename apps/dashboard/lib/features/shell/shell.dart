@@ -59,6 +59,10 @@ import '../warranty/warranty_page.dart';
 import '../windows/window_host.dart';
 // v3.8 (فاز ۳) — آموزش صفرتاصد همه بخش‌ها (منو ۹)
 import '../education/education_page.dart';
+// v3.8 (فاز ۴) — تعریف کلیدهای میانبر (منو ۹) + دیسپچر سراسری
+import '../shortcuts/shortcuts_page.dart';
+import '../../core/services/menu_shortcuts_service.dart';
+import 'package:flutter/services.dart' show HardwareKeyboard, KeyDownEvent;
 import '../windows/window_service.dart';
 import '../windows/open_windows_page.dart';
 
@@ -116,6 +120,10 @@ class _MainShellState extends State<MainShell> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   // v3.8 (فاز ۲) — سیستم چندپنجره: پنجره‌های باز روی صفحه اصلی
   final WindowService _wins = WindowService.I;
+  // v3.8 (فاز ۴) — دیسپچر سراسری کلیدهای میانبر منوها
+  Map<String, String> _shortcutMap = {};
+  bool _shortcutDown = false;
+  final _shortcutFocus = FocusNode(debugLabel: 'jsh-shortcut-dispatcher');
 
   @override
   void initState() {
@@ -138,6 +146,7 @@ class _MainShellState extends State<MainShell> {
       }
     };
     _wins.addListener(_onWindowsChanged);
+    _loadShortcuts();
     MenuOrder.load().then((_) {
       if (!mounted) return;
       _rebuildItemsFromDefault();
@@ -145,6 +154,7 @@ class _MainShellState extends State<MainShell> {
       setState(() {});
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      _shortcutFocus.requestFocus();
       _showExpiryNoticeIfAny();
     });
   }
@@ -152,12 +162,43 @@ class _MainShellState extends State<MainShell> {
   @override
   void dispose() {
     _wins.removeListener(_onWindowsChanged);
+    _shortcutFocus.dispose();
     super.dispose();
   }
 
   /// v3.8 (فاز ۲) — تغییر لیست پنجره‌ها → بازسازی لایه پنجره‌ها
   void _onWindowsChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// v3.8 (فاز ۴) — بارگذاری میانبرها (comboId → menuLabel)
+  Future<void> _loadShortcuts() async {
+    await MenuShortcutsService.migrate();
+    _shortcutMap = await MenuShortcutsService.dispatchMap();
+    if (mounted) setState(() {});
+  }
+
+  /// v3.8 (فاز ۴) — هر ترکیب، در هرجای برنامه → باز کردن همان منو
+  bool _onShortcutKey(KeyEvent e) {
+    if (e is! KeyDownEvent || _shortcutDown) return false;
+    final hk = HardwareKeyboard.instance;
+    if (!(hk.isControlPressed || hk.isAltPressed || hk.isShiftPressed)) {
+      return false;
+    }
+    final kl = e.logicalKey.keyLabel.toUpperCase();
+    if (kl.isEmpty ||
+        kl == 'CONTROL' || kl == 'SHIFT' || kl == 'ALT' || kl == 'CAPS LOCK') {
+      return false;
+    }
+    final combo =
+        '${hk.isControlPressed ? 1 : 0}${hk.isShiftPressed ? 1 : 0}${hk.isAltPressed ? 1 : 0}+$kl';
+    final menu = _shortcutMap[combo];
+    if (menu == null) return false;
+    _shortcutDown = true;
+    final i = _items.indexWhere((it) => it.label == menu);
+    if (i >= 0) _openInWindow(i);
+    Future.delayed(const Duration(milliseconds: 300), () => _shortcutDown = false);
+    return true;
   }
 
   /// v3.8 (فاز ۲) — باز کردن منو در پنجره مجزا (بند ب).
@@ -813,7 +854,11 @@ class _MainShellState extends State<MainShell> {
 
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Scaffold(
+      // v3.8 (فاز ۴) — دیسپچر سراسری: کلید میانبر در هرجای برنامه
+      child: KeyboardListener(
+        focusNode: _shortcutFocus,
+        onKeyEvent: _onShortcutKey,
+        child: Scaffold(
         key: _scaffoldKey,
         appBar: AppBar(
           title: AppText('${AppInfo.appName} — ${item.label}',
@@ -993,6 +1038,7 @@ class _MainShellState extends State<MainShell> {
               ),
           ],
         ),
+      ),
       ),
     );
   }
@@ -1664,14 +1710,9 @@ class _MainShellState extends State<MainShell> {
       // منوی ۹ — زیرمنو آموزش: راهنمای صفرتاصد همه بخش‌ها (فاز ۳)
       case 'آموزش':
         return const EducationPage();
-      // فاز ۴: تعریف کلیدهای میانبر منوها
+      // منوی ۹ — زیرمنو تعریف کلیدهای میانبر (فاز ۴)
       case 'تعریف کلیدهای میانبر':
-        return const _ComingSoonPage(
-            icon: Icons.keyboard_rounded,
-            title: 'تعریف کلیدهای میانبر',
-            note: 'در این بخش می‌توانید برای هر منو یک کلید ترکیبی '
-                '(Ctrl/Shift/Alt + حرف یا کلید F) تعریف کنید تا با همان کلید '
-                'مستقیماً به آن منو وارد شوید.');
+        return ShortcutsPage(onChanged: _loadShortcuts);
       default:
         return const SizedBox();
     }
