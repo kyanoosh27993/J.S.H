@@ -21,6 +21,7 @@ import '../../shared/widgets/shamsi_calendar.dart'; // قانون تقویم ب�
 import '../../core/db/db.dart';
 import '../../core/services/app_session.dart';
 import '../../core/services/export_saver.dart';
+import '../../core/services/report_sql.dart'; // v3.7.1 — موتور SQL گزارش‌ساز
 import '../../core/services/supervisor_service.dart' show AuditRepo;
 import '../../core/services/xlsx_export_service.dart';
 import '../../core/utils.dart';
@@ -269,7 +270,6 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
   Future<void> _run() async {
     setState(() => running = true);
     try {
-      var sql = src.sql;
       final conds = <String>[];
       final args = <Object?>[];
       if (src.dateColumn != null) {
@@ -286,18 +286,20 @@ class _ReportBuilderPageState extends State<ReportBuilderPage> {
         conds.add('CAST($filterCol AS TEXT) LIKE ?');
         args.add('%${filterCtrl.text.trim()}%');
       }
-      if (conds.isNotEmpty) {
-        // درج WHERE بعد از SELECT ... (منابع همه ORDER BY دارند؛
-        // برای سادگی زیرکوئری می‌سازیم)
-        sql = 'SELECT * FROM ($sql) WHERE ${conds.join(' AND ')}';
-      }
+      // v3.7.1 — منبع همیشه زیرکوئری می‌شود؛ پیش‌تر فقط با فیلتر زیرکوئری
+      // ساخته می‌شد و مرتب‌سازی کاربر روی گزارشِ بدون فیلتر به ORDER BY
+      // منبع می‌چسبید → «near ORDER: syntax error» روی دکمه اجرا
       final cols = picked.toList();
-      if (sortCol.isNotEmpty && cols.contains(sortCol)) {
-        sql += ' ORDER BY "$sortCol" ${sortAsc ? 'ASC' : 'DESC'}';
-      }
-      sql += ' LIMIT 2000';
+      final sortOk = sortCol.isNotEmpty && cols.contains(sortCol);
+      final (sql, boundArgs) = ReportSql.compose(
+        sourceSql: src.sql,
+        conds: conds,
+        args: args,
+        sortCol: sortOk ? sortCol : '',
+        sortAsc: sortAsc,
+      );
       final db = await Db.instance();
-      final rows = await db.rawQuery(sql, args);
+      final rows = await db.rawQuery(sql, boundArgs);
       if (!mounted) return;
       setState(() {
         result = rows;
