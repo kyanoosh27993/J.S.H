@@ -21,6 +21,9 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:async';
+import 'dart:isolate';
+import 'package:flutter/services.dart';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
@@ -97,7 +100,11 @@ class DocxTemplateService {
     for (final (formKey, folder) in tokenForms) {
       final dir = Directory(p.join(root, folder));
       await dir.create(recursive: true);
-      final t = PrintFormService.defaultTemplate(formKey);
+      // v3.8.1 (فاز ۸) — مبنای بازتولید، قالب ذخیره‌شده کاربر است (اگر
+      // وجود دارد)؛ قبلاً همیشه قالب پیش‌فرض بود → بعد از هر exportAll،
+      // همگامی بوم↔ورد قالب شخصی از بین می‌رفت و چاپ از پیش‌فرض می‌شد
+      final t = await PrintFormService.load(formKey) ??
+          PrintFormService.defaultTemplate(formKey);
       final catalog = PrintFormService.fieldCatalog[formKey] ?? const {};
       for (final fmt in PrintFormat.values) {
         final f = File(p.join(dir.path, '${paperFile(fmt)}.docx'));
@@ -107,6 +114,17 @@ class DocxTemplateService {
         if (f.existsSync() && !force) {
           final bytes = await f.readAsBytes();
           final curHash = sha256.convert(bytes).toString();
+          // v3.8.1 (فاز ۸) — بازیابی سند خالی: فایل‌هایی که با باگ «ذخیره قالب»
+          // به سند خالی تبدیل شده بودند باید بازتولید شوند؛ سند خالی هیچ‌گاه
+          // ویرایش معتبر کاربر نیست.
+          if (_isEmptyDocx(bytes)) {
+            final bytesNew = _buildDocx(formKey, t, catalog, fmt);
+            await f.writeAsBytes(bytesNew, flush: true);
+            await SettingsRepo.set(hKey, sha256.convert(bytesNew).toString());
+            await SettingsRepo.set(aKey, '');
+            n++;
+            continue;
+          }
           if (storedHash.isNotEmpty) {
             // فایل موجود — اگر ویرایش نشده و محتوای آن همان خروجی ماست، تازه‌سازی
             if (curHash != storedHash) continue; // ویرایش کاربر — دست‌نخورده
@@ -160,6 +178,21 @@ class DocxTemplateService {
   /// اگر کاربر از نو ذخیره کند معمولاً حذف می‌شود؛ نبودِ مهر + نبودِ هش
   /// یعنی فایل دست‌ساز کاربر است و نباید بازنویسی شود (آیتم ۹).
   static const String _markerName = 'docProps/jsh_gen.txt';
+
+  /// v3.8.1 (فاز ۸) — آیا سند ورد فاقد پاراگراف/جدول متنی است؟
+  /// سند خالی = قربانی باگ بازنویسی خالی (فاز ۶) یا خرابی؛ قابل بازیابی.
+  static bool _isEmptyDocx(List<int> docxBytes) {
+    try {
+      final els = parseDocx(docxBytes);
+      for (final e in els) {
+        if (e is DocxPara && e.text.trim().isNotEmpty) return false;
+        if (e is DocxTable && e.rows.isNotEmpty) return false;
+      }
+      return true;
+    } catch (_) {
+      return false; // خراب ساختاری — مسیر fallback چاپ داخلی هندل می‌کند
+    }
+  }
 
   static bool _hasGenMarker(List<int> docxBytes) {
     try {
@@ -297,6 +330,14 @@ class DocxTemplateService {
     for (final b in sorted) {
       switch (b.type) {
         case 'text':
+        case 'label':
+          // v3.8.1 (فاز ۸) — 'label' اکنون تایپ اصلی بومِ وردی است؛ قبلاً
+          // بدون case بود → default: break → «ذخیره قالب» فایل‌های ورد را
+          // با سند خالی بازنویسی می‌کرد و چاپ از آن به بعد خالی می‌شد.
+          paras.add(_para(b.value));
+          break;
+        case 'field':
+          // فیلد توکن‌دار (مثل {customer_name}) — همان متن توکن چاپ می‌شود
           paras.add(_para(b.value));
           break;
         case 'lfield':
@@ -615,6 +656,13 @@ class DocxTemplateService {
       throw Exception('فایل ورد معتبر نیست (word/document.xml یافت نشد)');
     }
     final xml = utf8.decode(docFile.content as List<int>);
+    // v3.8.1 (فاز ۸) — سقف امن سند: سندِ غیرعادی هرگز نباید موتور چیدمان
+    // را قفل کند؛ با خطای روشن رد می‌شود تا fallback داخلی چاپ کند
+    if (xml.length > 12000000) {
+      throw Exception('سند ورد بسیار بزرگ است '
+          '(${(xml.length / 1048576).toStringAsFixed(1)}MB) — حداکثر ۱۲ مگابایت '
+          'متن ساده پشتیبانی می‌شود.');
+    }
 
     String stripAll(String el) {
       // متن همه w:t — به ترتیب
@@ -633,7 +681,13 @@ class DocxTemplateService {
 
     final elements = <DocxElement>[];
     final re = RegExp(r'<w:tbl[\s\S]*?</w:tbl>|<w:p[\s\S]*?</w:p>');
+    var seen = 0;
     for (final m in re.allMatches(xml)) {
+      // سقف تعداد اجزا — جلوگیری از سند‌های میلیونی-پاراگرافی
+      if (++seen > 2000) {
+        throw Exception('سند ورد بیش از ۲۰۰۰ جزء (پاراگراف/جدول) دارد — '
+            'برای چاپ، سند را ساده‌تر کنید.');
+      }
       final el = m.group(0)!;
       if (el.startsWith('<w:tbl')) {
         final rows = <List<String>>[];
@@ -641,13 +695,23 @@ class DocxTemplateService {
           final cells = <String>[];
           for (final tcM in RegExp(r'<w:tc[\s\S]*?</w:tc>')
               .allMatches(trM.group(0)!)) {
-            cells.add(stripAll(tcM.group(0)!));
+            // سقف سلول جدول — سطر جدول قابل‌شکستن نیست و متن غول‌پیکر
+            // چیدمان جدول را با «Widget won't fit» می‌شکند
+            final cell = stripAll(tcM.group(0)!);
+            cells.add(cell.length > 2000
+                ? '${cell.substring(0, 2000)}… [بریده شد]'
+                : cell);
           }
           if (cells.isNotEmpty) rows.add(cells);
         }
         if (rows.isNotEmpty) elements.add(DocxTable(rows));
       } else {
-        final text = stripAll(el);
+        var text = stripAll(el);
+        // سقف طول هر پاراگراف — متن غول‌پیکر موتور شکستن خط را کند می‌کند
+        const maxPara = 20000;
+        if (text.length > maxPara) {
+          text = '${text.substring(0, maxPara)}… [بریده شد]';
+        }
         // پاراگراف‌های خالی → فاصله عمودی
         if (text.trim().isEmpty) {
           elements.add(DocxSpacer());
@@ -660,6 +724,10 @@ class DocxTemplateService {
   }
 
   /// رندر فایل ورد به بایت‌های PDF چاپ — توکن‌ها با داده واقعی جایگزین می‌شوند
+  /// v3.8.1 (فاز ۸) — رندر سنگین (parse + چیدمان + ساخت PDF) به isolate جدا
+  /// منتقل شد: با هر فایل کاربری، رابط کاربری هرگز قفل نمی‌شود (رفع «هنگ
+  /// چاپ آزمایشی»). فونت‌ها/تصاویر روی isolate اصلی آماده و به‌صورت بایت
+  /// پاس می‌شوند؛ سقف امن سند در parseDocx است.
   static Future<Uint8List> renderDocxBytes({
     required List<int> docxBytes,
     required PrintFormat format,
@@ -677,31 +745,85 @@ class DocxTemplateService {
           : const {});
     // v3.7 بند ۴ — فونت هوشمند: فونت‌های به‌کاررفته در فایل ورد که در برنامه
     // نیستند از ویندوز بارگیری می‌شوند تا چاپ دقیقاً مطابق Word باشد
-    pw.Font? customFont;
+    List<int>? customFontBytes;
     for (final name in docxFontNames(docxBytes)) {
       if (WindowsFontResolver.isBundled(name)) continue;
       final fb = await WindowsFontResolver.load(name);
       if (fb != null && fb.length > 8) {
-        try {
-          customFont = pw.Font.ttf(
-              ByteData.sublistView(Uint8List.fromList(List<int>.from(fb))));
-          break;
-        } catch (_) {}
+        customFontBytes = fb;
+        break;
       }
     }
-    // v3.7 بند ۴ — فونت یافت‌شده از ویندوز مبنای همه متن‌های رندر می‌شود؛
-    // در نبود آن فونت پیش‌فرض برنامه (وزیرمتن) استفاده می‌گردد
-    final bodyFont = customFont ?? PdfService.regularFont;
-    final headFont = customFont ?? PdfService.boldFont;
-    final elements = parseDocx(docxBytes);
-
     // تصاویر توکن‌ها — فقط از مرجع واقعی (قانون ۱۷ + قانون ۲۰)
     final logo = await ShopSettingsService.bytesOf(ShopImage.logo);
     final stamp = await ShopSettingsService.bytesOf(ShopImage.stamp);
     final shopSig = await ShopSettingsService.bytesOf(ShopImage.signature);
-    pw.MemoryImage? logoImg = _safeImg(logo);
-    pw.MemoryImage? stampImg = _safeImg(stamp);
-    pw.MemoryImage? shopSigImg = _safeImg(shopSig);
+    final regBytes =
+        (await rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf'))
+            .buffer
+            .asUint8List();
+    final boldBytes = (await rootBundle.load('assets/fonts/Vazirmatn-Bold.ttf'))
+        .buffer
+        .asUint8List();
+    try {
+      return await Isolate.run(() {
+        return _renderDocxPayload(_RenderPayload(
+          docxBytes: docxBytes,
+          formatIndex: format.index,
+          data: data,
+          items: items,
+          itemColumns: itemColumns,
+          signatureBytes: signatureBytes,
+          patternGraphicBytes: patternGraphicBytes,
+          logoBytes: logo,
+          stampBytes: stamp,
+          shopSigBytes: shopSig,
+          regularFontBytes: regBytes,
+          boldFontBytes: boldBytes,
+          customFontBytes: customFontBytes,
+        ));
+      }).timeout(const Duration(seconds: 120));
+    } on TimeoutException {
+      throw Exception(
+          'ساخت PDF بیش از ۱۲۰ ثانیه طول کشید — سند ورد بسیار بزرگ یا پیچیده است؛ '
+          'متن‌های خیلی طولانی را کوتاه کنید یا فایل را ساده‌تر بازطراحی کنید.');
+    }
+  }
+
+  /// بدنه رندر — داخل isolate اجرا می‌شود (_RenderPayload بایت‌ها را می‌برد)
+  static Future<Uint8List> _renderDocxPayload(_RenderPayload pl) async {
+    final format = PrintFormat.values[pl.formatIndex];
+    final docxBytes = pl.docxBytes;
+    final data = pl.data;
+    final items = pl.items;
+    final itemColumns = pl.itemColumns;
+    final signatureBytes = pl.signatureBytes;
+    final patternGraphicBytes = pl.patternGraphicBytes;
+    final regularFont =
+        pw.Font.ttf(ByteData.sublistView(Uint8List.fromList(pl.regularFontBytes)));
+    final boldFont =
+        pw.Font.ttf(ByteData.sublistView(Uint8List.fromList(pl.boldFontBytes)));
+    pw.Font? customFont;
+    if (pl.customFontBytes != null && pl.customFontBytes!.length > 8) {
+      try {
+        customFont = pw.Font.ttf(ByteData.sublistView(
+            Uint8List.fromList(pl.customFontBytes!)));
+      } catch (_) {}
+    }
+    final bodyFont = customFont ?? regularFont;
+    final headFont = customFont ?? boldFont;
+    final elements = parseDocx(docxBytes);
+
+    // تصاویر از payload (isolate اصلی از DB/settings خوانده است)
+    pw.MemoryImage? logoImg = pl.logoBytes == null
+        ? null
+        : _safeImg(Uint8List.fromList(pl.logoBytes!));
+    pw.MemoryImage? stampImg = pl.stampBytes == null
+        ? null
+        : _safeImg(Uint8List.fromList(pl.stampBytes!));
+    pw.MemoryImage? shopSigImg = pl.shopSigBytes == null
+        ? null
+        : _safeImg(Uint8List.fromList(pl.shopSigBytes!));
     pw.MemoryImage? custSigImg = _safeImg(signatureBytes);
 
     final hasItems = items.isNotEmpty;
@@ -926,10 +1048,14 @@ class DocxTemplateService {
       // توکن‌ها را جایگزین کن؛ توکن تصویر/جدول باقی‌مانده در متنِ پاراگراف هم
       // حل می‌شود (مثلا «مهر: {stamp}» داخل یک خط)
       final out = interpolateToken(text, data);
+      // v3.8.1 (فاز ۸) — overflow.span: پاراگراف بلندتر از صفحه به صفحه بعد
+      // می‌شکند؛ قبلاً Text غیر-spanning با هر متن بلند کل چاپ را با
+      // «Widget won't fit into the page» می‌شکست (علت اصلی چاپ خراب کاربر)
       return pw.Text(out.isEmpty ? ' ' : out,
           textAlign: pw.TextAlign.right,
           style: pw.TextStyle(font: bodyFont, fontSize: 11),
-          textDirection: pw.TextDirection.rtl);
+          textDirection: pw.TextDirection.rtl,
+          overflow: pw.TextOverflow.span);
     }
 
     final children = <pw.Widget>[];
@@ -990,7 +1116,8 @@ class DocxTemplateService {
           ? [pw.SizedBox()]
           : children,
     ));
-    return await doc.save();
+    final bytes = await doc.save();
+    return bytes;
   }
 
   /// جایگزینی توکن‌ها در یک رشته — با پاک‌سازی توکن‌های ساختاری
@@ -1046,4 +1173,37 @@ class DocxSpacer extends DocxElement {}
 class DocxTable extends DocxElement {
   final List<List<String>> rows;
   DocxTable(this.rows);
+}
+
+/// v3.8.1 (فاز ۸) — بار رندر برای isolate (همه فیلدها قابل‌ارسال بین isolate)
+class _RenderPayload {
+  final List<int> docxBytes;
+  final int formatIndex;
+  final Map<String, String> data;
+  final List<List<String>> items;
+  final List<String> itemColumns;
+  final Uint8List? signatureBytes;
+  final Uint8List? patternGraphicBytes;
+  final List<int>? logoBytes;
+  final List<int>? stampBytes;
+  final List<int>? shopSigBytes;
+  final List<int> regularFontBytes;
+  final List<int> boldFontBytes;
+  final List<int>? customFontBytes;
+
+  const _RenderPayload({
+    required this.docxBytes,
+    required this.formatIndex,
+    required this.data,
+    required this.items,
+    required this.itemColumns,
+    this.signatureBytes,
+    this.patternGraphicBytes,
+    this.logoBytes,
+    this.stampBytes,
+    this.shopSigBytes,
+    required this.regularFontBytes,
+    required this.boldFontBytes,
+    this.customFontBytes,
+  });
 }

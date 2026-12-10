@@ -20,6 +20,7 @@ import '../../core/services/print_form_service.dart';
 import '../../core/services/shop_settings_service.dart';
 import '../../core/services/pdf_service.dart';
 import '../../core/services/attach_service.dart';
+import 'dart:async';
 import 'dart:io';
 import '../../core/theme/theme_config.dart';
 import '../../core/utils.dart';
@@ -27,6 +28,12 @@ import '../../shared/widgets/app_text.dart';
 
 class PrintFormsPage extends StatefulWidget {
   const PrintFormsPage({super.key});
+
+  /// v3.8.1 — در تست‌های widget، تایمر/watcher واقعی پوشه باید خاموش باشد
+  /// (تایمر معلق، ناوری‌نواخت flutter_test را می‌شکند)؛ در اجرای واقعی روشن.
+  @visibleForTesting
+  static bool watcherEnabled = true;
+
   @override
   State<PrintFormsPage> createState() => _PrintFormsPageState();
 }
@@ -40,15 +47,46 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
   bool isCustom = false; // v0.14.3 — آیا قالب ذخیره‌شده شخصی است یا پیش‌فرض ورد
   String? selectedId;
   int tab = 0;
+  // v3.8.1 (فاز ۸) — تماشای زنده پوشه قالب‌ها: «لحظه‌ای» بند د —
+  // به‌محض ذخیره فایل در Word، بوم خودکار تازه می‌شود (بدون کلیک)
+  StreamSubscription<FileSystemEvent>? _dirWatch;
+  Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
     _load();
+    _startWatch();
   }
 
-  Future<void> _load() async {
-    setState(() => loading = true);
+  Future<void> _startWatch() async {
+    if (!PrintFormsPage.watcherEnabled) return;
+    try {
+      final root = await DocxTemplateService.templatesRoot();
+      if (!mounted) return;
+      _dirWatch = Directory(root).watch(recursive: true).listen((_) {
+        // تغییرات سریع Word (چند event در هر ذخیره) — debounce نیم‌ثانیه
+        _debounce?.cancel();
+        // v3.8.1 — پس از dispose تایمر جدید ساخته نمی‌شود (تایمر معلق نمی‌ماند)
+        if (!mounted) return;
+        _debounce = Timer(const Duration(milliseconds: 500), () {
+          if (mounted) _load(silent: true);
+        });
+      });
+    } catch (_) {
+      // تماشای پوشه اختیاری است — دکمه «بازخوانی از ورد» همیشه هست
+    }
+  }
+
+  @override
+  void dispose() {
+    _dirWatch?.cancel();
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool silent = false}) async {
+    if (!silent) setState(() => loading = true);
     // v3.8 (فاز ۶) — بند د: بوم همیشه از آخرین فایل ورد ساخته می‌شود.
     // اگر فایل ورد نبود، ابتدا ساخته می‌شود (exportOne)؛ سپس parseDocx
     // بلوک‌های بوم را از روی همان فایل می‌سازد — قالب دیتابیسی از UI بوم
@@ -67,6 +105,10 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       t = _templateFromDocx(bytes);
       isCustom = false;
     } catch (_) {
+      if (silent && t != null) {
+        // بازخوانی زنده ناموفق — بوم فعلی حفظ می‌شود (پرش نکند)
+        return;
+      }
       // پشتیبان امن: قالب داخلی فقط اگر فایل ورد رندر نشد
       t = PrintFormService.defaultTemplate(formKey);
       isCustom = false;
@@ -185,8 +227,28 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
   }
 
   // ── چاپ آزمایشی با داده نمونه — v3.8 (فاز ۶): همیشه از خود فایل ورد ──
+  // v3.8.1 (فاز ۸): دیالوگ پیشرفت — دکمه هرگز «مرده» حس نمی‌شود و رندر در
+  // isolate جدا است (UI حتی با سند سنگین قفل نمی‌شود)
   Future<void> _testPrint() async {
+    BuildContext? dlgCtx;
     try {
+      showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (c) {
+          dlgCtx = c;
+          return Directionality(
+            textDirection: TextDirection.rtl,
+            child: const AlertDialog(
+              content: Row(mainAxisSize: MainAxisSize.min, children: [
+                CircularProgressIndicator(),
+                SizedBox(width: 16),
+                Flexible(child: Text('در حال ساخت PDF از فایل ورد…')),
+              ]),
+            ),
+          );
+        },
+      );
       final fmt = selectedPaper ?? PrintFormat.a4;
       // اگر فایل ورد غایب است، بازتولید — چاپ داخلی جایگزین نیست (بند د)
       final path = await DocxTemplateService.docxPath(formKey, fmt);
@@ -213,6 +275,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
         items: items,
         itemColumns: const ['شرح', 'تعداد', 'مبلغ واحد', 'جمع'],
       );
+      if (dlgCtx != null && dlgCtx!.mounted) Navigator.of(dlgCtx!).pop();
+      dlgCtx = null;
       if (!mounted) return;
       // نوشتن در فایل موقت و سپس چاپ/ذخیره — ExportSaver مسیر می‌گیرد
       final tmpPath =
@@ -221,6 +285,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       await ExportSaver.printOrSave(
           context, tmpPath, 'print-form-test-$formKey-${fmt.key}.pdf');
     } catch (e) {
+      if (dlgCtx != null && dlgCtx!.mounted) Navigator.of(dlgCtx!).pop();
+      dlgCtx = null;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('خطا در چاپ آزمایشی: $e'), backgroundColor: Colors.red));
@@ -239,7 +305,10 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       child: DefaultTabController(
         length: 3,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
+          // v3.8.1 (فاز ۸) — Wrap به‌جای Row: با کنترل‌های فاز ۶ روی پنجره
+          // باریک، دکمه‌ها از صفحه بیرون می‌زدند و چاپ در دسترس نبود
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 10, runSpacing: 6, children: [
             const Icon(Icons.design_services, size: 20),
             const SizedBox(width: 8),
             AppText('تنظیمات فرم‌ها و چاپ',
@@ -314,7 +383,7 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                 icon: const Icon(Icons.add, size: 17),
                 label: const Text('ساخت قالب جدید'),
               ),
-            const Spacer(),
+            const SizedBox(width: 12),
             // v3.6.5 (آیتم ۶) — مدیریت فایل‌های ورد قالب‌ها
             TextButton.icon(
               onPressed: _openDocxManager,
@@ -510,7 +579,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
     final p = cfg.palette;
     final texts = t!.blocks.where((b) => b.type == 'text').toList();
     return ListView(padding: const EdgeInsets.symmetric(vertical: 10), children: [
-      Row(children: [
+      // v3.8.1 (فاز ۸) — Wrap: روی پنجره باریک از صفحه بیرون نمی‌زند
+      Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
         OutlinedButton.icon(
           onPressed: () => _addBlock('text'),
           icon: const Icon(Icons.post_add, size: 17),
@@ -614,7 +684,9 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Expanded(
         child: ListView(padding: const EdgeInsets.all(10), children: [
-          Row(children: [
+          // v3.8.1 (فاز ۸) — Wrap: ردیف کاغذ/حاشیه روی پنجره باریک
+          Wrap(crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8, runSpacing: 6, children: [
             AppText('اندازه کاغذ:',
                 style: TextStyle(fontSize: 12.5, color: p.textSecondary)),
             const SizedBox(width: 8),
@@ -638,7 +710,7 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
             _marginField(3, 'راست'),
           ]),
           const SizedBox(height: 10),
-          Row(children: [
+          Wrap(spacing: 6, runSpacing: 6, children: [
             OutlinedButton.icon(
               onPressed: () => _addBlock('logo'),
               icon: const Icon(Icons.image, size: 17),
@@ -670,8 +742,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
             ),
           ]),
           const SizedBox(height: 8),
-          // v0.14.3 — اجزای جدید فرم‌های ورد
-          Row(children: [
+          // v0.14.3 — اجزای جدید فرم‌های ورد — v3.8.1: Wrap (پنجره باریک)
+          Wrap(spacing: 6, runSpacing: 6, children: [
             OutlinedButton.icon(
               onPressed: () => _addBlock('lfield'),
               icon: const Icon(Icons.label, size: 17),
