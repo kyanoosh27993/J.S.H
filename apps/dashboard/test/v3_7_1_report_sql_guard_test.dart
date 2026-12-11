@@ -64,9 +64,23 @@ void main() {
       intakeDate: DateTime(2026, 12, 9),
       dueDate: DateTime(2026, 12, 16),
     ));
+    // PKG-P1 (فاز ۱) — قید یکتای فاکتور فعال: هر (ticket, kind) فقط یک
+    // فعال — فیکسچر قدیمی دو final روی یک ticket می‌کاشت؛ اکنون روی سه
+    // ticket جدا (قصد تست گزارش، نه دو فاکتور فعال روی یک سفارش)
+    final tids = <int>[tid];
+    for (var i = 0; i < 2; i++) {
+      tids.add(await TicketRepo.insert(Ticket(
+        code: await TicketRepo.nextCode(),
+        customerId: custId,
+        deviceId: devId,
+        intakeDate: DateTime(2026, 12, 9),
+        dueDate: DateTime(2026, 12, 16),
+      )));
+    }
+    final tidFor = {'1001': tids[0], '1002': tids[1], '1003': tids[2]};
     for (final n in ['1001', '1002', '1003']) {
       await db.insert('invoices', {
-        'ticket_id': tid,
+        'ticket_id': tidFor[n],
         'number': n,
         'kind': n == '1003' ? 'pre' : 'final',
         'total': 500000,

@@ -50,9 +50,14 @@ void main() {
         'updated_at': now,
       });
     }
+    // PKG-P1 (فاز ۱) — قید یکتای فاکتور فعال: هر (ticket, kind) فقط یک
+    // فعال — فیکسچر قدیمی دو فعال روی یک ticket می‌کاشت؛ اکنون روی دو
+    // ticket جدا (سه ticket در بالا ساخته می‌شود)
+    var tidIdx = 0;
     for (final no in ['20260101-1400', '20260101-1402']) {
+      tidIdx++;
       await db.insert('invoices', {
-        'ticket_id': 1,
+        'ticket_id': tidIdx,
         'number': no,
         'total': 500000,
         'paid': 0,

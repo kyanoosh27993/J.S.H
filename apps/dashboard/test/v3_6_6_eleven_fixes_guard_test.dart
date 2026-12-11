@@ -306,9 +306,24 @@ void main() {
         'created_at': DateTime.now().toIso8601String(),
         'updated_at': DateTime.now().toIso8601String(),
       });
+      // PKG-P1 (فاز ۱) — قید یکتای فاکتور فعال: هر (ticket, kind) فقط یک
+      // فعال — برخورد شماره باید روی ticket «دیگری» تست شود وگرنه
+      // سناریوی قانونیِ سنک با قید (ticket,kind) هم تداخل می‌کند
+      final tid2 = await db.insert('tickets', {
+        'code': 'RCP-INVTEST-002',
+        'customer_id': custId,
+        'device_id': devId,
+        'intake_date': DateTime.now().toIso8601String(),
+        'due_date': DateTime.now().toIso8601String(),
+        'status': 'intake',
+        'client_uuid': '',
+        'synced': 1,
+        'created_at': DateTime.now().toIso8601String(),
+        'updated_at': DateTime.now().toIso8601String(),
+      });
       final dupNumber =
           await InvoiceRepo.nextNumber(InvoiceRepo.kindPre);
-      // سند مرجع PC با همان شماره (uuid متفاوت) — تصادم واقعی
+      // سند مرجع PC با همان شماره (uuid متفاوت) — تصادم واقعی شماره
       await db.insert('invoices', {
         'ticket_id': tid,
         'number': dupNumber,
@@ -327,7 +342,7 @@ void main() {
             'temp_id': 7,
             'table': 'invoices',
             'client_uuid': 'm-phone-inv',
-            'ticket_id': tid,
+            'ticket_id': tid2,
             'number': dupNumber,
             'kind': 'pre',
             'total': 1000,
