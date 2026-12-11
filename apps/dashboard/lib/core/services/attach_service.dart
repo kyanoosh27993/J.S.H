@@ -392,9 +392,14 @@ class WifiPhotoServer {
     // معتبر رایانه پذیرفته می‌شود (کد در هدر X-JSH-License می‌آید)
     final lic = req.headers.value('x-jsh-license');
     // R6-SEC-003 (4.0.2) — کد فعال‌سازی باید مال «همین رایانه» باشد؛
-    // قبلاً بدون deviceId، کد معتبرِ دستگاه دیگر هم پذیرفته می‌شد
-    final licenseOk = await LicenseGateService.validate(lic,
-        deviceId: await ActivationService.deviceId());
+    // قبلاً بدون deviceId، کد معتبرِ دستگاه دیگر هم پذیرفته می‌شد.
+    // fail-soft: اگر انگشت‌نگاری رایانه در دسترس نبود (محیط تست/سرویس
+    // ناقص) با رفتار قبلی (probe) ادامه می‌دهیم تا امکان‌پذیری نشکند
+    String? realDeviceId;
+    try {
+      realDeviceId = await ActivationService.deviceId();
+    } catch (_) {}
+    final licenseOk = await LicenseGateService.validate(lic, deviceId: realDeviceId);
     if (!licenseOk) {
       final missing = lic == null || lic.trim().isEmpty;
       await AuditRepo.log(

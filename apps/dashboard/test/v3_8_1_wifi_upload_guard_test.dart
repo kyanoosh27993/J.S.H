@@ -15,6 +15,7 @@ import 'package:activation_core/activation_core.dart';
 import 'package:jsh_service_dashboard/core/db/db.dart';
 import 'package:jsh_service_dashboard/core/models.dart';
 import 'package:jsh_service_dashboard/core/repos.dart';
+import 'package:jsh_service_dashboard/core/services/activation_service.dart';
 import 'package:jsh_service_dashboard/core/services/attach_service.dart';
 
 class _FakePP extends PathProviderPlatform {
@@ -30,11 +31,22 @@ class _FakePP extends PathProviderPlatform {
 /// (فراخوانِ بی‌خِبرِ شناسه دستگاه)
 const String _probeDeviceId = '__jsh_license_gate_probe__';
 
-final String _license = ActivationCodec.generate(
-  expiry: DateTime.utc(2027, 11, 27),
-  deviceId: _probeDeviceId,
-  maxReinstalls: 3,
-);
+/// R6-SEC-003 (4.0.2) — سرور حالا deviceId واقعی را می‌خواهد؛ لایسنس تست
+/// برای «همین دستگاه» ضرب می‌شود و اگر انگشت‌نگاری در دسترس نبود (fail-soft
+/// سرور به probe) لایسنس probe
+late String _license;
+
+Future<void> _mintLicense() async {
+  String? did;
+  try {
+    did = await ActivationService.deviceId();
+  } catch (_) {}
+  _license = ActivationCodec.generate(
+    expiry: DateTime.utc(2027, 11, 27),
+    deviceId: did ?? _probeDeviceId,
+    maxReinstalls: 3,
+  );
+}
 
 /// JPEG حداقلی معتبر (SOI ... EOI) — ~۳KB پرکننده برای عبور از minImageBytes
 List<int> _jpeg({int fill = 2048}) => [
@@ -100,6 +112,7 @@ void main() {
 
   setUpAll(() async {
     tempDir = await Directory.systemTemp.createTemp('jsh_p4_wifi');
+    await _mintLicense(); // R6-SEC-003 — قبل از هر ارسال، لایسنس همین دستگاه
     PathProviderPlatform.instance = _FakePP(tempDir.path);
     // سفارش واقعی — FK رکورد attachments به tickets وصل است
     final db = await Db.instance();
