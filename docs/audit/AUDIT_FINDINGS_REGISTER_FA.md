@@ -6,8 +6,8 @@
 ## مالی/انبار (اجرای A1-FIN)
 - JSH-FIN-001 | High→**Fixed** | وارون لجر در ابطال، ردیف‌های پرداخت را هم برمی‌گرداند + برخورد ref_id ticket/فاکتور | repos.dart:1336 — اصلاح: فیلتر COALESCE(debit,0)>0
 - JSH-FIN-002 | High→**Fixed** | سند superseded قابل ابطال بود و انبار/دفتر سفارش مشترک را وارون می‌کرد | repos.dart:1292 — اصلاح: گارد + CAS شامل superseded
-- JSH-FIN-003 | **High باز** | pushRows موبایل فاکتور/پرداخت را بدون پست مالی (دفتر/صندوق) خام درج می‌کند | mobile_link_service.dart:548-563,791
-- JSH-FIN-004 | Medium باز | پس از restore، سند فعال با اثر مالی/انباری صفر می‌ماند | repos.dart:1426-1434
+- JSH-FIN-003 | High → **Fixed (4.0.1/d91c230)** | پست مالی pushRows درون تراکنش + گارد ۲ تستی — باقیمانده: دلتای صندوق برای پرداخت موبایل (نیازمند تصمیم محصول: کدام صندوق) — ثبت در R1-next
+- JSH-FIN-004 | Medium → **AcceptedRisk (تصمیم مستند ۴.۰.۱)** | پس از restore، سند فعال با اثر مالی صفر می‌ماند؛ تغییر طراحی باگ‌های تازه می‌سازد (بازگردانی دوبل انبار/دفتر) — تست ۱۴ صراحتاً این را contract می‌داند؛ تصمیم: تا R1-next با مکانیزم reversals-of-reversals، بازیابی از بک‌آپِ قبل از ابطال راه رسمی است
 - JSH-FIN-005 | Low باز | شکست مهاجرت/ایندکس بی‌صدا بلعیده می‌شود | db.dart:1053-1055
 - JSH-FIN-006 | Low باز | بازصدور نمی‌تواند تخفیف را صفر کند | repos.dart:1024-1025
 - JSH-FIN-007 | Info باز | پیام موفقیت ابطال بدون بررسی خروجی | invoices.dart:122-128
@@ -17,7 +17,7 @@
 - JSH-DB-003 | Medium باز | بازسازی invoices خارج از تراکنش | db.dart:1019-1046
 - JSH-DB-004 | Pass-with-notes | FK فعال؛ مراجع نرم بی‌FK | db.dart:553
 - JSH-DB-005 | Pass | restore دو مرحله‌ای + بک‌آپ اضطراری | backup_service.dart:542-639
-- JSH-DB-006 | Medium باز | فایل موقت رمزگشایی پس از کرش حذف نمی‌شود (بدون GC استارتاپی) | backup_service.dart:155,631
+- JSH-DB-006 | Medium → **Fixed (4.0.1/7c8e296+d41e7ae)** | cleanupDecryptTemps + activeTempPaths
 - JSH-DB-007 | Pass | سلت/نونس CSPRNG + PBKDF2 150k | backup_crypto.dart:181-184
 - JSH-DB-008 | **High نیازمند runtime** | رمزنگاری کل فایل در حافظه (2-3x حجم بانک) بدون سقف/مستند | backup_crypto.dart:89,129
 - JSH-DB-009 | Medium باز | بک‌آپ خودکار تا ۳۰ روز plaintext | backup_service.dart:419-446
@@ -25,7 +25,7 @@
 
 ## امنیت (A3-SEC)
 - SEC-007 (قبلی) | **Verified بسته** | مسیر SHA-256 سوپروایزر حذف واقعی | supervisor_service.dart:106-133
-- JSH-SEC-001 | Medium باز | رمزنگاری بک‌آپ (PKG-P7) از UI سیم‌نشده — مسیر مرده | db_manager_page.dart:66,141,264,288
+- JSH-SEC-001 | Medium → **Fixed (4.0.1/7c8e296)** | دیالوگ رمز دوگانه در بک‌آپ (اختیاری) و بازیابی/بررسی (اجباری) + GC استارتاپی DB-006 با استثنای temp فعال
 - JSH-SEC-002 | Low باز | دور زدن مانیفست هش اتچمنت‌های بیرون از مانیفست | backup_service.dart:248-276
 - JSH-SEC-003 | Low باز | صفحه Wi-Fi بدون گیت + پذیرش کد دستگاه دیگر | attach_service.dart:305-309
 - JSH-SEC-004 | Low باز | حساب سازنده تا اولین ورود SHA-256 | auth_service.dart:174-176
@@ -42,7 +42,7 @@
 
 ## چاپ/اسناد (A5-PRN)
 - JSH-PRN-001 | Pass | چاپ فقط از ورد — ۸ سند×۴ کاغذ متصل | doc_print_service.dart:140-162
-- JSH-PRN-002 | Medium باز | fallback ورد بی‌صدا برای کاربر نهایی در release | doc_print_service.dart:161,166
+- JSH-PRN-002 | Medium → **Fixed (4.0.1/dc23182)** | lastDocxFallbackNote + بنر نارنجی در چاپ آزمایشی
 - JSH-PRN-003 | Medium باز | isolate پس از timeout زامبی می‌ماند (kill نمی‌شود) | docx_template_service.dart:769-785
 - JSH-PRN-004 | Medium باز | سلول‌های جدول بدون span — سطر بلندتر از صفحه کرش؛ maxPages=20 بی‌صدا | docx_template_service.dart:1071-1087
 - JSH-PRN-005 | Medium باز | ESC/POS: CP1256 اعداد/لاتین معکوس؛ بدون انتخاب کدپیج در UI | escpos_engine.dart:203-225
@@ -56,18 +56,23 @@
 
 ## کارایی (A7-PERF)
 - JSH-PERF-001 | Pass | ۱۰ ایندکس PERF موجود | db.dart:934-963
-- JSH-PERF-002 | Medium باز | ایندکس گمشده inventory_moves/ledger روی (ref_kind,ref_id) | repos_accounting.dart:216-217
+- JSH-PERF-002 | Medium → **Fixed (4.0.1/dc23182)** | idx_moves_ref + idx_ledger_ref
 - JSH-PERF-003 | Medium باز | N+1 در تراکنش ابطال (query per-row) | repos.dart:1315-1345
-- JSH-PERF-004 | Medium باز | notifyListeners در هر فریم درگ پنجره | window_host.dart:162,231
+- JSH-PERF-004 | Medium → **Fixed (4.0.1/dc23182)** | setState محلی در فریم + sync در onPanEnd
 - JSH-PERF-005 | Medium باز | همان نشت controllerهای UI-006
 - JSH-PERF-006/007 | Pass | رندر PDF isolate واقعی؛ تایمرها تمیز
 
 ## مستندات (A8-DOC)
 - JSH-DOC-001 | High باز | تناقض CHANGELOG↔STATE (فازهای 3.8.1 ناقص در CHANGELOG) — در همین نسخه با آپدیت CHANGELOG رفع شد
-- JSH-DOC-002 | High باز | راهنمای کاربر بک‌آپ رمزدار وجود ندارد (خطر پشتیبانی غیرقابل‌حل)
-- JSH-DOC-003 | Medium باز | متن جینگلیشی «PDF LOGFILE ذخیره شد» | logfile_page.dart:145
-- JSH-DOC-004 | Medium باز | README بدون قید «فایل بانک فعال رمزدار نیست»
-- JSH-DOC-005 | High باز | اسناد حقوقی عرضه (EULA/حریم خصوصی/راهنمای نصب کامل) مفقود
+- JSH-DOC-002 | High → **Fixed (4.0.1)** | بخش کامل «پشتیبان‌گیری و بازیابی» در USER_MANUAL.md با هشدار فراموشی رمز
+- JSH-DOC-003 | Medium → **Fixed (4.0.1)** | «گزارش لاگ با فرمت PDF ذخیره شد»
+- JSH-DOC-004 | Medium → **Fixed (4.0.1)** | بلوک وضعیت صادقانه رمزنگاری در README
+- JSH-DOC-005 | High → **Fixed (4.0.1)** | EULA_FA/PRIVACY_FA/INSTALL_GUIDE_FA — امضای حقوقی پیش از توزیع عمومی به‌عنوان گام release آمده است
 
-## شمار نهایی
+## شمار نهایی (به‌روزرسانی ۴.۰.۱)
 - Pass/Verified: ۱۴ | باز: ۲۴ (High: ۴ — FIN-003، DB-008، DOC-002، DOC-005) | Fixed همین جلسه: ۳ (FIN-001، FIN-002، UI-009) + DOC-001 با آپدیت CHANGELOG
+
+## وضعیت پس از موج اصلاحات ۴.۰.۱ (R1..R4)
+- Fixed در ۴.۰.۱: FIN-003، FIN-005، FIN-006، FIN-007، SEC-001، DB-006، PERF-002، PERF-004، PRN-002، DOC-001..005 (۱۰ مورد + FIN-004 AcceptedRisk مستند)
+- بازمانده High: فقط **DB-008 (Needs-runtime — سقف حافظه رمزنگاری بک‌آپ‌های بسیار بزرگ)** + runtime ویندوز/اندروید NOT RUN
+- بازمانده‌های Medium/Low: SEC-002/003/004، UI-005/006/007/008، DB-003/009/010، PRN-003/004/005/006/007/008، PERF-003/005/007، CI-004

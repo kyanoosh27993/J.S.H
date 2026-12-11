@@ -142,7 +142,7 @@ class _LogfilePageState extends State<LogfilePage> {
     final path = await ExportSaver.saveBytes(context, bytes, 'logfile.pdf');
     if (path != null && mounted) {
       ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('PDF LOGFILE ذخیره شد')));
+          .showSnackBar(const SnackBar(content: Text('گزارش لاگ با فرمت PDF ذخیره شد')));
     }
   }
 
