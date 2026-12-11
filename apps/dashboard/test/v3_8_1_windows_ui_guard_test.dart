@@ -121,7 +121,7 @@ void main() {
         tester.getRect(find.byWidget(m.widget))
     ]}');
     debugPrint('W4 winSvc=${WindowService.I.byId('rz')}');
-    await tester.dragFrom(tester.getCenter(handle), const Offset(-60, 40));
+    await tester.drag(handle, const Offset(-60, 40));
     await tester.pumpAndSettle();
     final after = svc.byId('rz')!;
     expect(after.size.width, 660,

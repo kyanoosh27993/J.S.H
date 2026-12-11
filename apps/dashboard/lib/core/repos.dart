@@ -1289,8 +1289,11 @@ class InvoiceRepo {
           await txn.query('invoices', where: 'id=?', whereArgs: [id], limit: 1);
       if (rows.isEmpty) return; // سند وجود ندارد — نتیجه مشخص
       final inv = rows.first;
-      if ("${inv['status'] ?? 'active'}" == 'cancelled') {
-        return; // قبلاً باطل شده — بدون سند معکوس جدید
+      final st0 = "${inv['status'] ?? 'active'}";
+      // PKG-P9 (فاز ۹ — JSH-FIN-002): سند superseded (مهاجرت 002) هم قابل
+      // ابطال نیست — گارد قدیمی فقط cancelled را می‌شناخت
+      if (st0 == 'cancelled' || st0 == 'superseded') {
+        return; // قبلاً باطل/جایگزین‌شده — بدون سند معکوس جدید
       }
       final cancelledAt = DateTime.now().toIso8601String();
       final changed = await txn.update(
@@ -1333,8 +1336,12 @@ class InvoiceRepo {
         }
       }
       // وارون ردیف‌های بدهکاری دفتر حساب فروش همین فاکتور
+      // PKG-P9 (فاز ۹ — JSH-FIN-001): فقط بدهکاری اصلی فاکتور وارون شود؛
+      // قلم‌های credit (دریافت/پرداخت) زیر ref_kind='sale' با refId
+      // متفاوت ثبت می‌شوند و نباید با ابطال فاکتور خنثی شوند
       final lrows = await txn.query('ledger',
-          where: "ref_kind='sale' AND ref_id=?", whereArgs: [id]);
+          where: "ref_kind='sale' AND ref_id=? AND COALESCE(debit,0) > 0",
+          whereArgs: [id]);
       for (final l in lrows) {
         final key = 'invoice_cancel:$id:l${l['id']}';
         final already = await txn.query('ledger',
