@@ -98,17 +98,34 @@ void main() {
     });
   });
 
-  group('REL-005 — checksums + SBOM', () {
-    test('job release-hardening با sha256sum و SBOM تعریف شده است', () async {
+  group('REL-005 — checksums + SBOM (v4.2.1: ناشر واحد)', () {
+    test('Job واحد publish-release با گیت Artifact/Signing/Checksum/SBOM و راستی‌آزمایی', () async {
       final src = await File('../../.github/workflows/build.yml').readAsString();
-      expect(src.contains('release-hardening:'), isTrue);
-      expect(src.contains('sha256sum'), isTrue,
-          reason: 'checksums همه دارایی‌ها');
+      expect(src.contains('publish-release:'), isTrue,
+          reason: 'ناشر واحد انتشار');
+      // فقط publish-release اجازه انتشار دارد — هیچ Job سازی مستقیم Release را تغییر نمی‌دهد
+      final publishCount = 'softprops/action-gh-release'.allMatches(src).length;
+      expect(publishCount, 1, reason: 'softprops باید دقیقاً یک‌بار در کل workflow باشد');
+      final prePublish = src.split('  publish-release:')[0];
+      expect(prePublish.contains('softprops/action-gh-release'), isFalse,
+          reason: 'هیچ Job ساخت/ممیزی مستقیماً Release عمومی را تغییر نمی‌دهد');
+      // ممیزی‌های مستقل v4.2.1
+      expect(src.contains('android-signing-audit:'), isTrue,
+          reason: 'ممیزی امضای APK انتشار');
+      expect(src.contains('artifact-audit:'), isTrue,
+          reason: 'ممیزی یکپارچگی Artifactها');
+      expect(src.contains('release-readiness:'), isTrue,
+          reason: 'گیت آمادگی انتشار');
+      // گیت‌های داخل ناشر واحد
+      expect(src.contains('sha256sum'), isTrue, reason: 'checksums همه دارایی‌ها');
+      expect(src.contains('sha256sum -c'), isTrue,
+          reason: 'راستی‌آزمایی checksum (All files verified)');
       expect(src.contains('gen_sbom.py'), isTrue, reason: 'ساخت SBOM');
-      expect(src.contains('gh release upload'), isTrue,
-          reason: 'پیوست به Release');
-      // زنجیره — بعد از هر دو بیلد
-      expect(src.contains('needs: [build-windows, build-android]'), isTrue);
+      expect(src.contains('gh release view'), isTrue,
+          reason: 'راستی‌آزمایی دارایی‌های منتشرشده پس از انتشار');
+      // Artifact از بیلدها
+      expect(src.contains('actions/upload-artifact@'), isTrue);
+      expect(src.contains('actions/download-artifact@'), isTrue);
     });
 
     test('اسکریپت SBOM موجود و خروجی معتبر می‌سازد', () async {
