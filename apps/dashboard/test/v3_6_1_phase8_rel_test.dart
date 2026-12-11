@@ -51,8 +51,9 @@ void main() {
           .split('- uses: subosito/flutter-action')
           .skip(1)
           .toList();
-      expect(blocks.length, 4,
-          reason: 'build.yml باید ۴ مرحله flutter-action داشته باشد');
+      // v4.2.1 — Job تست منفی گارد امضا هم flutter-action دارد: ۵ بلوک
+      expect(blocks.length, 5,
+          reason: 'build.yml باید ۵ مرحله flutter-action داشته باشد');
       for (final b in blocks) {
         expect(RegExp(r'flutter-version:\s*\d+\.\d+\.\d+').hasMatch(b),
             isTrue,
@@ -60,10 +61,10 @@ void main() {
         expect(b.contains('channel:'), isFalse,
             reason: 'ترکیب channel+version روی runner ویندوز نامعتبر است');
       }
-      // ubuntu (تست/اندروید) = 3.35.0 — هم‌نسخه سندباکس و قید Gradle پروژه
+      // ubuntu (تست/اندروید/گارد امضا) = 3.35.0 — هم‌نسخه سندباکس و قید Gradle پروژه
       final ubuntuBlocks =
           blocks.where((b) => b.contains('flutter-version: 3.35.0'));
-      expect(ubuntuBlocks.length, 3);
+      expect(ubuntuBlocks.length, 4);
       // ویندوز = 3.50.2 — 3.35.x ژنراتور VS2019 می‌خواهد که در ایمیج فعلی
       // runner حذف شده؛ 3.50.2 همان نسخه موفق بیلدهای اخیر است (بدون Gradle)
       final winBlock = blocks.firstWhere((b) => b.contains('3.50.2'));
@@ -82,13 +83,15 @@ void main() {
   group('REL-007 — زنجیره needs بیلد ریلیز', () {
     test('بیلد ویندوز و اندروید هر دو به license-v2-test وابسته‌اند', () async {
       final src = await File('../../.github/workflows/build.yml').readAsString();
+      // v4.2.1 — اسکن Secret هم پیش‌نیاز بیلد شد (گیت زنجیره تأمین)؛
+      // قرارداد به‌روز شد، قصد اصلی (پیش‌نیاز بودن هسته لایسنس v2) حفظ شد.
       expect(
           src.contains(
-              'needs: [flutter-test, license-core-test, license-v2-test]'),
+              'needs: [flutter-test, license-core-test, license-v2-test, secret-scan]'),
           isTrue,
-          reason: 'هر دو job بیلد باید هسته لایسنس نسخه ۲ را پیش‌نیاز داشته باشند');
+          reason: 'هر دو job بیلد باید هسته لایسنس نسخه ۲ و اسکن Secret را پیش‌نیاز داشته باشند');
       final count = RegExp(
-              r'needs: \[flutter-test, license-core-test, license-v2-test\]')
+              r'needs: \[flutter-test, license-core-test, license-v2-test, secret-scan\]')
           .allMatches(src)
           .length;
       expect(count, 2, reason: 'build-windows و build-android');

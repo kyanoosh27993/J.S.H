@@ -11,6 +11,7 @@ import '../../core/services/backup_service.dart';
 import '../../core/services/backup_crypto.dart';
 import '../../core/services/repair_service.dart';
 import 'repair_page.dart';
+import 'migration_section.dart';
 import '../../core/services/supervisor_service.dart';
 import '../../core/utils.dart';
 import '../../shared/widgets/data_table_pro.dart';
@@ -582,6 +583,9 @@ class _DbManagerPageState extends State<DbManagerPage> {
                     PopupMenuItem(value: 'manual', child: Text('بک‌آپ دستی')),
                     PopupMenuItem(value: 'auto', child: Text('بک‌آپ اتوماتیک')),
                     PopupMenuItem(value: 'folder', child: Text('پوشه بک‌آپ')),
+                    PopupMenuItem(
+                        value: 'migration',
+                        child: Text('مهاجرت به نسخه امضاشده جدید')),
                     PopupMenuItem(value: 'danger', child: Text('منطقه خطر')),
                   ],
                   child: Chip(
@@ -591,7 +595,7 @@ class _DbManagerPageState extends State<DbManagerPage> {
                   ),
                 ),
                 const Spacer(),
-                if (section != 'folder' && section != 'danger')
+                if (section != 'folder' && section != 'danger' && section != 'migration')
                   FilledButton.icon(
                     onPressed: busy ? null : _backupNow,
                     icon: const Icon(Icons.backup, size: 18),
@@ -623,6 +627,8 @@ class _DbManagerPageState extends State<DbManagerPage> {
         return 'بک‌آپ اتوماتیک';
       case 'folder':
         return 'پوشه بک‌آپ';
+      case 'migration':
+        return 'مهاجرت به نسخه جدید';
       case 'danger':
         return 'منطقه خطر';
       default:
@@ -636,6 +642,8 @@ class _DbManagerPageState extends State<DbManagerPage> {
         return _folderSection();
       case 'danger':
         return _dangerSection();
+      case 'migration':
+        return const MigrationSection();
       default:
         return _listSection();
     }
