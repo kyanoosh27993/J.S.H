@@ -8,8 +8,8 @@
 - JSH-FIN-002 | High→**Fixed** | سند superseded قابل ابطال بود و انبار/دفتر سفارش مشترک را وارون می‌کرد | repos.dart:1292 — اصلاح: گارد + CAS شامل superseded
 - JSH-FIN-003 | High → **Fixed (4.0.1/d91c230)** | پست مالی pushRows درون تراکنش + گارد ۲ تستی — باقیمانده: دلتای صندوق برای پرداخت موبایل (نیازمند تصمیم محصول: کدام صندوق) — ثبت در R1-next
 - JSH-FIN-004 | Medium → **AcceptedRisk (تصمیم مستند ۴.۰.۱)** | پس از restore، سند فعال با اثر مالی صفر می‌ماند؛ تغییر طراحی باگ‌های تازه می‌سازد (بازگردانی دوبل انبار/دفتر) — تست ۱۴ صراحتاً این را contract می‌داند؛ تصمیم: تا R1-next با مکانیزم reversals-of-reversals، بازیابی از بک‌آپِ قبل از ابطال راه رسمی است
-- JSH-FIN-005 | Low باز | شکست مهاجرت/ایندکس بی‌صدا بلعیده می‌شود | db.dart:1053-1055
-- JSH-FIN-006 | Low باز | بازصدور نمی‌تواند تخفیف را صفر کند | repos.dart:1024-1025
+- JSH-FIN-005 | Low → **Fixed (4.0.3/R8)** | شکست بازسازی legacy/ایندکس: trace + audit_log (الگوی R1)
+- JSH-FIN-006 | Low → **AlreadyFixed (بازبینی R8)** | دیالوگ خالی→۰، updateFinancials با int اجباری و شاخهٔ به‌روزرسانی issue صفر صریح را می‌پذیرد — مسیر صفر شدن باز است
 - JSH-FIN-007 | Info باز | پیام موفقیت ابطال بدون بررسی خروجی | invoices.dart:122-128
 
 ## دیتابیس (A2-DB)
@@ -21,7 +21,7 @@
 - JSH-DB-007 | Pass | سلت/نونس CSPRNG + PBKDF2 150k | backup_crypto.dart:181-184
 - JSH-DB-008 | **High نیازمند runtime** | رمزنگاری کل فایل در حافظه (2-3x حجم بانک) بدون سقف/مستند | backup_crypto.dart:89,129
 - JSH-DB-009 | Medium → **Fixed (4.0.2/be3d43a)** | کلید ماشینی JSHMACH1 (AES-256-GCM، chmod 600)؛ بازیابی/بررسی شفاف؛ توثیق صادقانه در README
-- JSH-DB-010 | Low نیازمند runtime | journal_mode واقعی تعیین‌نشده | —
+- JSH-DB-010 | Low نیازمند runtime | باز هم runtime — در برنامهٔ Runtime-test
 
 ## امنیت (A3-SEC)
 - SEC-007 (قبلی) | **Verified بسته** | مسیر SHA-256 سوپروایزر حذف واقعی | supervisor_service.dart:106-133
@@ -36,8 +36,8 @@
 - چک‌های ۱-۶ (PKG-P6b/W4) | **همه PASS** | هم‌گامی tab، animateTo، ریسایز، مینی‌مایز، هارنس مستند
 - JSH-UI-005 | Medium → **Fixed (4.0.2/a5b13f2)** | تپ → restore واقعی (متد موجود سرویس)
 - JSH-UI-006 | Medium → **Fixed (4.0.2/a5b13f2)** | کش _fieldCtrls با dispose و sync سالم
-- JSH-UI-007 | Low باز | _openInWindow بدون چک _canSee | shell.dart:218-219
-- JSH-UI-008 | Low باز | محتوای پنجره با menuIndex کهنه پس از جابجایی منو عوض می‌شود | shell.dart:1110
+- JSH-UI-007 | Low → **Fixed (4.0.3/R8)** | گیت RBAC داخل خود بازکردن پنجره (میان‌بر هم دور نمی‌زند)
+- JSH-UI-008 | Low → **Fixed (4.0.3/R8)** | حل صفحه با برچسب پنجره؛ ایندکس فقط fallback
 - JSH-UI-009 | Info→**Fixed** | debugPrint باقی‌مانده در تست W4 | حذف شد
 
 ## چاپ/اسناد (A5-PRN)
@@ -46,7 +46,8 @@
 - JSH-PRN-003 | Medium → **Fixed (4.0.2/705d457)** | spawn دستی + kill فوری در timeout (Isolate.run → ReceivePort)
 - JSH-PRN-004 | Medium → **Fixed (4.0.2/705d457)** | fallback متن ساده برای جدول بلند + سرریز ۲۰ صفحه با پیام و lastPrintNotice
 - JSH-PRN-005 | Medium → **Fixed (4.0.2/705d457)** | ران‌بندی LTR (فقط ران فارسی معکوس؛ ارقام/لاتین سالم) + گارد ۳ تستی؛ انتخابگر کدپیج UI به R-next
-- JSH-PRN-006/007/008 | Low باز | فونت چندگانه؛ saveXlsxReport sync؛ پارسر <w:p/> و pgSz چندبخشی
+- JSH-PRN-007/008 | Low → **Fixed (4.0.3/R8)** | zip اکسل در isolate + پارسر: w:p خودبسته حفظ و آخرین pgSz (رفتار Word) — گارد ۳ تستی
+- JSH-PRN-006 | Low باز (معوق) | فونت چندگانه = ویژگی جدید چند-ران؛ برای موج ویژگی، نه موج اصلاح
 
 ## CI/ریلیز (A6-CI)
 - JSH-CI-001 | Pass | نسخه 3.8.1 یکنواخت در ۵ مرجع + گیت قانون ۲۲ exit 0
@@ -80,4 +81,4 @@
 ## وضعیت پس از موج ۴.۰.۲ (R5..R7)
 - Fixed در ۴.۰.۲: PRN-003/004/005، UI-005/006، PERF-005/003، SEC-002/003، DB-003/009 (۱۱ مورد) + SEC-004 FalsePositive مستند
 - رگرسیون کامل نهایی ۴.۰.۲: **۸۲۸ سبز / صفر شکست** (+۵ گارد جدید: escpos×۳، ماشینی×۲)
-- باقی‌مانده: DB-008 (High-Needs-runtime) + Runtime ویندوز/اندروید NOT RUN + Lowها (UI-007/008، PRN-006/007/008، DB-010، PERF-007) + انتخابگر کدپیج چاپ حرارتی (UI، R-next)
+- باقی‌مانده پس از R8: DB-008 (High-Needs-runtime) + DB-010 (Needs-runtime) + Runtime ویندوز/اندروید NOT RUN + PRN-006 (ویژگی فونت چندگانه — معوق به موج ویژگی) + انتخابگر کدپیج چاپ حرارتی (نیازمند تعیین سطح تنظیم — معوق به تصمیم محصول)

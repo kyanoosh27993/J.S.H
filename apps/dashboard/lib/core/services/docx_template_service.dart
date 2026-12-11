@@ -595,7 +595,12 @@ class DocxTemplateService {
       }
       if (docFile == null) return null;
       final xml = utf8.decode(docFile.content as List<int>);
-      final m = RegExp(r'<w:pgSz[^>]*>').firstMatch(xml);
+      // R8-PRN-008 — سند چندبخشی: آخرین sectPr بدنه مرجع اندازهٔ صفحه
+      // است (رفتار Word)؛ قبلاً اولین pgSz (بخش جلد) گرفته می‌شد
+      final pgs = RegExp(r'<w:pgSz[^>]*>')
+          .allMatches(xml)
+          .toList();
+      final m = pgs.isNotEmpty ? pgs.last : null;
       if (m == null) return null;
       final tag = m.group(0)!;
       final w = RegExp(r'w:w="(\d+)"').firstMatch(tag)?.group(1);
@@ -680,7 +685,10 @@ class DocxTemplateService {
     }
 
     final elements = <DocxElement>[];
-    final re = RegExp(r'<w:tbl[\s\S]*?</w:tbl>|<w:p[\s\S]*?</w:p>');
+    // R8-PRN-008 (4.0.3) — پاراگراف خودبسته <w:p/> هم جزء است تا فاصلهٔ
+    // عمودی سند ورد حفظ شود (قبلاً حذف می‌شد و چیدمان با Word فرق می‌کرد)
+    final re = RegExp(
+        r'<w:tbl[\s\S]*?</w:tbl>|<w:p(?:\s[^>]*)?/>|<w:p[\s\S]*?</w:p>');
     var seen = 0;
     for (final m in re.allMatches(xml)) {
       // سقف تعداد اجزا — جلوگیری از سند‌های میلیونی-پاراگرافی

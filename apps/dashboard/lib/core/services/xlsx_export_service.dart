@@ -3,6 +3,7 @@
 library;
 
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:archive/archive.dart';
 import 'package:flutter/foundation.dart';
@@ -127,7 +128,10 @@ Future<String> saveXlsxReport({
   required List<List<String>> rows,
   List<String>? sumRow,
 }) async {
-  final bytes = XlsxExportService.build(title, header, rows, sumRow: sumRow);
+  // R8-PRN-007 (4.0.3) — فشرده‌سازی zip گزارش در isolate اجرا می‌شود؛
+  // گزارش بزرگ دیگر UI را قفل نمی‌کند
+  final bytes = await Isolate.run(
+      () => XlsxExportService.build(title, header, rows, sumRow: sumRow));
   final dir = await xlsxDir();
   final path = '$dir/$baseName-${DateTime.now().millisecondsSinceEpoch}.xlsx';
   await File(path).writeAsBytes(bytes, flush: true);

@@ -1057,7 +1057,18 @@ SELECT id, ticket_id, number, total, discount, paid, remaining, issued_at, pdf_p
       }
       await db.execute(
           'CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_number_kind ON invoices(number, kind)');
-    } catch (_) {}
+    } catch (e, st) {
+      // R8-FIN-005 (4.0.3) — شکست بازسازی legacy/ایندکس هرگز بی‌صدا
+      // بلعیده نمی‌شود (الگوی R1-FIN-005): trace + audit_log
+      debugPrint('invoices legacy rebuild FAILED: $e\n$st');
+      try {
+        await db.insert('audit_log', {
+          'action': 'db_migration_error',
+          'details': 'invoices_legacy_rebuild: $e',
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      } catch (_) {}
+    }
 
     // ═══ PKG-P1 (3.8.1) — فاز ۱ پرامپت ممیزی: قید یکتایی فاکتور فعال ═══
     // R1-FIN-005 (4.0.1) — شکست مهاجرت هرگز بی‌صدا نیست: trace + audit_log

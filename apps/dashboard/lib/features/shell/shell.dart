@@ -228,6 +228,9 @@ class _MainShellState extends State<MainShell> {
   void _openInWindow(int i) {
     if (i < 0 || i >= _items.length) return;
     final it = _items[i];
+    // R8-UI-007 (4.0.3) — میان‌بر صفحه‌کلید نمی‌تواند آیتمِ نامرئیِ نقش را
+    // باز کند (گیت RBAC در خود بازکردن، نه فقط در نمایش منو)
+    if (!_canSee(it)) return;
     if (it.label == 'خانه' || it.label == 'مدیریت پنجره‌های باز') {
       _navigate(i);
       return;
@@ -1107,7 +1110,9 @@ class _MainShellState extends State<MainShell> {
                     window: w,
                     child: KeyedSubtree(
                       key: ValueKey('jsh-window-body-${w.id}'),
-                      child: _page(w.menuIndex),
+                      // R8-UI-008 (4.0.3) — صفحه با برچسب پنجره حل می‌شود؛
+                      // جابجایی منو دیگر محتوای پنجره‌های باز را عوض نمی‌کند
+                      child: _page(_windowPageOf(w.title, w.menuIndex)),
                     ),
                   ),
             ],
@@ -1701,6 +1706,13 @@ class _MainShellState extends State<MainShell> {
       index = i;
       _intakeFormOpen = false; // کلیک روی هر منو، فرم پذیرش را می‌بندد
     });
+  }
+
+  /// R8-UI-008 — ایندکس آیتم از برچسب (پایدار در جابجایی منو)؛ ایندکس
+  /// ذخیره‌شدهٔ پنجره فقط fallback است
+  int _windowPageOf(String label, int fallback) {
+    final i = _items.indexWhere((it) => it.label == label);
+    return i >= 0 ? i : fallback;
   }
 
   Widget _page(int i) {
