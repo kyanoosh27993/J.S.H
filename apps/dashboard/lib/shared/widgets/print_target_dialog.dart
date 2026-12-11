@@ -97,6 +97,8 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
   List<(String, String)> _templateChoices = const [('default', 'پیش‌فرض برنامه')];
   bool _remember = true;
   bool _loaded = false;
+  // R9-PRN-005 (4.1.0) — کدپیج فیش حرارتی؛ پیش‌فرض از تنظیم ذخیره‌شده
+  String _thermalCodepage = 'utf8';
 
   @override
   void initState() {
@@ -109,6 +111,19 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
     var fmt = (last != null && widget.formats.contains(last))
         ? last
         : widget.formats.first;
+    // R9-PRN-005 (4.1.0) — کدپیج فیش حرارتی؛ فقط برای دیالوگ حرارتی خوانده
+    // می‌شود (مثل بقیه تنظیمات، خواندن sqflite در زون fake-async تست‌های
+    // ساده نباید رخ دهد — initialFormat هم مسیر خواندن را کوتاه می‌کند)
+    if (widget.thermal) {
+      try {
+        _thermalCodepage = await SettingsRepo.get('thermal_codepage', 'utf8');
+        if (_thermalCodepage != 'utf8' && _thermalCodepage != 'cp1256') {
+          _thermalCodepage = 'utf8';
+        }
+      } catch (_) {
+        _thermalCodepage = 'utf8'; // بدون دیتابیس — پیش‌فرض
+      }
+    }
     // فاز ۵ — قالب‌های به‌خاطرسپاری‌شده از رجیستری
     String rawT = '';
     if (widget.withTemplates) {
@@ -248,6 +263,40 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
                             });
                           },
                         ),
+                    // R9-PRN-005 (4.1.0) — انتخابگر کدپیج فیش حرارتی
+                    if (widget.thermal &&
+                        _destination == PrintDestination.thermalDevice) ...[
+                      const SizedBox(height: 4),
+                      const Text('کدپیج پرینتر حرارتی:',
+                          style: TextStyle(
+                              fontWeight: FontWeight.bold, fontSize: 12.5)),
+                      RadioListTile<String>(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        title: const Text('UTF-8 شکل‌یافته (پرینترهای مدرن)',
+                            style: TextStyle(fontSize: 12)),
+                        subtitle: const Text(
+                            'حروف فارسی به‌صورت آماده-چاپ — پیشنهادی',
+                            style: TextStyle(fontSize: 10.5)),
+                        value: 'utf8',
+                        groupValue: _thermalCodepage,
+                        onChanged: (v) =>
+                            setState(() => _thermalCodepage = v ?? 'utf8'),
+                      ),
+                      RadioListTile<String>(
+                        dense: true,
+                        visualDensity: VisualDensity.compact,
+                        title: const Text('CP1256 سازگار (پرینترهای قدیمی)',
+                            style: TextStyle(fontSize: 12)),
+                        subtitle: const Text(
+                            'اگر متن فیش جدا/مربعی چاپ شد این را انتخاب کنید',
+                            style: TextStyle(fontSize: 10.5)),
+                        value: 'cp1256',
+                        groupValue: _thermalCodepage,
+                        onChanged: (v) =>
+                            setState(() => _thermalCodepage = v ?? 'utf8'),
+                      ),
+                    ],
                     CheckboxListTile(
                       dense: true,
                       visualDensity: VisualDensity.compact,
@@ -283,6 +332,14 @@ class _PrintTargetDialogState extends State<PrintTargetDialog> {
                           .catchError((_) {});
                       DocTemplateRegistry.rememberTemplate(
                               widget.docKey, _format!, _template)
+                          .catchError((_) {});
+                    }
+                    // کدپیج حرارتی فقط وقتی ذخیره می‌شود که مقصد حرارتی
+                    // انتخاب شده باشد (تنظیم سراسری فیش — R9-PRN-005)
+                    if (widget.thermal &&
+                        _destination == PrintDestination.thermalDevice) {
+                      SettingsRepo.set(
+                              'thermal_codepage', _thermalCodepage)
                           .catchError((_) {});
                     }
                     Navigator.pop(context, decision);

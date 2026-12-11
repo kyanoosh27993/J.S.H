@@ -883,6 +883,27 @@ class MobileLinkService {
     }
     final date = DateTime.tryParse('${row['created_at'] ?? ''}') ??
         DateTime.now();
+    // R9-FIN-003 (4.1.0) — دلتای صندوق/بانک پرداخت موبایل؛ تصمیم محصول:
+    // مقصد از خود ردیف (dest_kind/dest_id) وگرنه حساب پیش‌فرض همان نوع
+    final (srcKind, srcId, srcName) = await _resolveMobileSource(txn, row);
+    await AccountingService.postMobileReceiveInside(txn,
+        clientUuid: '${row['client_uuid'] ?? ''}',
+        customerId: cid,
+        customerName: cname,
+        amount: amount,
+        source: srcKind,
+        sourceId: srcId,
+        fishNo: '${row['fish_no'] ?? ''}',
+        date: date,
+        ticketId: tid,
+        paymentId: paymentId);
+    // مقصد تفکیک‌شده روی خود ردیف پرداخت ثبت می‌شود تا گزارش‌های PC
+    // (صندوق/دفتر) دقیقاً همان مقصد را نشان دهند
+    await txn.update('payments', {
+      'dest_kind': srcKind,
+      if (srcId != null) 'dest_id': srcId,
+      'dest_name': srcName,
+    }, where: 'id=?', whereArgs: [paymentId]);
     await AccountingService.postPaymentLedgerInside(txn,
         customerId: cid,
         customerName: cname,
@@ -891,6 +912,34 @@ class MobileLinkService {
         refKind: 'payment',
         refId: paymentId,
         fishNo: '${row['fish_no'] ?? ''}');
+  }
+
+  /// R9-FIN-003 (4.1.0) — تفکیک مقصد وجه پرداخت موبایل:
+  /// ۱) dest_kind + dest_id معتبر از خود ردیف گوشی؛
+  /// ۲) وگرنه بر اساس method: bank → نخستین حساب بانکی، بقیه → نخستین صندوق؛
+  /// ۳) نبود هیچ حسابی → بدون دلتای موجودی (سازگار با رفتار PC بدون destId).
+  /// خروجی: (نوع منبع، شناسه یا null، نام نمایشی)
+  static Future<(String, int?, String)> _resolveMobileSource(
+      DatabaseExecutor txn, Map<String, Object?> row) async {
+    var kind = '${row['dest_kind'] ?? ''}'.trim();
+    var id = (row['dest_id'] as num?)?.toInt();
+    if (kind.isEmpty) {
+      final m = '${row['method'] ?? ''}'.trim().toLowerCase();
+      kind = m == 'bank' ? 'bank' : (m == 'pos' ? 'pos' : 'cashbox');
+      id = null;
+    }
+    final table = kind == 'bank' ? 'bank_accounts' : 'cashboxes';
+    String nameOf(List<Map<String, Object?>> rows) =>
+        rows.isEmpty ? '' : '${rows.first['name'] ?? ''}';
+    if (id != null) {
+      final hit = await txn.query(table,
+          columns: ['name'], where: 'id=?', whereArgs: [id], limit: 1);
+      if (hit.isNotEmpty) return (kind, id, nameOf(hit));
+    }
+    final first =
+        await txn.query(table, columns: ['id', 'name'], orderBy: 'id ASC', limit: 1);
+    if (first.isEmpty) return (kind, null, '');
+    return (kind, first.first['id'] as int, nameOf(first));
   }
 
   /// GET /api/license — شمارش نصب یکسان از مرجع ویندوز (بند ۲۵)

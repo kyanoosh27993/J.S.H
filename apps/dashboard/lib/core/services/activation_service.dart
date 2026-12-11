@@ -10,6 +10,7 @@ library;
 import 'dart:io';
 
 import 'package:activation_core/activation_core.dart';
+import 'package:flutter/foundation.dart';
 
 import '../constants.dart';
 import '../models.dart';
@@ -102,6 +103,8 @@ class ActivationService {
   // PKG-P7 (فاز ۷) — درز تست: مسیر فایل پنهان فقط در آزمون به پوشه
   // موقت هر اجرا هدایت می‌شود (الگوی InstallPaths.debugExeDir) تا اجرای
   // آزمون‌ها در HOME واقعی ردپا نگذارد و نتایج قطعی بماند.
+  // SEC-005 (4.1.0) — visibleForTesting: فقط آزمون‌ها حق نوشتن دارند.
+  @visibleForTesting
   static String? debugHiddenPath;
 
   static Future<String> _hiddenLastSeenPath() async {

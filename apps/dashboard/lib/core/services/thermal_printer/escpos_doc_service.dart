@@ -45,6 +45,11 @@ class EscPosDocService {
   }) async {
     final shop = await shopMap();
     final widthMm = format == PrintFormat.t80 ? 80 : 58;
+    // R9-PRN-005 (4.1.0) — کدپیج فیش حرارتی از تنظیم کاربر؛ پیش‌فرض
+    // UTF-8 شکل‌یافته (پرینترهای مدرن)، گزینه سازگاری CP1256 برای
+    // پرینترهای قدیمی که خودشان شکل‌دهی می‌کنند
+    final cpRaw = await SettingsRepo.get('thermal_codepage', 'utf8');
+    final codepage = cpRaw == 'cp1256' ? EscCodepage.cp1256 : EscCodepage.utf8;
     return EscPosDoc.build(
       widthMm: widthMm,
       title: title,
@@ -56,6 +61,7 @@ class EscPosDocService {
       itemsTitle: itemsTitle,
       summary: summary,
       qrData: 'JSH-DOC|$docKey|$number',
+      codepage: codepage,
     );
   }
 

@@ -1229,6 +1229,81 @@ class AccountingService {
     );
   }
 
+  /// R9-FIN-003 (4.1.0) — حرکت صندوق/بانک پرداخت موبایل، درون‌تراکنشی.
+  ///
+  /// تصمیم محصول (ثبت‌شده در رجیستری ممیزی): پرداخت‌هایی که از گوشی با
+  /// pushRows می‌رسند، همانند پرداخت ثبت‌شده در PC باید موجودی منبع وجه
+  /// (صندوق/بانک) را تغییر دهند. مقصد وجه به این ترتیب تفکیک می‌شود:
+  ///   ۱) dest_kind + dest_id معتبر از خود ردیف گوشی؛
+  ///   ۲) وگرنه بر اساس method: bank → نخستین حساب بانکی، بقیه → نخستین صندوق؛
+  ///   ۳) نبود هیچ حسابی → بدون دلتای موجودی (همان رفتار PC با destId تهی).
+  /// ردیف payments خودش از گوشی درج/به‌روزرسانی شده — اینجا فقط دلتای
+  /// موجودی + account_ops (ایده‌مپوتنت با client_uuid) پست و op_id به
+  /// payments وصل می‌شود. ویرایش مبلغ روی گوشی → دلتای تفاوت اعمال
+  /// می‌شود، نه پست دوبله.
+  static Future<int?> postMobileReceiveInside(
+    DatabaseExecutor db, {
+    required String clientUuid,
+    required int? customerId,
+    required String customerName,
+    required int amount,
+    required String source,
+    required int? sourceId,
+    required String fishNo,
+    required DateTime date,
+    int? ticketId,
+    int? paymentId,
+    int? userId,
+  }) async {
+    if (amount <= 0) return null;
+    // ایده‌مپوتنت + هم‌گامی مبلغ ویرایش‌شدهٔ گوشی
+    if (clientUuid.isNotEmpty) {
+      final dup = await db.query('account_ops',
+          where: "client_uuid=? AND kind='receive'",
+          whereArgs: [clientUuid],
+          limit: 1);
+      if (dup.isNotEmpty) {
+        final opId = dup.first['id'] as int;
+        final old = ((dup.first['amount'] ?? 0) as num).toInt();
+        if (old != amount) {
+          await _applySource(db, '${dup.first['source'] ?? source}',
+              dup.first['source_id'] as int?, amount - old);
+          await db.update('account_ops', {'amount': amount},
+              where: 'id=?', whereArgs: [opId]);
+        }
+        if (paymentId != null) {
+          await db.update('payments', {'op_id': opId},
+              where: 'id=?', whereArgs: [paymentId]);
+        }
+        return opId;
+      }
+    }
+    final srcName = await _applySource(db, source, sourceId, amount);
+    final opId = await db.insert('account_ops', {
+      'kind': 'receive',
+      'party_type': 'customer',
+      'party_id': customerId,
+      'party_name': customerName,
+      'amount': amount,
+      'date': date.toIso8601String(),
+      'fish_no': fishNo,
+      'source': source,
+      'source_id': sourceId,
+      'source_name': srcName,
+      'ref_kind': ticketId != null ? 'sale' : 'manual',
+      'ref_id': ticketId,
+      'note': 'دریافت از مشتری (سینک موبایل)',
+      'user_id': userId,
+      'created_at': date.toIso8601String(),
+      if (clientUuid.isNotEmpty) 'client_uuid': clientUuid,
+    });
+    if (paymentId != null) {
+      await db.update('payments', {'op_id': opId},
+          where: 'id=?', whereArgs: [paymentId]);
+    }
+    return opId;
+  }
+
   /// حذف اثر یک عملیات حسابداری (ویرایش/حذف عملیات صندوق) — فقط برای ops دستی
   /// RT-001/FIN-002 (v3.6.1) — اتمیک: منبع + دفتر + فاکتور + payments + ops
   static Future<void> reverseOp(Map<String, Object?> op) async {
