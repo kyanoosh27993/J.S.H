@@ -26,7 +26,8 @@ class DbOpenException implements Exception {
   /// متن فنی استثنای اصلی (برای پشتیبانی)
   final String technical;
 
-  DbOpenException({required this.path, required this.note, required this.technical});
+  DbOpenException(
+      {required this.path, required this.note, required this.technical});
 
   @override
   String toString() =>
@@ -489,6 +490,14 @@ CREATE TABLE IF NOT EXISTS schema_migrations (
   id TEXT PRIMARY KEY,
   applied_at TEXT NOT NULL
 );
+-- SEC-007 (3.8.1) — قفل پایدار ورود سوپروایزر: منبع حقیقت در SQLite است و
+-- با ری‌استارت برنامه پاک نمی‌شود (قبلاً فقط متغیر static بود). رکورد یگانه id=1.
+CREATE TABLE IF NOT EXISTS supervisor_security (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  failed_attempts INTEGER NOT NULL DEFAULT 0,
+  locked_until TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL DEFAULT ''
+);
 ''';
 
 /// DB-005 (v3.6.1) — نسخه شماتیک بانک؛ با OpenDatabaseOptions(version: 1)
@@ -543,6 +552,10 @@ class Db {
     }
     await db.execute('PRAGMA foreign_keys = ON');
     await db.execute(kSchema);
+    // SEC-007 (3.8.1) — بذر رکورد یگانه قفل سوپروایزر (ایده‌مپوتنت؛ مهاجرت
+    // نصب‌های قدیمی هم خودکار پوشش داده می‌شود چون kSchema هر بار اجرا می‌شود)
+    await db.execute(
+        "INSERT OR IGNORE INTO supervisor_security(id, failed_attempts, locked_until, updated_at) VALUES(1, 0, '', '')");
     await _migrate(db);
     _db = db;
     // فاز ۲: بذر اکانت مدیر پیش‌فرض و اکانت سازنده (قاعده ۱۲)
@@ -573,20 +586,23 @@ class Db {
     try {
       await db.execute(
           "UPDATE customers SET tags = tag WHERE TRIM(IFNULL(tag,'')) != '' AND TRIM(IFNULL(tags,'')) = ''");
-      final ctRaw =
-          await db.query('settings', where: 'key = ?', whereArgs: ['customer_tags']);
+      final ctRaw = await db
+          .query('settings', where: 'key = ?', whereArgs: ['customer_tags']);
       if (ctRaw.isNotEmpty) {
         final dec = jsonDecode(ctRaw.first['value'] as String);
         if (dec is List) {
           for (final t in dec) {
             final s = t.toString().trim();
             if (s.isEmpty) continue;
-            await db.insert('labels', {
-              'title': s,
-              'scope': 'customer',
-              'note': '',
-              'created_at': DateTime.now().toIso8601String(),
-            }, conflictAlgorithm: ConflictAlgorithm.ignore);
+            await db.insert(
+                'labels',
+                {
+                  'title': s,
+                  'scope': 'customer',
+                  'note': '',
+                  'created_at': DateTime.now().toIso8601String(),
+                },
+                conflictAlgorithm: ConflictAlgorithm.ignore);
           }
         }
       }
@@ -597,12 +613,15 @@ class Db {
         for (final t in (r['tags'] as String).split(RegExp(r'[,،]'))) {
           final s = t.trim();
           if (s.isEmpty) continue;
-          await db.insert('labels', {
-            'title': s,
-            'scope': 'part',
-            'note': '',
-            'created_at': DateTime.now().toIso8601String(),
-          }, conflictAlgorithm: ConflictAlgorithm.ignore);
+          await db.insert(
+              'labels',
+              {
+                'title': s,
+                'scope': 'part',
+                'note': '',
+                'created_at': DateTime.now().toIso8601String(),
+              },
+              conflictAlgorithm: ConflictAlgorithm.ignore);
         }
       }
       // برچسب‌های تک‌مقداری ثبت‌شدهٔ قبلی مشتری هم به فهرست مدیریت بیایند
@@ -611,12 +630,15 @@ class Db {
       for (final r in cTagRows) {
         final s = (r['t'] as String).trim();
         if (s.isEmpty) continue;
-        await db.insert('labels', {
-          'title': s,
-          'scope': 'customer',
-          'note': '',
-          'created_at': DateTime.now().toIso8601String(),
-        }, conflictAlgorithm: ConflictAlgorithm.ignore);
+        await db.insert(
+            'labels',
+            {
+              'title': s,
+              'scope': 'customer',
+              'note': '',
+              'created_at': DateTime.now().toIso8601String(),
+            },
+            conflictAlgorithm: ConflictAlgorithm.ignore);
       }
       try {
         await db.insert('schema_migrations', {
@@ -643,14 +665,12 @@ class Db {
       'sales_return_items',
       'purchase_return_items',
     ]) {
-      await exec('UPDATE $t SET warehouse_id = (${keptOf
-          .replaceAll('{T}', 'warehouses')
-          .replaceAll('{REF}', '$t.warehouse_id')}) '
+      await exec(
+          'UPDATE $t SET warehouse_id = (${keptOf.replaceAll('{T}', 'warehouses').replaceAll('{REF}', '$t.warehouse_id')}) '
           'WHERE warehouse_id IS NOT NULL');
     }
-    await exec('DELETE FROM warehouses WHERE id > (${keptOf
-        .replaceAll('{T}', 'warehouses')
-        .replaceAll('{REF}', 'warehouses.id')})');
+    await exec(
+        'DELETE FROM warehouses WHERE id > (${keptOf.replaceAll('{T}', 'warehouses').replaceAll('{REF}', 'warehouses.id')})');
     await exec(
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_warehouses_name ON warehouses(name)');
 
@@ -663,17 +683,23 @@ class Db {
     for (final pair in [
       ('payments', 'dest_id', "dest_kind IN ('cashbox','pos')"),
       ('account_ops', 'source_id', "source IN ('cashbox','pos')"),
-      ('sales_returns', 'refund_source_id', "refund_source IN ('cashbox','pos')"),
-      ('purchase_returns', 'refund_source_id', "refund_source IN ('cashbox','pos')"),
+      (
+        'sales_returns',
+        'refund_source_id',
+        "refund_source IN ('cashbox','pos')"
+      ),
+      (
+        'purchase_returns',
+        'refund_source_id',
+        "refund_source IN ('cashbox','pos')"
+      ),
     ]) {
       final (tbl, col, guard) = pair;
-      await exec('UPDATE $tbl SET $col = (${keptOf
-          .replaceAll('{T}', 'cashboxes')
-          .replaceAll('{REF}', '$tbl.$col')}) WHERE $col IS NOT NULL AND $guard');
+      await exec(
+          'UPDATE $tbl SET $col = (${keptOf.replaceAll('{T}', 'cashboxes').replaceAll('{REF}', '$tbl.$col')}) WHERE $col IS NOT NULL AND $guard');
     }
-    await exec('DELETE FROM cashboxes WHERE id > (${keptOf
-        .replaceAll('{T}', 'cashboxes')
-        .replaceAll('{REF}', 'cashboxes.id')})');
+    await exec(
+        'DELETE FROM cashboxes WHERE id > (${keptOf.replaceAll('{T}', 'cashboxes').replaceAll('{REF}', 'cashboxes.id')})');
     await exec(
         'CREATE UNIQUE INDEX IF NOT EXISTS idx_cashboxes_name ON cashboxes(name)');
   }
@@ -770,7 +796,15 @@ class Db {
       'customers': ['synced'],
       'devices': ['synced'],
       'ticket_items': ['synced', 'user_id'],
-      'payments': ['synced', 'op_id', 'user_id', 'dest_kind', 'dest_id', 'dest_name', 'fish_no'],
+      'payments': [
+        'synced',
+        'op_id',
+        'user_id',
+        'dest_kind',
+        'dest_id',
+        'dest_name',
+        'fish_no'
+      ],
       'reminders': ['synced'],
       'account_ops': ['synced'],
       // v3.6.6 (آیتم ۸) — فلگ sync برای جداول جدید پوش
@@ -977,10 +1011,10 @@ class Db {
           r['unique'] != 0 &&
           r['name'].toString().startsWith('sqlite_autoindex'));
       if (legacy) {
-        final cols =
-            (await db.rawQuery('PRAGMA index_info(sqlite_autoindex_invoices_1)'))
-                .map((r) => r['name'].toString())
-                .toList();
+        final cols = (await db
+                .rawQuery('PRAGMA index_info(sqlite_autoindex_invoices_1)'))
+            .map((r) => r['name'].toString())
+            .toList();
         if (cols.length == 1 && cols.first == 'number') {
           await db.execute('ALTER TABLE invoices RENAME TO invoices_legacy');
           await db.execute('''

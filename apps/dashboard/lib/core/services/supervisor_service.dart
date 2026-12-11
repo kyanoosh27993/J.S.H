@@ -1,5 +1,6 @@
 /// اکانت سوپروایزر — قاعده ۹ و ۱۲
-/// رمز در سورس فقط به‌صورت SHA-256 با نمک ثابت برنامه ذخیره می‌شود؛
+/// SEC-007 (3.8.1): تنها مسیر ورود = PBKDF2؛ مسیر «رمز سازنده» SHA-256 حذف شد.
+/// قفل تلاش‌های ناموفق در SQLite پایدار است (جدول supervisor_security).
 /// حالت سوپروایزر فقط در حافظه نشست است و هر عملیت آن در audit_log ثبت می‌شود.
 /// ضد دستکاری لایسنس: HMAC رکورد لایسنس — ویرایش دستی بانک قفل برنامه را فعال می‌کند.
 library;
@@ -7,6 +8,7 @@ library;
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
+import 'package:meta/meta.dart';
 
 import '../db/db.dart';
 import '../repos.dart';
@@ -22,44 +24,119 @@ class SupervisorService {
   static const String _hash =
       'pbkdf2\$60000\$5s8YF9Qg3CNbRXUUfDvtmclQBbP11bXX8D44Y4cAXCg=';
 
-  // قفل تلاش‌های ناموفق — فقط در حافظه نشست
+  // SEC-007 (3.8.1) — قفل پایدار: منبع حقیقت = جدول supervisor_security در
+  // SQLite (با ری‌استارت پاک نمی‌شود)؛ متغیرهای زیر فقط آینه نمایشی UI هستند.
+  // شمارش/قفل/صفرکردن شمارنده همگی درون یک تراکنش SQLite انجام می‌شوند تا
+  // درخواست‌های هم‌زمان نتوانند قفل را دور بزنند یا شمارنده را گم کنند.
+  static const int _maxFails = 5;
+  static const Duration _lockDuration = Duration(minutes: 5);
+
+  // سیم تست: فقط برای گاردهای خودکار — در اجرای واقعی null است و مسیر
+  // احراز هویت همان هش کامپایل‌شده PBKDF2 باقی می‌ماند.
+  @visibleForTesting
+  static String? testHashOverride;
+  @visibleForTesting
+  static String? testSaltOverride;
+
+  static bool _active = false;
   static int _fails = 0;
   static DateTime? _lockedUntil;
 
-  static bool _active = false;
   static bool get active => _active;
   static bool get isLockedNow =>
       _lockedUntil != null && DateTime.now().isBefore(_lockedUntil!);
   static int get failCount => _fails;
 
+  /// SEC-007 — بارگذاری وضعیت قفل از بانک (در شروع نشست و هر تلاش ورود؛
+  /// پس از ری‌استارت برنامه قفل از بانک برمی‌گردد، نه از حافظه)
+  static Future<void> reloadFromDb() async {
+    try {
+      final db = await Db.instance();
+      final rows =
+          await db.query('supervisor_security', where: 'id = 1', limit: 1);
+      if (rows.isEmpty) return;
+      _fails = (rows.first['failed_attempts'] ?? 0) as int;
+      final lu = ((rows.first['locked_until'] ?? '') as String);
+      _lockedUntil = lu.isEmpty ? null : DateTime.tryParse(lu);
+    } catch (_) {
+      // بانک هنوز آماده نیست — آینه‌ها روی مقدار پیش‌فرض می‌مانند
+    }
+  }
+
+  /// خواندن → اعتبارسنجی → به‌روزرسانی شمارنده/قفل، همه در یک تراکنش SQLite.
+  /// خروجی: (پذیرفته‌شده، شمارنده جدید، قفل جدید یا null)
+  static Future<(bool, int, DateTime?)> _applyAttempt(bool passwordOk) async {
+    final db = await Db.instance();
+    return db.transaction<(bool, int, DateTime?)>((txn) async {
+      final rows =
+          await txn.query('supervisor_security', where: 'id = 1', limit: 1);
+      var fails = (rows.first['failed_attempts'] ?? 0) as int;
+      final luRaw = ((rows.first['locked_until'] ?? '') as String);
+      final lockedUntil = luRaw.isEmpty ? null : DateTime.tryParse(luRaw);
+      final now = DateTime.now();
+      // سیاست قفل منقضی: پس از پایان زمان قفل، شمارنده صفر و پنجره تازه باز می‌شود
+      if (lockedUntil != null && !now.isBefore(lockedUntil)) {
+        fails = 0;
+      }
+      if (passwordOk) {
+        await txn.update(
+            'supervisor_security',
+            {
+              'failed_attempts': 0,
+              'locked_until': '',
+              'updated_at': now.toIso8601String(),
+            },
+            where: 'id = 1');
+        return (true, 0, null);
+      }
+      final newFails = fails + 1;
+      final newLocked = newFails >= _maxFails ? now.add(_lockDuration) : null;
+      await txn.update(
+          'supervisor_security',
+          {
+            'failed_attempts': newFails,
+            'locked_until': newLocked?.toIso8601String() ?? '',
+            'updated_at': now.toIso8601String(),
+          },
+          where: 'id = 1');
+      return (false, newFails, newLocked);
+    });
+  }
+
   static Future<bool> login(String password) async {
-    if (isLockedNow) return false;
-    // SEC-005 — مقایسه PBKDF2 (فرمت جدید، زمان‌ثابت) — مسیر قدیمی SHA-256 حذف شد
-    final ok = AuthService.verifyStrongHash(_hash, _salt, password);
-    // بند ۱۵ نسخه ۳ — رمز اکانت سازنده نیز به‌عنوان کد سوپروایزر پذیرفته می‌شود
-    final creatorOk = AuthService.fixedTimeEquals(
-        sha256
-            .convert(utf8.encode(AuthService.creatorSalt + password))
-            .toString(),
-        AuthService.creatorHash);
-    if (ok || creatorOk) {
+    if (password.isEmpty) return false;
+    await reloadFromDb();
+    if (isLockedNow) return false; // قفل فعال — حتی رمز درست پذیرفته نمی‌شود
+    // SEC-005 — تنها مسیر مجاز: مقایسه PBKDF2 زمان‌ثابت.
+    // SEC-007 — مسیر «رمز سازنده» با SHA-256 تک‌دوری کامل حذف شد؛ رمز اکانت
+    // سازنده دیگر نقش رمز سوپروایزر ندارد.
+    final hash = testHashOverride ?? _hash;
+    final salt = testSaltOverride ?? _salt;
+    final ok = AuthService.verifyStrongHash(hash, salt, password);
+    final (accepted, fails, locked) = await _applyAttempt(ok);
+    _fails = fails;
+    _lockedUntil = locked;
+    if (accepted) {
       _active = true;
-      _fails = 0;
-      await AuditRepo.log(
-          'supervisor_login',
-          creatorOk
-              ? 'ورود سوپروایزر با رمز سازنده — ${DateTime.now().toIso8601String()}'
-              : 'ورود سوپروایزر — ${DateTime.now().toIso8601String()}');
+      await AuditRepo.log('supervisor_login',
+          'ورود موفق سوپروایزر — ${DateTime.now().toIso8601String()}');
       return true;
     }
-    _fails++;
-    if (_fails >= 5) {
-      _lockedUntil = DateTime.now().add(const Duration(minutes: 5));
+    _active = false;
+    if (locked != null) {
       await AuditRepo.log(
           'supervisor_lockout', '۵ تلاش ناموفق ورود سوپروایزر — قفل ۵ دقیقه');
     }
-    await AuditRepo.log('supervisor_fail', 'تلاش ناموفق #$_fails');
+    // هیچ رمز خام یا مشتق محرمانه در لاگ ثبت نمی‌شود — فقط شمارنده
+    await AuditRepo.log('supervisor_fail', 'تلاش ناموفق #$fails');
     return false;
+  }
+
+  @visibleForTesting
+  static void resetInMemoryStateForTest() {
+    _active = false;
+    _fails = 0;
+    _lockedUntil = null;
   }
 
   static void logout() {
@@ -77,8 +154,7 @@ class AuditRepo {
       // زنجیره — هش رکورد قبلی را می‌خوانیم (قدیمی‌ها row_hash='' دارند)
       Map<String, Object?>? prev;
       try {
-        final rows =
-            await db.query('audit_log', orderBy: 'id DESC', limit: 1);
+        final rows = await db.query('audit_log', orderBy: 'id DESC', limit: 1);
         if (rows.isNotEmpty) prev = rows.first;
       } catch (_) {}
       final prevHash = (prev?['row_hash'] ?? '') as String;
@@ -100,8 +176,7 @@ class AuditRepo {
   static String _rowHash(String prevHash, String action, String detail,
           String ts, int? userId) =>
       sha256
-          .convert(utf8.encode(
-              '$prevHash|$action|$detail|$ts|${userId ?? ''}'))
+          .convert(utf8.encode('$prevHash|$action|$detail|$ts|${userId ?? ''}'))
           .toString();
 
   /// راستی‌آزمایی زنجیره از آخرین رکورد هش‌دار به عقب — خروجی: (سالم، آی‌دی شکست، تعداد بررسی)
