@@ -1420,43 +1420,124 @@ class InvoiceRepo {
   }
 
   /// بازگردانی از ابطال — برای اشتباه ابطال
-  /// v2.2 (مورد ۱۰) — انتقال سند قطعی به پیش‌فاکتور + برگشت سفارش به
-  /// «آماده تحویل» با لاگ حسابرسی
+  /// v2.2 (مورد ۱۰) — برگشت سند به فعال؛ PKG-P1 (3.8.1) گارد تزاحم.
   /// PKG-P1 (3.8.1) — برگشت null = موفق؛ پیام خطا = رد عملیات (قرارداد deleteFully)
+  ///
+  /// R10/FIN-004 (4.2.0) — مکانیزم «وارونِ وارون‌ها» (reversals-of-reversals):
+  /// پیش از این، بازگردانی وضعیت را فعال می‌کرد ولی اثر مالی سند صفر می‌ماند
+  /// (سند فعالِ بی‌اثر — یافتهٔ FIN-004 ممیزی). حالا بازگردانی، به‌جای دست‌زدن
+  /// به ردیف‌های ابطالِ موجود (که بازگردانی دوبل انبار/دفتر می‌سازد)، برای هر
+  /// ردیف وارونِ زندهٔ ابطال یک «وارونِ وارون» با کلید یکتا درج می‌کند — اثر
+  /// مالی/انباری سند برمی‌گردد و دفتر متوازن می‌ماند:
+  ///   ledger:    ردیف‌های ref_kind='sale_cancel' این فاکتور → سطر معکوس
+  ///              (بدهکار↔بستانکار) با reverse_of='invoice_uncancel:{id}:l{rowId}'
+  ///   انبار:     گردش‌های وارون ابطال (reverse_of LIKE 'invoice_cancel:{id}:m%'
+  ///              و is_deleted=0) → گردش out آینه‌ای با
+  ///              reverse_of='invoice_uncancel:{id}:m{moveId}' + بازمحاسبه موجودی
+  /// قواعد: همه در یک تراکنش + CAS (فقط گذار cancelled→active وارونِ وارون
+  /// می‌سازد) + ایده‌مپوتنت در چرخهٔ ابطال↔بازگردانی مکرر (کلیدها یکتا؛
+  /// ایندکس جزئی reverse_of پشتیبان است) + وارونِ حذف‌شده (is_deleted=1) دوباره
+  /// اعمال نمی‌شود.
   static Future<void> restore(int id, {int userId = 0}) async {
     final db = await Db.instance();
-    final rows =
-        await db.query('invoices', where: 'id = ?', whereArgs: [id], limit: 1);
-    if (rows.isEmpty) return;
-    final r = rows.first;
-    final kind = (r['kind'] ?? '') as String;
-    final ticketId = (r['ticket_id'] ?? 0) as int;
-    if (kind == kindPre || kind == kindFinal) {
-      // قید یکتایی فعال به‌ازای (سفارش، نوع) — بازگردانی نباید سند فعال
-      // دیگری از همان نوع بسازد (تخلف از ایندکس PKG-P1)
-      final dup = await db.query('invoices',
-          where:
-              "ticket_id = ? AND kind = ? AND id != ? AND COALESCE(status, '') != 'cancelled'",
-          whereArgs: [ticketId, kind, id],
-          limit: 1);
-      if (dup.isNotEmpty) {
-        await AuditRepo.log('invoice_restore_rejected',
-            'بازگردانی فاکتور #$id رد شد — سند فعال #${dup.first['id']} از همین نوع برای سفارش #$ticketId موجود است');
-        throw StateError(
-            'سند فعال دیگری از همین نوع برای این سفارش موجود است — بازگردانی مجاز نیست');
+    var restoredHere = false;
+    var reappliedLedger = 0;
+    var reappliedMoves = 0;
+    await db.transaction((txn) async {
+      final rows =
+          await txn.query('invoices', where: 'id = ?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) return;
+      final r = rows.first;
+      final kind = (r['kind'] ?? '') as String;
+      final ticketId = (r['ticket_id'] ?? 0) as int;
+      if (kind == kindPre || kind == kindFinal) {
+        // قید یکتایی فعال به‌ازای (سفارش، نوع) — بازگردانی نباید سند فعال
+        // دیگری از همان نوع بسازد (تخلف از ایندکس PKG-P1)
+        final dup = await txn.query('invoices',
+            where:
+                "ticket_id = ? AND kind = ? AND id != ? AND COALESCE(status, '') != 'cancelled'",
+            whereArgs: [ticketId, kind, id],
+            limit: 1);
+        if (dup.isNotEmpty) {
+          await AuditRepo.log('invoice_restore_rejected',
+              'بازگردانی فاکتور #$id رد شد — سند فعال #${dup.first['id']} از همین نوع برای سفارش #$ticketId موجود است');
+          throw StateError(
+              'سند فعال دیگری از همین نوع برای این سفارش موجود است — بازگردانی مجاز نیست');
+        }
       }
+      // CAS — فقط گذار واقعی cancelled→active وارونِ وارون می‌سازد؛ دو درخواست
+      // هم‌زمان دقیقا یکی اثر مالی می‌گذارد
+      final changed = await txn.update(
+          'invoices',
+          {
+            'status': 'active',
+            'cancelled_at': '',
+            'cancel_reason': '',
+          },
+          where: "id = ? AND COALESCE(status, '') = 'cancelled'",
+          whereArgs: [id]);
+      if (changed != 1) return; // فعال/جایگزین‌شده/غایب — هیچ اثر مالی ساخته نمی‌شود
+      restoredHere = true;
+      final now = DateTime.now().toIso8601String();
+
+      // ── وارونِ وارون‌های دفتر (ردیف‌هایی که ابطال ساخته بود) ──
+      final cancelLedger = await txn.query('ledger',
+          where: "ref_kind = 'sale_cancel' AND ref_id = ?", whereArgs: [id]);
+      for (final l in cancelLedger) {
+        final key = 'invoice_uncancel:$id:l${l['id']}';
+        final already = await txn.query('ledger',
+            where: 'reverse_of = ?', whereArgs: [key], limit: 1);
+        if (already.isNotEmpty) continue; // چرخهٔ مکرر — وارونِ وارون معتبر است
+        final debit = ((l['credit'] ?? 0) as num).toInt();
+        final credit = ((l['debit'] ?? 0) as num).toInt();
+        if (debit == 0 && credit == 0) continue; // ردیف بی‌اثر — وارونی ندارد
+        await txn.insert('ledger', {
+          'party_type': l['party_type'],
+          'party_id': l['party_id'],
+          'party_name': l['party_name'],
+          'date': now,
+          'debit': debit,
+          'credit': credit,
+          'description': 'بازگردانی از ابطال فاکتور #$id — وارونِ «${l['description']}»',
+          'ref_kind': 'sale_uncancel',
+          'ref_id': id,
+          'reverse_of': key,
+          'user_id': userId,
+          'created_at': now,
+        });
+        reappliedLedger++;
+      }
+
+      // ── وارونِ وارون‌های انبار (گردش‌های برگشتیِ زندهٔ ابطال) ──
+      final cancelMoves = await txn.query('inventory_moves',
+          where:
+              "reverse_of LIKE 'invoice_cancel:$id:m%' AND COALESCE(is_deleted, 0) = 0");
+      final touched = <int>{};
+      for (final mv in cancelMoves) {
+        final key = 'invoice_uncancel:$id:m${mv['id']}';
+        final already = await txn.query('inventory_moves',
+            where: 'reverse_of = ?', whereArgs: [key], limit: 1);
+        if (already.isNotEmpty) continue; // چرخهٔ مکرر
+        final m = Map<String, Object?>.from(mv)..remove('id');
+        m['kind'] = 'out'; // آینهٔ گردش برگشتیِ ابطال
+        m['note'] = 'بازگردانی از ابطال فاکتور #$id — وارونِ وارون خروج انبار';
+        m['date'] = now;
+        m['reverse_of'] = key;
+        m['is_deleted'] = 0;
+        await txn.insert('inventory_moves', m);
+        final pid = mv['part_id'] as int?;
+        if (pid != null) touched.add(pid);
+        reappliedMoves++;
+      }
+      for (final pid in touched) {
+        await WarehouseReportService.recalcPartQty(txn, pid);
+      }
+    });
+    if (restoredHere) {
+      // رویداد حسابرسی پس از Commit موفق (خارج از تراکنش)
+      await AuditRepo.log('invoice_restore',
+          'بازگردانی فاکتور #$id از ابطال — کاربر #$userId — وارونِ وارون: $reappliedLedger ردیف دفتر، $reappliedMoves گردش انبار');
     }
-    await db.update(
-        'invoices',
-        {
-          'status': 'active',
-          'cancelled_at': '',
-          'cancel_reason': '',
-        },
-        where: 'id = ?',
-        whereArgs: [id]);
-    await AuditRepo.log(
-        'invoice_restore', 'بازگردانی فاکتور #$id — کاربر #$userId');
   }
 
   /// حذف کامل — فقط مدیر اصلی برنامه (بند ۱۳)

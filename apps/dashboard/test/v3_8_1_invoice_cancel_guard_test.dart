@@ -375,7 +375,8 @@ void main() {
           await _partQty(part), 4); // فقط ورود ۴ — خروج حذف‌شده وارون نمی‌شود
     });
 
-    test('۱۴) سازگاری restore با ابطال — وارون قبلی معتبر می‌ماند، دوبله ممنوع',
+    test(
+        '۱۴) بازگردانی از ابطال — وارونِ وارون‌ها (FIN-004/R10): اثر مالی/انباری برمی‌گردد، دوبله ممنوع',
         () async {
       final tid = await _mkTicket();
       final part = await _mkPart('قطعه ۱۴', 0);
@@ -383,16 +384,53 @@ void main() {
       final invId = await _mkFinalInvoice(tid, 1, 13000);
       final db = await Db.instance();
       expect(await InvoiceRepo.cancel(invId, 'اول'), isTrue);
-      expect(await _partQty(part), 2); // برگشت اول
-      await InvoiceRepo.restore(invId); // بازگردانی — وارون‌ها در بانک می‌مانند
-      expect(await _partQty(part), 2); // restore موجودی را دست نمی‌زند
+      expect(await _partQty(part), 2); // ورود ۲ − خروج ۱ + برگشت ۱
+      // مانده مشتری پس از ابطال: اثر فاکتور صفر شده است
+      Future<int> net() async {
+        final r = await db.rawQuery(
+            "SELECT COALESCE(SUM(debit),0) d, COALESCE(SUM(credit),0) c FROM ledger WHERE party_type='customer' AND party_id=?",
+            [_custId]);
+        return ((r.first['d'] ?? 0) as num).toInt() -
+            ((r.first['c'] ?? 0) as num).toInt();
+      }
+      final netAfterCancel = await net();
+
+      // بازگردانی — R10/FIN-004: وارونِ وارون ساخته می‌شود، نه دست‌زدن به قبلی‌ها
+      await InvoiceRepo.restore(invId);
+      expect(await _partQty(part), 1); // اثر خروج فروش دوباره فعال شد
+      final netAfterRestore = await net();
+      expect(netAfterRestore - netAfterCancel, 13000,
+          reason: 'بدهکاری فاکتور باید دوباره اثر بگذارد (سند فعالِ بی‌اثر ممنوع)');
+
+      // چرخهٔ مکرر: ابطال دوباره — وارون قبلی معتبر است، وارون جدید دوبله نمی‌شود
       expect(await InvoiceRepo.cancel(invId, 'دوباره'), isTrue);
-      // وارون قبلی برای همان ردیف معتبر است → وارون جدید دوبله نمی‌شود
       expect(await _partQty(part), 2);
+      // بازگردانی دوباره — وارونِ وارون قبلی معتبر است، ردیف جدید دوبله نمی‌شود
+      await InvoiceRepo.restore(invId);
+      expect(await _partQty(part), 1);
+
       final revMoves = await db.query('inventory_moves',
           where: "reverse_of != '' AND ref_id = ?", whereArgs: [tid]);
-      expect(revMoves.length, 1); // فقط یک وارون زنده — نه دو
-      expect(await _cancelLedgerRows(invId), 1);
+      expect(revMoves.length, 4,
+          reason: 'دو جفت وارون/وارونِ‌وارون (یکی per چرخه) — رشد خطی، نه انفجاری');
+      final cancelPairs = await db.rawQuery(
+          "SELECT COUNT(*) n FROM inventory_moves WHERE reverse_of LIKE 'invoice_cancel:$invId:m%'",
+          []);
+      final uncancelPairs = await db.rawQuery(
+          "SELECT COUNT(*) n FROM inventory_moves WHERE reverse_of LIKE 'invoice_uncancel:$invId:m%'",
+          []);
+      expect((cancelPairs.first['n'] as int), 2);
+      expect((uncancelPairs.first['n'] as int), 2);
+      expect(await _cancelLedgerRows(invId), 1); // فقط یک وارون ابطال
+      final uncancelRows = await db.query('ledger',
+          where: "ref_kind='sale_uncancel' AND ref_id=?", whereArgs: [invId]);
+      expect(uncancelRows.length, 1,
+          reason: 'فقط یک وارونِ وارون — چرخهٔ مکرر دوبله نمی‌سازد');
+      // وضعیت نهایی سند فعال است
+      final st = (await db
+              .query('invoices', where: 'id=?', whereArgs: [invId]))
+          .first['status'];
+      expect('$st', 'active');
     });
 
     test('۱۵) لاگ حسابرسی ابطال ثبت می‌شود', () async {
