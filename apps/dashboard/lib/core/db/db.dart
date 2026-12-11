@@ -1053,6 +1053,27 @@ SELECT id, ticket_id, number, total, discount, paid, remaining, issued_at, pdf_p
     try {
       await migrateInvoiceUniqueness(db);
     } catch (_) {}
+
+    // ═══ PKG-P2 (3.8.1) — فاز ۲ پرامپت ممیزی: ردیابی + یکتایی سند معکوس ═══
+    // هر سند معکوس (گردش انبار/ردیف دفتر)ِ ابطال فاکتور، کلید رخداد یکتا
+    // (invoice_cancel:{id}:{millis}) می‌گیرد؛ ایندکس پارشیال یکتا جلوی
+    // درج دوباره همان وارون را می‌گیرد — حتی باگ احتمالی مسیر دیگر.
+    try {
+      final imc = await db.rawQuery('PRAGMA table_info(inventory_moves)');
+      if (!imc.any((r) => r['name'] == 'reverse_of')) {
+        await db.execute(
+            "ALTER TABLE inventory_moves ADD COLUMN reverse_of TEXT DEFAULT ''");
+      }
+      final lc = await db.rawQuery('PRAGMA table_info(ledger)');
+      if (!lc.any((r) => r['name'] == 'reverse_of')) {
+        await db.execute(
+            "ALTER TABLE ledger ADD COLUMN reverse_of TEXT DEFAULT ''");
+      }
+      await db.execute(
+          "CREATE UNIQUE INDEX IF NOT EXISTS idx_moves_reverse_of ON inventory_moves(reverse_of) WHERE reverse_of != ''");
+      await db.execute(
+          "CREATE UNIQUE INDEX IF NOT EXISTS idx_ledger_reverse_of ON ledger(reverse_of) WHERE reverse_of != ''");
+    } catch (_) {}
   }
 
   /// PKG-P1 (3.8.1) — قید یکتایی فاکتور فعال به‌ازای هر سفارش و هر نوع.

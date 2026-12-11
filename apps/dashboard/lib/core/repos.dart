@@ -1265,62 +1265,103 @@ class InvoiceRepo {
   }
 
   /// ابطال — هیچ فاکتوری حذف نمی‌شود (بند ۱۳)
-  static Future<void> cancel(int id, String reason, {int userId = 0}) async {
-    // v3.5 (BUG-09) — ابطال فاکتور فروش باید گردش خروج انبار را وارون کند
-    final db0 = await Db.instance();
-    final inv0 =
-        await db0.query('invoices', where: 'id=?', whereArgs: [id], limit: 1);
-    if (inv0.isNotEmpty) {
-      final tid = inv0.first['ticket_id'] as int?;
+  ///
+  /// PKG-P2 (3.8.1) — تراکنشی + ایده‌مپوتنت (فاز ۲ پرامپت ممیزی):
+  /// ۱) همه گام‌ها در یک تراکنش SQLite — شکست هر گام = Rollback کامل.
+  /// ۲) سند غایب → false؛ سند قبلاً ابطالی → false بدون هیچ سند معکوس جدید.
+  /// ۳) تغییر وضعیت با CAS شرطی (`WHERE status != 'cancelled'`) درون تراکنش؛
+  ///    وارون‌سازی فقط پس از موفقیت CAS — دو درخواست هم‌زمان هرگز دوبار
+  ///    موجودی را برنمی‌گرداند و ردیف معکوس تکراری نمی‌سازد.
+  /// ۴) هر سند معکوس کلید یکتا و قطعی به‌ازای «ردیف منبع» می‌گیرد:
+  ///    `invoice_cancel:{invoiceId}:m{moveId}` / `:l{ledgerId}` — ستون
+  ///    reverse_of + ایندکس پارشیال یکتا (مهاجرت PKG-P2) جلوی وارون دوبلهٔ
+  ///    همان ردیف را حتی از مسیر دیگر می‌گیرد و ردیابی کامل به سند اصلی دارد.
+  /// ۵) ردیف منبعی که قبلاً وارونِ زنده دارد (سابقه ابطال+restore) دوباره
+  ///    وارون نمی‌شود — وارون قبلی در بانک معتبر است؛ دوباره‌برگشت ممنوع.
+  /// ۶) فقط گردش‌های خروج زنده (`is_deleted=0`) وارون می‌شوند؛ گردش‌های
+  ///    حذف‌شده (حذف نرم قلم — PROD-002) دوباره به انبار برنمی‌گردند.
+  /// برگشت: true = ابطال این فراخوانی انجام شد؛ false = غایب/قبلاً ابطالی.
+  static Future<bool> cancel(int id, String reason, {int userId = 0}) async {
+    final db = await Db.instance();
+    var cancelledHere = false;
+    await db.transaction((txn) async {
+      final rows =
+          await txn.query('invoices', where: 'id=?', whereArgs: [id], limit: 1);
+      if (rows.isEmpty) return; // سند وجود ندارد — نتیجه مشخص
+      final inv = rows.first;
+      if ("${inv['status'] ?? 'active'}" == 'cancelled') {
+        return; // قبلاً باطل شده — بدون سند معکوس جدید
+      }
+      final cancelledAt = DateTime.now().toIso8601String();
+      final changed = await txn.update(
+          'invoices',
+          {
+            'status': 'cancelled',
+            'cancelled_at': cancelledAt,
+            'cancel_reason': reason,
+          },
+          where: "id = ? AND COALESCE(status, '') != 'cancelled'",
+          whereArgs: [id]);
+      if (changed != 1) return; // درخواست هم‌زمان این‌طرف ابطال کرد
+      cancelledHere = true;
+      // وارون گردش‌های خروج انبار فروشِ سفارشِ همین فاکتور
+      final tid = inv['ticket_id'] as int?;
       if (tid != null) {
-        final moves = await db0.query('inventory_moves',
-            where: "kind='out' AND ref_kind='sale' AND ref_id=?",
+        final moves = await txn.query('inventory_moves',
+            where:
+                "kind='out' AND ref_kind='sale' AND ref_id=? AND COALESCE(is_deleted, 0) = 0",
             whereArgs: [tid]);
         final touched = <int>{};
         for (final mv in moves) {
+          final moveId = mv['id'] as int;
+          final key = 'invoice_cancel:$id:m$moveId';
+          // وارونِ زنده قبلی برای همین ردیف؟ (سابقه ابطال+restore) — skip
+          final already = await txn.query('inventory_moves',
+              where: 'reverse_of = ?', whereArgs: [key], limit: 1);
+          if (already.isNotEmpty) continue;
           final m = Map<String, Object?>.from(mv)..remove('id');
           m['kind'] = 'in';
-          m['note'] = 'ابطال فاکتور — وارون خروج انبار';
-          m['date'] = DateTime.now().toIso8601String();
-          await db0.insert('inventory_moves', m);
+          m['note'] = 'ابطال فاکتور #$id — وارون خروج انبار';
+          m['date'] = cancelledAt;
+          m['reverse_of'] = key;
+          await txn.insert('inventory_moves', m);
           final pid = mv['part_id'] as int?;
           if (pid != null) touched.add(pid);
         }
         for (final pid in touched) {
-          await WarehouseReportService.recalcPartQty(db0, pid);
+          await WarehouseReportService.recalcPartQty(txn, pid);
         }
       }
+      // وارون ردیف‌های بدهکاری دفتر حساب فروش همین فاکتور
+      final lrows = await txn.query('ledger',
+          where: "ref_kind='sale' AND ref_id=?", whereArgs: [id]);
+      for (final l in lrows) {
+        final key = 'invoice_cancel:$id:l${l['id']}';
+        final already = await txn.query('ledger',
+            where: 'reverse_of = ?', whereArgs: [key], limit: 1);
+        if (already.isNotEmpty) continue; // وارون قبلی معتبر است
+        await txn.insert('ledger', {
+          'party_type': l['party_type'],
+          'party_id': l['party_id'],
+          'party_name': l['party_name'],
+          'date': cancelledAt,
+          'debit': l['credit'],
+          'credit': l['debit'],
+          'description': 'ابطال فاکتور #$id — وارون ${l['description']}',
+          'ref_kind': 'sale_cancel',
+          'ref_id': id,
+          'reverse_of': key,
+          'user_id': userId,
+          'created_at': cancelledAt,
+        });
+      }
+    });
+    if (cancelledHere) {
+      // رویداد حسابرسی پس از Commit موفق (خارج از تراکنش)
+      await AuditRepo.log('invoice_cancel',
+          'ابطال فاکتور #$id با دلیل: $reason — کاربر #$userId');
     }
-    // وارون ردیف بدهکاری دفتر حساب
-    final lrows = await db0.query('ledger',
-        where: "ref_kind='sale' AND ref_id=?", whereArgs: [id]);
-    for (final l in lrows) {
-      await db0.insert('ledger', {
-        'party_type': l['party_type'],
-        'party_id': l['party_id'],
-        'party_name': l['party_name'],
-        'date': DateTime.now().toIso8601String(),
-        'debit': l['credit'],
-        'credit': l['debit'],
-        'description': 'ابطال فاکتور — وارون ${l['description']}',
-        'ref_kind': 'sale_cancel',
-        'ref_id': id,
-        'user_id': userId,
-        'created_at': DateTime.now().toIso8601String(),
-      });
-    }
-    final db = await Db.instance();
-    await db.update(
-        'invoices',
-        {
-          'status': 'cancelled',
-          'cancelled_at': DateTime.now().toIso8601String(),
-          'cancel_reason': reason,
-        },
-        where: 'id = ?',
-        whereArgs: [id]);
-    await AuditRepo.log('invoice_cancel',
-        'ابطال فاکتور #$id با دلیل: $reason — کاربر #$userId');
+    return cancelledHere;
   }
 
   /// بازگردانی از ابطال — برای اشتباه ابطال
