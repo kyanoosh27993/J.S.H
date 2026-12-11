@@ -215,6 +215,33 @@ void main() {
     await unmount(tester);
   });
 
+  // PKG-P6b (فاز ۶ تکمیلی) — باگ واقعی: متغیر tab صفحه هرگز به کنترلر
+  // تب وصل نبود؛ دکمه «جانمایی در بوم» تب متن‌ها فقط state را عوض می‌کرد
+  // و بوم هرگز باز نمی‌شد. با کنترلر صریح، این تست رفتار واقعی را بند می‌کند.
+  testWidgets('UI-۶: دکمه «جانمایی در بوم» تب بوم را واقعاً باز می‌کند',
+      (tester) async {
+    await pumpPage(tester);
+    // تب متن‌ها — ساخت یک کارت متن تا دکمه «جانمایی در بوم» ظاهر شود
+    final addBtn = find.text('متن جدید (تعهدات، سربرگ، یادداشت…)');
+    expect(addBtn, findsOneWidget, reason: 'صفحه با تب متن‌ها باز می‌شود');
+    await tester.ensureVisible(addBtn);
+    await tester.pump();
+    await tester.tap(addBtn, warnIfMissed: true);
+    await tester.pump();
+    final jump = find.text('جانمایی در بوم');
+    expect(jump, findsWidgets,
+        reason: 'بعد از ساخت کارت متن، دکمه جانمایی باید ظاهر شود');
+    await tester.ensureVisible(jump.first);
+    await tester.pump();
+    await tester.tap(jump.first, warnIfMissed: true);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+    // پرش موفق = تب بوم فعال شد → محتوای تب متن‌ها از روی صحنه می‌رود
+    expect(find.text('متن جدید (تعهدات، سربرگ، یادداشت…)'), findsNothing,
+        reason: 'پرش به تب بوم باید تب متن‌ها را از روی صحنه ببرد');
+    await unmount(tester);
+  });
+
   // پوشش در سطح موتور: v3_8_1_print_engine_guard_test (تست ۴/۵) — همان مسیر
   // renderDocxBytes با فایل کاربر، مهلت‌دار. تپ widget تا دیالوگ در هارنس
   // به busy-wait sqlite می‌خورد (محدودیت هارنس).

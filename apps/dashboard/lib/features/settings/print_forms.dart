@@ -38,7 +38,12 @@ class PrintFormsPage extends StatefulWidget {
   State<PrintFormsPage> createState() => _PrintFormsPageState();
 }
 
-class _PrintFormsPageState extends State<PrintFormsPage> {
+// PKG-P6b (فاز ۶ تکمیلی) — تب‌ها با کنترلر صریح مدیریت می‌شوند تا متغیر
+// tab (و دکمه «جانمایی در بوم» تب متن‌ها) واقعاً تب را عوض کند؛ قبلاً
+// DefaultTabController مستقل بود و tab هرگز خوانده نمی‌شد (باگ UI واقعی)
+class _PrintFormsPageState extends State<PrintFormsPage>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabCtl;
   String formKey = 'intake';
   // v3.8 (فاز ۶) — کاغذ انتخابی برای «بازخوانی از ورد» (پیش‌فرض A4)
   PrintFormat? selectedPaper;
@@ -55,6 +60,11 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
   @override
   void initState() {
     super.initState();
+    _tabCtl = TabController(length: 3, vsync: this, initialIndex: tab);
+    _tabCtl.addListener(() {
+      if (!mounted) return;
+      if (_tabCtl.index != tab) setState(() => tab = _tabCtl.index);
+    });
     _load();
     _startWatch();
   }
@@ -82,6 +92,7 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
   void dispose() {
     _dirWatch?.cancel();
     _debounce?.cancel();
+    _tabCtl.dispose();
     super.dispose();
   }
 
@@ -99,8 +110,7 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       if (!File(path).existsSync()) {
         await DocxTemplateService.exportAll();
       }
-      final bytes = await File(
-              await DocxTemplateService.docxPath(formKey, fmt))
+      final bytes = await File(await DocxTemplateService.docxPath(formKey, fmt))
           .readAsBytes();
       t = _templateFromDocx(bytes);
       isCustom = false;
@@ -181,8 +191,9 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
     } catch (_) {}
     if (!mounted) return;
     setState(() => isCustom = true);
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('قالب چاپ ذخیره شد — از این پس با همین جانمایی چاپ می‌شود')));
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content:
+            Text('قالب چاپ ذخیره شد — از این پس با همین جانمایی چاپ می‌شود')));
   }
 
   /// v0.14.3 — حذف قالب شخصی و بازگشت به پیش‌فرض ورد
@@ -255,9 +266,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       if (!File(path).existsSync()) {
         await DocxTemplateService.exportAll();
       }
-      final bytes =
-          await File(await DocxTemplateService.docxPath(formKey, fmt))
-              .readAsBytes();
+      final bytes = await File(await DocxTemplateService.docxPath(formKey, fmt))
+          .readAsBytes();
       final sample = <String, String>{
         for (final k in PrintFormService.fieldCatalog[formKey]!.keys)
           k: 'نمونه ${k.replaceAll('{', '').replaceAll('}', '')}',
@@ -289,7 +299,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       dlgCtx = null;
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text('خطا در چاپ آزمایشی: $e'), backgroundColor: Colors.red));
+          content: Text('خطا در چاپ آزمایشی: $e'),
+          backgroundColor: Colors.red));
     }
   }
 
@@ -302,170 +313,171 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
     }
     return Padding(
       padding: const EdgeInsets.all(16),
-      child: DefaultTabController(
-        length: 3,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          // v3.8.1 (فاز ۸) — Wrap به‌جای Row: با کنترل‌های فاز ۶ روی پنجره
-          // باریک، دکمه‌ها از صفحه بیرون می‌زدند و چاپ در دسترس نبود
-          Wrap(crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 10, runSpacing: 6, children: [
-            const Icon(Icons.design_services, size: 20),
-            const SizedBox(width: 8),
-            AppText('تنظیمات فرم‌ها و چاپ',
-                style: TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.bold,
-                    color: p.textPrimary)),
-            const SizedBox(width: 16),
-            // انتخاب فرم
-            DropdownButton<String>(
-              value: formKey,
-              items: [
-                for (final e in PrintFormService.forms.entries)
-                  DropdownMenuItem(value: e.key, child: Text(e.value)),
-              ],
-              onChanged: (v) {
-                if (v == null || v == formKey) return;
-                formKey = v;
-                _load();
-              },
-              underline: const SizedBox(),
-            ),
-            const SizedBox(width: 10),
-            // v3.8 (فاز ۶) — انتخاب کاغذ برای بوم/چاپ آزمایشی از ورد
-            DropdownButton<PrintFormat>(
-              value: selectedPaper ?? PrintFormat.a4,
-              items: [
-                for (final f in PrintFormat.values)
-                  DropdownMenuItem(value: f, child: Text(f.label)),
-              ],
-              onChanged: (v) {
-                if (v == null) return;
-                selectedPaper = v;
-                _load();
-              },
-              underline: const SizedBox(),
-            ),
-            const SizedBox(width: 10),
-            // v3.8 (فاز ۶) — بند د: بازخوانی آنی بوم از آخرین فایل ورد
-            OutlinedButton.icon(
-              onPressed: _reloadFromWord,
-              icon: const Icon(Icons.sync, size: 16),
-              label: const Text('بازخوانی از ورد'),
-            ),
-            const SizedBox(width: 10),
-            // فاز ۱۱ — کلید سربرگ برای همه قالب‌ها (لوگو/نام/آدرس/تلفن)
-            FutureBuilder<bool>(
-              future: ShopSettingsService.letterheadEnabled(),
-              initialData: true,
-              builder: (ctx, snap) => Row(mainAxisSize: MainAxisSize.min, children: [
-                Switch(
-                  value: snap.data ?? true,
-                  onChanged: (v) async {
-                    await ShopSettingsService.setLetterhead(v);
-                    setState(() {});
-                  },
-                ),
-                const SizedBox(width: 2),
-                AppText('سربرگ روی همه فرم‌ها',
-                    style: TextStyle(
-                        fontSize: 11.5, color: p.textSecondary)),
-              ]),
-            ),
-            const SizedBox(width: 12),
-            if (t == null)
-              TextButton.icon(
-                onPressed: () {
-                  setState(() {
-                    t = PrintFormTemplate(formKey: formKey);
-                  });
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // v3.8.1 (فاز ۸) — Wrap به‌جای Row: با کنترل‌های فاز ۶ روی پنجره
+        // باریک، دکمه‌ها از صفحه بیرون می‌زدند و چاپ در دسترس نبود
+        Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 10,
+            runSpacing: 6,
+            children: [
+              const Icon(Icons.design_services, size: 20),
+              const SizedBox(width: 8),
+              AppText('تنظیمات فرم‌ها و چاپ',
+                  style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                      color: p.textPrimary)),
+              const SizedBox(width: 16),
+              // انتخاب فرم
+              DropdownButton<String>(
+                value: formKey,
+                items: [
+                  for (final e in PrintFormService.forms.entries)
+                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                ],
+                onChanged: (v) {
+                  if (v == null || v == formKey) return;
+                  formKey = v;
+                  _load();
                 },
-                icon: const Icon(Icons.add, size: 17),
-                label: const Text('ساخت قالب جدید'),
+                underline: const SizedBox(),
               ),
-            const SizedBox(width: 12),
-            // v3.6.5 (آیتم ۶) — مدیریت فایل‌های ورد قالب‌ها
-            TextButton.icon(
-              onPressed: _openDocxManager,
-              icon: const Icon(Icons.description_outlined, size: 17),
-              label: const Text('قالب‌های ورد'),
-            ),
-            if (t != null) ...[
-              TextButton.icon(
-                onPressed: _testPrint,
-                icon: const Icon(Icons.picture_as_pdf, size: 17),
-                label: const Text('چاپ آزمایشی'),
+              const SizedBox(width: 10),
+              // v3.8 (فاز ۶) — انتخاب کاغذ برای بوم/چاپ آزمایشی از ورد
+              DropdownButton<PrintFormat>(
+                value: selectedPaper ?? PrintFormat.a4,
+                items: [
+                  for (final f in PrintFormat.values)
+                    DropdownMenuItem(value: f, child: Text(f.label)),
+                ],
+                onChanged: (v) {
+                  if (v == null) return;
+                  selectedPaper = v;
+                  _load();
+                },
+                underline: const SizedBox(),
               ),
-              // v0.14.3 — بازگشت به قالب پیش‌فرض ورد فقط وقتی قالب شخصی ذخیره شده
-              if (isCustom)
+              const SizedBox(width: 10),
+              // v3.8 (فاز ۶) — بند د: بازخوانی آنی بوم از آخرین فایل ورد
+              OutlinedButton.icon(
+                onPressed: _reloadFromWord,
+                icon: const Icon(Icons.sync, size: 16),
+                label: const Text('بازخوانی از ورد'),
+              ),
+              const SizedBox(width: 10),
+              // فاز ۱۱ — کلید سربرگ برای همه قالب‌ها (لوگو/نام/آدرس/تلفن)
+              FutureBuilder<bool>(
+                future: ShopSettingsService.letterheadEnabled(),
+                initialData: true,
+                builder: (ctx, snap) =>
+                    Row(mainAxisSize: MainAxisSize.min, children: [
+                  Switch(
+                    value: snap.data ?? true,
+                    onChanged: (v) async {
+                      await ShopSettingsService.setLetterhead(v);
+                      setState(() {});
+                    },
+                  ),
+                  const SizedBox(width: 2),
+                  AppText('سربرگ روی همه فرم‌ها',
+                      style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
+                ]),
+              ),
+              const SizedBox(width: 12),
+              if (t == null)
                 TextButton.icon(
-                  onPressed: _resetToDefault,
-                  icon: const Icon(Icons.settings_backup_restore, size: 17),
-                  label: const Text('بازگشت به پیش‌فرض'),
+                  onPressed: () {
+                    setState(() {
+                      t = PrintFormTemplate(formKey: formKey);
+                    });
+                  },
+                  icon: const Icon(Icons.add, size: 17),
+                  label: const Text('ساخت قالب جدید'),
                 ),
-              FilledButton.icon(
-                onPressed: _save,
-                icon: const Icon(Icons.save, size: 17),
-                label: const Text('ذخیره قالب'),
+              const SizedBox(width: 12),
+              // v3.6.5 (آیتم ۶) — مدیریت فایل‌های ورد قالب‌ها
+              TextButton.icon(
+                onPressed: _openDocxManager,
+                icon: const Icon(Icons.description_outlined, size: 17),
+                label: const Text('قالب‌های ورد'),
               ),
-            ],
-          ]),
-          const SizedBox(height: 6),
-          // v0.14.3 — نشان وضعیت قالب: پیش‌فرض ورد یا شخصی‌سازی‌شده
-          if (t != null)
-            Container(
-              width: double.infinity,
-              margin: const EdgeInsets.only(bottom: 8),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: (isCustom ? Colors.indigo : Colors.green)
-                    .withValues(alpha: 0.08),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                    color: (isCustom ? Colors.indigo : Colors.green)
-                        .withValues(alpha: 0.35)),
-              ),
-              child: AppText(
-                isCustom
-                    ? 'قالب شخصی‌سازی‌شده فعال است — با «بازگشت به پیش‌فرض» به فرم اصلی برنامه برمی‌گردید'
-                    : 'قالب پیش‌فرض برنامه (مطابق فایل ورد) فعال است — هر تغییری بدهید و «ذخیره قالب» بزنید، همان برای چاپ استفاده می‌شود',
-                style: TextStyle(
-                    fontSize: 11.5,
-                    color: isCustom ? Colors.indigo : Colors.green),
-              ),
-            ),
-          if (t == null)
-            Expanded(
-              child: Center(
-                child: AppText(
-                    'برای این فرم هنوز قالبی ساخته نشده — با «ساخت قالب جدید» شروع کنید',
-                    style: TextStyle(fontSize: 13, color: p.textSecondary)),
-              ),
-            )
-          else ...[
-            TabBar(
-              onTap: (i) => _touch(),
-              tabs: const [
-                Tab(text: '۱ — سربرگ و متن‌ها'),
-                Tab(text: '۲ — بوم جانمایی'),
-                Tab(text: '۳ — اقلام جدول‌ها'),
+              if (t != null) ...[
+                TextButton.icon(
+                  onPressed: _testPrint,
+                  icon: const Icon(Icons.picture_as_pdf, size: 17),
+                  label: const Text('چاپ آزمایشی'),
+                ),
+                // v0.14.3 — بازگشت به قالب پیش‌فرض ورد فقط وقتی قالب شخصی ذخیره شده
+                if (isCustom)
+                  TextButton.icon(
+                    onPressed: _resetToDefault,
+                    icon: const Icon(Icons.settings_backup_restore, size: 17),
+                    label: const Text('بازگشت به پیش‌فرض'),
+                  ),
+                FilledButton.icon(
+                  onPressed: _save,
+                  icon: const Icon(Icons.save, size: 17),
+                  label: const Text('ذخیره قالب'),
+                ),
               ],
-              labelColor: p.textPrimary,
+            ]),
+        const SizedBox(height: 6),
+        // v0.14.3 — نشان وضعیت قالب: پیش‌فرض ورد یا شخصی‌سازی‌شده
+        if (t != null)
+          Container(
+            width: double.infinity,
+            margin: const EdgeInsets.only(bottom: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: (isCustom ? Colors.indigo : Colors.green)
+                  .withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                  color: (isCustom ? Colors.indigo : Colors.green)
+                      .withValues(alpha: 0.35)),
             ),
-            Expanded(
-              child: TabBarView(children: [
+            child: AppText(
+              isCustom
+                  ? 'قالب شخصی‌سازی‌شده فعال است — با «بازگشت به پیش‌فرض» به فرم اصلی برنامه برمی‌گردید'
+                  : 'قالب پیش‌فرض برنامه (مطابق فایل ورد) فعال است — هر تغییری بدهید و «ذخیره قالب» بزنید، همان برای چاپ استفاده می‌شود',
+              style: TextStyle(
+                  fontSize: 11.5,
+                  color: isCustom ? Colors.indigo : Colors.green),
+            ),
+          ),
+        if (t == null)
+          Expanded(
+            child: Center(
+              child: AppText(
+                  'برای این فرم هنوز قالبی ساخته نشده — با «ساخت قالب جدید» شروع کنید',
+                  style: TextStyle(fontSize: 13, color: p.textSecondary)),
+            ),
+          )
+        else ...[
+          TabBar(
+            controller: _tabCtl,
+            tabs: const [
+              Tab(text: '۱ — سربرگ و متن‌ها'),
+              Tab(text: '۲ — بوم جانمایی'),
+              Tab(text: '۳ — اقلام جدول‌ها'),
+            ],
+            labelColor: p.textPrimary,
+          ),
+          Expanded(
+            child: TabBarView(
+              controller: _tabCtl,
+              children: [
                 _textsTab(cfg),
                 _canvasTab(cfg),
                 _tablesTab(cfg),
-              ]),
+              ],
             ),
-          ],
-        ]),
-      ),
+          ),
+        ],
+      ]),
     );
   }
-
 
   // ═══ v3.6.5 (آیتم ۶) — مدیر فایل‌های ورد قالب‌ها ═══
   Future<void> _openDocxManager() async {
@@ -520,11 +532,11 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                                   ? Icons.check_circle_outline
                                   : Icons.edit_note,
                               size: 20,
-                              color: edited.isEmpty
-                                  ? Colors.green
-                                  : Colors.indigo,
+                              color:
+                                  edited.isEmpty ? Colors.green : Colors.indigo,
                             ),
-                            title: Text(DocxTemplateService.formTitleOf(formKey),
+                            title: Text(
+                                DocxTemplateService.formTitleOf(formKey),
                                 style: const TextStyle(fontSize: 13)),
                             subtitle: Text(
                               edited.isEmpty
@@ -578,100 +590,110 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
   Widget _textsTab(ThemeConfig cfg) {
     final p = cfg.palette;
     final texts = t!.blocks.where((b) => b.type == 'text').toList();
-    return ListView(padding: const EdgeInsets.symmetric(vertical: 10), children: [
-      // v3.8.1 (فاز ۸) — Wrap: روی پنجره باریک از صفحه بیرون نمی‌زند
-      Wrap(spacing: 10, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        OutlinedButton.icon(
-          onPressed: () => _addBlock('text'),
-          icon: const Icon(Icons.post_add, size: 17),
-          label: const Text('متن جدید (تعهدات، سربرگ، یادداشت…)'),
-        ),
-        const SizedBox(width: 10),
-        AppText(
-            'هر متن بعد از افزودن در تب «بوم جانمایی» با درگ به محل دلخواه منتقل می‌شود',
-            style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
-      ]),
-      const SizedBox(height: 10),
-      for (final b in texts)
-        Card(
-          margin: const EdgeInsets.only(bottom: 10),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                TextButton.icon(
-                  onPressed: () {
-                    setState(() {
-                      selectedId = b.id;
-                      tab = 1;
-                    });
-                  },
-                  icon: const Icon(Icons.open_with, size: 16),
-                  label: const Text('جانمایی در بوم'),
-                ),
-                const Spacer(),
-                IconButton(
-                  tooltip: 'حذف',
-                  icon: const Icon(Icons.delete_outline, size: 18),
-                  onPressed: () {
-                    setState(() {
-                      t!.blocks.remove(b);
-                      if (selectedId == b.id) selectedId = null;
-                    });
-                  },
-                ),
-              ]),
-              TextField(
-                controller: TextEditingController(text: b.value)
-                  ..selection = TextSelection.collapsed(
-                      offset: b.value.length),
-                maxLines: 6,
-                style: TextStyle(
-                    fontSize: b.fontSize,
-                    fontWeight:
-                        b.bold ? FontWeight.bold : FontWeight.normal),
-                decoration: const InputDecoration(
-                    labelText: 'متن — چند خطی (تایپ آزاد مانند ورد)'),
-                onChanged: (v) => b.value = v,
-              ),
-              const SizedBox(height: 8),
-              _propsRow(b, cfg),
-            ]),
-          ),
-        ),
-      // فیلدهای برنامه — افزودن سریع به‌عنوان جزء
-      Row(children: [
-        OutlinedButton.icon(
-          onPressed: () => _addBlock('field'),
-          icon: const Icon(Icons.data_object, size: 17),
-          label: const Text('افزودن فیلد برنامه (تاریخ، نام مشتری، شماره سند…)'),
-        ),
-      ]),
-      const SizedBox(height: 8),
-      Wrap(
-        spacing: 6,
-        runSpacing: 4,
+    return ListView(
+        padding: const EdgeInsets.symmetric(vertical: 10),
         children: [
-          for (final e in PrintFormService.fieldCatalog[formKey]!.entries)
-            InputChip(
-              label: Text('${e.value}  ${e.key}',
-                  style: const TextStyle(fontSize: 10.5)),
-              onPressed: () {
-                final b = PrintBlock(
-                  id: 'f${DateTime.now().millisecondsSinceEpoch}',
-                  type: 'field',
-                  value: e.key,
-                  y: (10 + t!.blocks.length * 4) % 90,
-                );
-                setState(() {
-                  t!.blocks.add(b);
-                  selectedId = b.id;
-                });
-              },
+          // v3.8.1 (فاز ۸) — Wrap: روی پنجره باریک از صفحه بیرون نمی‌زند
+          Wrap(
+              spacing: 10,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _addBlock('text'),
+                  icon: const Icon(Icons.post_add, size: 17),
+                  label: const Text('متن جدید (تعهدات، سربرگ، یادداشت…)'),
+                ),
+                const SizedBox(width: 10),
+                AppText(
+                    'هر متن بعد از افزودن در تب «بوم جانمایی» با درگ به محل دلخواه منتقل می‌شود',
+                    style: TextStyle(fontSize: 11.5, color: p.textSecondary)),
+              ]),
+          const SizedBox(height: 10),
+          for (final b in texts)
+            Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        TextButton.icon(
+                          onPressed: () {
+                            setState(() {
+                              selectedId = b.id;
+                              tab = 1;
+                            });
+                            _tabCtl.animateTo(1);
+                          },
+                          icon: const Icon(Icons.open_with, size: 16),
+                          label: const Text('جانمایی در بوم'),
+                        ),
+                        const Spacer(),
+                        IconButton(
+                          tooltip: 'حذف',
+                          icon: const Icon(Icons.delete_outline, size: 18),
+                          onPressed: () {
+                            setState(() {
+                              t!.blocks.remove(b);
+                              if (selectedId == b.id) selectedId = null;
+                            });
+                          },
+                        ),
+                      ]),
+                      TextField(
+                        controller: TextEditingController(text: b.value)
+                          ..selection =
+                              TextSelection.collapsed(offset: b.value.length),
+                        maxLines: 6,
+                        style: TextStyle(
+                            fontSize: b.fontSize,
+                            fontWeight:
+                                b.bold ? FontWeight.bold : FontWeight.normal),
+                        decoration: const InputDecoration(
+                            labelText: 'متن — چند خطی (تایپ آزاد مانند ورد)'),
+                        onChanged: (v) => b.value = v,
+                      ),
+                      const SizedBox(height: 8),
+                      _propsRow(b, cfg),
+                    ]),
+              ),
             ),
-        ],
-      ),
-    ]);
+          // فیلدهای برنامه — افزودن سریع به‌عنوان جزء
+          Row(children: [
+            OutlinedButton.icon(
+              onPressed: () => _addBlock('field'),
+              icon: const Icon(Icons.data_object, size: 17),
+              label: const Text(
+                  'افزودن فیلد برنامه (تاریخ، نام مشتری، شماره سند…)'),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
+              for (final e in PrintFormService.fieldCatalog[formKey]!.entries)
+                InputChip(
+                  label: Text('${e.value}  ${e.key}',
+                      style: const TextStyle(fontSize: 10.5)),
+                  onPressed: () {
+                    final b = PrintBlock(
+                      id: 'f${DateTime.now().millisecondsSinceEpoch}',
+                      type: 'field',
+                      value: e.key,
+                      y: (10 + t!.blocks.length * 4) % 90,
+                    );
+                    setState(() {
+                      t!.blocks.add(b);
+                      selectedId = b.id;
+                    });
+                  },
+                ),
+            ],
+          ),
+        ]);
   }
 
   // ═══ تب ۲ — بوم جانمایی ═══
@@ -685,30 +707,33 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       Expanded(
         child: ListView(padding: const EdgeInsets.all(10), children: [
           // v3.8.1 (فاز ۸) — Wrap: ردیف کاغذ/حاشیه روی پنجره باریک
-          Wrap(crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8, runSpacing: 6, children: [
-            AppText('اندازه کاغذ:',
-                style: TextStyle(fontSize: 12.5, color: p.textSecondary)),
-            const SizedBox(width: 8),
-            SegmentedButton<String>(
-              segments: const [
-                ButtonSegment(value: 'a4', label: Text('A4')),
-                ButtonSegment(value: 'a5', label: Text('A5')),
-              ],
-              selected: {t!.page},
-              onSelectionChanged: (v) {
-                setState(() => t!.page = v.first);
-              },
-            ),
-            const SizedBox(width: 16),
-            AppText('حاشیه (میلی‌متر):',
-                style: TextStyle(fontSize: 12.5, color: p.textSecondary)),
-            const SizedBox(width: 8),
-            _marginField(0, 'بالا'),
-            _marginField(1, 'پایین'),
-            _marginField(2, 'چپ'),
-            _marginField(3, 'راست'),
-          ]),
+          Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                AppText('اندازه کاغذ:',
+                    style: TextStyle(fontSize: 12.5, color: p.textSecondary)),
+                const SizedBox(width: 8),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'a4', label: Text('A4')),
+                    ButtonSegment(value: 'a5', label: Text('A5')),
+                  ],
+                  selected: {t!.page},
+                  onSelectionChanged: (v) {
+                    setState(() => t!.page = v.first);
+                  },
+                ),
+                const SizedBox(width: 16),
+                AppText('حاشیه (میلی‌متر):',
+                    style: TextStyle(fontSize: 12.5, color: p.textSecondary)),
+                const SizedBox(width: 8),
+                _marginField(0, 'بالا'),
+                _marginField(1, 'پایین'),
+                _marginField(2, 'چپ'),
+                _marginField(3, 'راست'),
+              ]),
           const SizedBox(height: 10),
           Wrap(spacing: 6, runSpacing: 6, children: [
             OutlinedButton.icon(
@@ -845,8 +870,7 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                   const SizedBox(width: 6),
                   Expanded(
                     child: AppText(
-                        PrintFormService.blockTypeLabels[sel.type] ??
-                            sel.type,
+                        PrintFormService.blockTypeLabels[sel.type] ?? sel.type,
                         style: const TextStyle(
                             fontWeight: FontWeight.bold, fontSize: 13)),
                   ),
@@ -863,8 +887,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                     DropdownButtonFormField<String>(
                       initialValue: sel.value,
                       items: [
-                        for (final e in PrintFormService
-                            .fieldCatalog[formKey]!.entries)
+                        for (final e
+                            in PrintFormService.fieldCatalog[formKey]!.entries)
                           DropdownMenuItem(
                               value: e.key,
                               child: Text('${e.value} ${e.key}',
@@ -873,14 +897,13 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                       onChanged: (v) {
                         setState(() => sel.value = v ?? sel.value);
                       },
-                      decoration: InputDecoration(
-                          labelText: 'کدام فیلد چاپ شود'),
+                      decoration:
+                          InputDecoration(labelText: 'کدام فیلد چاپ شود'),
                     ),
                   // v0.14.3 — برچسب فیلد برچسب‌دار («برچسب: مقدار» مطابق فرم ورد)
                   if (sel.type == 'lfield')
                     TextField(
-                      controller:
-                          TextEditingController(text: sel.label),
+                      controller: TextEditingController(text: sel.label),
                       decoration: const InputDecoration(
                           labelText: 'برچسب (مانند: نام مشتری)'),
                       onChanged: (v) => sel.label = v,
@@ -888,19 +911,16 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                   // متن تایپی — ویرایش آزاد؛ برای field/lfield مقدار از توکن بالا می‌آید
                   if (sel.type == 'text')
                     TextField(
-                      controller:
-                          TextEditingController(text: sel.value),
+                      controller: TextEditingController(text: sel.value),
                       maxLines: 5,
-                      decoration: const InputDecoration(
-                          labelText: 'متن'),
+                      decoration: const InputDecoration(labelText: 'متن'),
                       onChanged: (v) => sel.value = v,
                     ),
                   const SizedBox(height: 8),
                 ],
                 if (sel.type == 'items_table') ...[
                   TextField(
-                    controller:
-                        TextEditingController(text: sel.tableTitle),
+                    controller: TextEditingController(text: sel.tableTitle),
                     decoration: InputDecoration(
                         labelText: 'عنوان جدول (مانند: اقلام مصرفی)'),
                     onChanged: (v) => sel.tableTitle = v,
@@ -918,14 +938,12 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                   _columnToggle('type', 'نوع قلم'),
                   const SizedBox(height: 8),
                 ],
-                _numField('اندازه فونت', sel.fontSize,
-                    (v) => sel.fontSize = v),
+                _numField('اندازه فونت', sel.fontSize, (v) => sel.fontSize = v),
                 CheckboxListTile(
                   dense: true,
                   title: const Text('بولد (درشت)'),
                   value: sel.bold,
-                  onChanged: (v) =>
-                      setState(() => sel.bold = v ?? false),
+                  onChanged: (v) => setState(() => sel.bold = v ?? false),
                 ),
                 _alignPicker(sel),
                 const SizedBox(height: 4),
@@ -947,7 +965,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
     return ListView(padding: const EdgeInsets.all(10), children: [
       AppText(
           'در این بخش مشخص می‌کنید چه لیستی (اقلام مصرفی فاکتور، لوازم پذیرش) کجای صفحه چاپ شود و چه ستون‌هایی داشته باشد.',
-          style: TextStyle(fontSize: 12.5, color: p.textSecondary, height: 1.7)),
+          style:
+              TextStyle(fontSize: 12.5, color: p.textSecondary, height: 1.7)),
       const SizedBox(height: 10),
       OutlinedButton.icon(
         onPressed: () => _addBlock('items_table'),
@@ -960,7 +979,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
           margin: const EdgeInsets.only(bottom: 10),
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               TextField(
                 controller: TextEditingController(text: b.tableTitle),
                 decoration: const InputDecoration(
@@ -1036,10 +1056,10 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
   Widget _alignPickerInline(PrintBlock b) => Row(children: [
         const Text('چینش: ', style: TextStyle(fontSize: 12.5)),
         for (final e in const [
-            MapEntry('right', 'راست'),
-            MapEntry('center', 'وسط'),
-            MapEntry('left', 'چپ'),
-          ])
+          MapEntry('right', 'راست'),
+          MapEntry('center', 'وسط'),
+          MapEntry('left', 'چپ'),
+        ])
           Padding(
             padding: const EdgeInsets.only(left: 6),
             child: ChoiceChip(
@@ -1070,8 +1090,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
   Widget _marginField(int i, String label) => SizedBox(
         width: 64,
         child: TextField(
-          controller: TextEditingController(
-              text: t!.margins[i].toStringAsFixed(0)),
+          controller:
+              TextEditingController(text: t!.margins[i].toStringAsFixed(0)),
           keyboardType: TextInputType.number,
           decoration: InputDecoration(labelText: label, isDense: true),
           onChanged: (v) {
@@ -1113,8 +1133,7 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       case 'logo':
       case 'stamp':
       case 'sign_seller':
-        return const Icon(Icons.image_outlined,
-            size: 26, color: Colors.grey);
+        return const Icon(Icons.image_outlined, size: 26, color: Colors.grey);
       case 'sign_customer':
         return Container(
           alignment: Alignment.bottomCenter,
@@ -1127,72 +1146,85 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
       case 'lh_top':
       case 'lh_bottom':
         // نسخه ۳ — فاز ۲ (بند ۴): پیش‌نمایش سربرگ سه‌خانه‌ای فرم‌های کاغذی
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (b.type == 'lh_top')
-            Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
-                decoration: BoxDecoration(
-                    border: Border.all(color: Colors.grey.shade500)),
-                child: Text('بنام خدا',
-                    style: TextStyle(
-                        fontSize: 8.5,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.black87)),
-              ),
-            ),
-          const SizedBox(height: 3),
-          Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            for (final t in (b.type == 'lh_top'
-                    ? ['محل درج لوگو شرکت', 'محل درج نام شرکت', 'محل تاریخ و شماره فاکتور']
-                    : ['محل درج مهر شرکت', 'آدرس و شماره تلفن', 'محل درج QR code']))
-              Expanded(
-                child: Container(
-                  margin: const EdgeInsets.symmetric(horizontal: 1.5),
-                  decoration: BoxDecoration(
-                      border: Border.all(color: Colors.grey.shade500)),
-                  alignment: Alignment.center,
-                  padding: const EdgeInsets.all(2),
-                  child: Text(t,
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                          fontSize: 8, color: Colors.grey.shade700)),
-                ),
-              ),
-          ]),
-        ]);
-      case 'items_table':
-        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          if (b.tableTitle.isNotEmpty)
-            Text(b.tableTitle, style: style, textAlign: align),
-          Container(
-            height: b.h / 100 * 566,
-            decoration:
-                BoxDecoration(border: Border.all(color: Colors.grey.shade300)),
-            child: Row(children: [
-              for (final c in b.columns.split(','))
-                Expanded(
-                  flex: c.trim() == 'desc' ? 3 : 1,
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (b.type == 'lh_top')
+                Center(
                   child: Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
                     decoration: BoxDecoration(
-                        border:
-                            Border.all(color: Colors.grey.shade300, width: 0.5)),
-                    alignment: Alignment.center,
-                    child: Text(
-                        switch (c.trim()) {
-                          'desc' => 'شرح',
-                          'qty' => 'تعداد',
-                          'price' => 'قیمت',
-                          'total' => 'جمع',
-                          'type' => 'نوع',
-                          _ => c,
-                        },
-                        style: const TextStyle(fontSize: 8.5)),
+                        border: Border.all(color: Colors.grey.shade500)),
+                    child: Text('بنام خدا',
+                        style: TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.black87)),
                   ),
                 ),
-            ]),
-          ),
-        ]);
+              const SizedBox(height: 3),
+              Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                for (final t in (b.type == 'lh_top'
+                    ? [
+                        'محل درج لوگو شرکت',
+                        'محل درج نام شرکت',
+                        'محل تاریخ و شماره فاکتور'
+                      ]
+                    : [
+                        'محل درج مهر شرکت',
+                        'آدرس و شماره تلفن',
+                        'محل درج QR code'
+                      ]))
+                  Expanded(
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 1.5),
+                      decoration: BoxDecoration(
+                          border: Border.all(color: Colors.grey.shade500)),
+                      alignment: Alignment.center,
+                      padding: const EdgeInsets.all(2),
+                      child: Text(t,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 8, color: Colors.grey.shade700)),
+                    ),
+                  ),
+              ]),
+            ]);
+      case 'items_table':
+        return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (b.tableTitle.isNotEmpty)
+                Text(b.tableTitle, style: style, textAlign: align),
+              Container(
+                height: b.h / 100 * 566,
+                decoration: BoxDecoration(
+                    border: Border.all(color: Colors.grey.shade300)),
+                child: Row(children: [
+                  for (final c in b.columns.split(','))
+                    Expanded(
+                      flex: c.trim() == 'desc' ? 3 : 1,
+                      child: Container(
+                        decoration: BoxDecoration(
+                            border: Border.all(
+                                color: Colors.grey.shade300, width: 0.5)),
+                        alignment: Alignment.center,
+                        child: Text(
+                            switch (c.trim()) {
+                              'desc' => 'شرح',
+                              'qty' => 'تعداد',
+                              'price' => 'قیمت',
+                              'total' => 'جمع',
+                              'type' => 'نوع',
+                              _ => c,
+                            },
+                            style: const TextStyle(fontSize: 8.5)),
+                      ),
+                    ),
+                ]),
+              ),
+            ]);
       case 'totals':
         return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           Text('جمع کل — مبلغ', style: style, textAlign: align),
@@ -1248,8 +1280,8 @@ class _PrintFormsPageState extends State<PrintFormsPage> {
                   width: 10,
                   height: 10,
                   decoration: BoxDecoration(
-                      border: Border.all(
-                          color: Colors.grey.shade600, width: 0.8)),
+                      border:
+                          Border.all(color: Colors.grey.shade600, width: 0.8)),
                 ),
                 const SizedBox(width: 3),
                 Text(a, style: const TextStyle(fontSize: 8.5)),
