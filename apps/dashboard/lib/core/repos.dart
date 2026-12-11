@@ -26,8 +26,7 @@ class SettingsRepo {
 
   static Future<String> get(String key, [String def = '']) async {
     final db = await Db.instance();
-    final rows =
-        await db.query('settings', where: 'key = ?', whereArgs: [key]);
+    final rows = await db.query('settings', where: 'key = ?', whereArgs: [key]);
     if (rows.isEmpty) return def;
     return (rows.first['value'] ?? '') as String;
   }
@@ -65,9 +64,8 @@ class CustomerRepo {
           : 'name LIKE ? OR phone LIKE ? OR national_id LIKE ? OR '
               'father_name LIKE ? OR tag LIKE ? OR tags LIKE ? OR '
               'address LIKE ? OR note LIKE ?',
-      whereArgs: q.isEmpty
-          ? null
-          : [like, like, like, like, like, like, like, like],
+      whereArgs:
+          q.isEmpty ? null : [like, like, like, like, like, like, like, like],
       orderBy: 'id DESC',
       limit: 200,
     );
@@ -95,7 +93,8 @@ class CustomerRepo {
     final docs = await docCountOf(customerId);
     if (docs > 0) return false;
     // دستگاه‌ها هم فرزند مشتری هستند — حذف آبشاری دستی قبل از والد
-    await db.delete('devices', where: 'customer_id = ?', whereArgs: [customerId]);
+    await db
+        .delete('devices', where: 'customer_id = ?', whereArgs: [customerId]);
     await db.delete('customers', where: 'id = ?', whereArgs: [customerId]);
     return true;
   }
@@ -177,11 +176,10 @@ class TicketRepo {
           where: 'ticket_item_id = ?', whereArgs: [it['id']]);
     }
     await db.delete('invoices', where: 'ticket_id = ?', whereArgs: [id]);
-    await db
-        .delete('ticket_items', where: 'ticket_id = ?', whereArgs: [id]);
+    await db.delete('ticket_items', where: 'ticket_id = ?', whereArgs: [id]);
     await db.delete('payments', where: 'ticket_id = ?', whereArgs: [id]);
-    await db.delete('ticket_status_log',
-        where: 'ticket_id = ?', whereArgs: [id]);
+    await db
+        .delete('ticket_status_log', where: 'ticket_id = ?', whereArgs: [id]);
     await db.delete('tickets', where: 'id = ?', whereArgs: [id]);
   }
 
@@ -272,8 +270,7 @@ class TicketRepo {
   }
 
   /// واگذاری بدون تغییر وضعیت — پذیرش‌کننده کار را به شخص خاص می‌سپارد (بند ۸)
-  static Future<void> assign(
-      int ticketId, int assignTo, int byUserId) async {
+  static Future<void> assign(int ticketId, int assignTo, int byUserId) async {
     final t = await byId(ticketId);
     if (t == null) return;
     t.assignedTo = assignTo;
@@ -335,22 +332,26 @@ class TicketRepo {
       WHERE u.role != ?
       ORDER BY u.id ASC
     ''', [
-      fromIso, toIso,
-      fromIso, toIso,
-      fromIso, toIso,
-      fromIso, toIso,
-      fromIso, toIso,
+      fromIso,
+      toIso,
+      fromIso,
+      toIso,
+      fromIso,
+      toIso,
+      fromIso,
+      toIso,
+      fromIso,
+      toIso,
       kRoleCreator,
     ]);
-    final total = rows.fold<int>(
-        0, (s, r) => s + ((r['collected'] ?? 0) as int));
+    final total =
+        rows.fold<int>(0, (s, r) => s + ((r['collected'] ?? 0) as int));
     return [
       for (final r in rows)
         {
           ...r,
-          'share': total > 0
-              ? (((r['collected'] ?? 0) as int) * 100 / total)
-              : 0.0,
+          'share':
+              total > 0 ? (((r['collected'] ?? 0) as int) * 100 / total) : 0.0,
         }
     ];
   }
@@ -361,39 +362,44 @@ class UserRepo {
   /// فهرست کاربران — بدون هش رمز
   static Future<List<Map<String, Object?>>> list() async {
     final db = await Db.instance();
-    return db.query('users', columns: [
-      'id',
-      'username',
-      'display_name',
-      'role',
-      'is_active',
-      'tags',
-      'created_at',
-      'updated_at',
-    ], orderBy: 'id ASC');
+    return db.query('users',
+        columns: [
+          'id',
+          'username',
+          'display_name',
+          'role',
+          'is_active',
+          'tags',
+          'created_at',
+          'updated_at',
+        ],
+        orderBy: 'id ASC');
   }
 
   /// v3.6.5 (آیتم ۲) — ثبت برچسب‌های کاربر/همکار (متن جدا با «،»)
   static Future<void> setTags(int id, List<String> tags) async {
     final db = await Db.instance();
-    await db.update('users', {
-      'tags': tags.join('، '),
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [id]);
+    await db.update(
+        'users',
+        {
+          'tags': tags.join('، '),
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [id]);
   }
 
   static Future<Map<String, Object?>?> byUsernameRow(String username) async {
     final db = await Db.instance();
     final rows = await db.query('users',
-        where: 'username = ?',
-        whereArgs: [username.trim()],
-        limit: 1);
+        where: 'username = ?', whereArgs: [username.trim()], limit: 1);
     return rows.isEmpty ? null : rows.first;
   }
 
   static Future<AuthUser?> byId(int id) async {
     final db = await Db.instance();
-    final rows = await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows =
+        await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return null;
     final r = rows.first;
     return AuthUser(
@@ -439,8 +445,7 @@ class UserRepo {
       return (null, 'این نام کاربری قبلاً ثبت شده است');
     }
     if (role == kRoleAdmin && actor != null && !actor.isAdmin) {
-      await AuditRepo.log(
-          'rbac_escalation_blocked',
+      await AuditRepo.log('rbac_escalation_blocked',
           'ایجاد اکانت مدیر توسط غیرمدیر (${actor.username}) رد شد — RBAC-002');
       return (null, 'ایجاد اکانت مدیر فقط توسط مدیر مجاز است');
     }
@@ -472,7 +477,8 @@ class UserRepo {
       required bool isActive,
       required AuthUser? actor}) async {
     final db = await Db.instance();
-    final rows = await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows =
+        await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return 'کاربر یافت نشد';
     if ((rows.first['role'] ?? '') == kRoleCreator) {
       return 'اکانت سازنده قابل ویرایش نیست';
@@ -482,28 +488,34 @@ class UserRepo {
     }
     final existingRole = (rows.first['role'] ?? kRoleUser) as String;
     if (actor != null && actor.id == id && role != existingRole) {
-      await AuditRepo.log(
-          'rbac_escalation_blocked',
+      await AuditRepo.log('rbac_escalation_blocked',
           'تغییر نقش اکانت خود توسط ${actor.username} رد شد — RBAC-002');
       return 'تغییر نقش اکانت خودتان مجاز نیست';
     }
-    await db.update('users', {
-      'display_name': displayName.trim(),
-      'role': role,
-      'is_active': isActive ? 1 : 0,
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [id]);
+    await db.update(
+        'users',
+        {
+          'display_name': displayName.trim(),
+          'role': role,
+          'is_active': isActive ? 1 : 0,
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [id]);
     await AuditRepo.log('user_update', 'ویرایش کاربر #$id');
     return null;
   }
 
   /// تغییر نام کاربری — بند ۸: مدیر باید بتواند نام کاربری خودش را عوض کند
   static Future<String?> setUsername(
-      {required int id, required String username, required AuthUser? actor}) async {
+      {required int id,
+      required String username,
+      required AuthUser? actor}) async {
     final u = username.trim();
     if (u.isEmpty) return 'نام کاربری الزامی است';
     final db = await Db.instance();
-    final rows = await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows =
+        await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return 'کاربر یافت نشد';
     if ((rows.first['role'] ?? '') == kRoleCreator) {
       return 'نام کاربری اکانت سازنده قابل تغییر نیست';
@@ -512,12 +524,16 @@ class UserRepo {
     if (clash != null && (clash['id'] as int) != id) {
       return 'این نام کاربری قبلاً ثبت شده است';
     }
-    await db.update('users', {
-      'username': u,
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [id]);
-    await AuditRepo.log(
-        'user_rename', 'تغییر نام کاربری #$id به «$u» — توسط ${actor?.username ?? '-'}');
+    await db.update(
+        'users',
+        {
+          'username': u,
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [id]);
+    await AuditRepo.log('user_rename',
+        'تغییر نام کاربری #$id به «$u» — توسط ${actor?.username ?? '-'}');
     return null;
   }
 
@@ -526,18 +542,23 @@ class UserRepo {
       {required int id, required String password}) async {
     if (password.length < 4) return 'رمز عبور حداقل ۴ نویسه باشد';
     final db = await Db.instance();
-    final rows = await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows =
+        await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return 'کاربر یافت نشد';
     if ((rows.first['role'] ?? '') == kRoleCreator) {
       return 'رمز اکانت سازنده قابل تغییر نیست';
     }
     final salt = AuthService.randomSalt();
-    await db.update('users', {
-      'salt': salt,
-      // v2.5.1 — هاردنینگ: PBKDF2 برای تغییر رمز
-      'password_hash': AuthService.strongHash(salt, password),
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [id]);
+    await db.update(
+        'users',
+        {
+          'salt': salt,
+          // v2.5.1 — هاردنینگ: PBKDF2 برای تغییر رمز
+          'password_hash': AuthService.strongHash(salt, password),
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [id]);
     await AuditRepo.log('user_password', 'تغییر رمز کاربر #$id');
     return null;
   }
@@ -545,7 +566,8 @@ class UserRepo {
   /// حذف کاربر — سازنده هرگز حذف نمی‌شود (قاعده ۱۲)
   static Future<String?> delete(int id, {AuthUser? actor}) async {
     final db = await Db.instance();
-    final rows = await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows =
+        await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return 'کاربر یافت نشد';
     if ((rows.first['role'] ?? '') == kRoleCreator) {
       return 'اکانت سازنده قابل حذف نیست';
@@ -568,10 +590,10 @@ class UserRepo {
 
   static Future<void> setPerms(int userId, List<String> keys) async {
     final db = await Db.instance();
-    await db.delete('user_permissions', where: 'user_id = ?', whereArgs: [userId]);
+    await db
+        .delete('user_permissions', where: 'user_id = ?', whereArgs: [userId]);
     for (final k in keys) {
-      await db
-          .insert('user_permissions', {'user_id': userId, 'perm_key': k});
+      await db.insert('user_permissions', {'user_id': userId, 'perm_key': k});
     }
     await AuditRepo.log('user_perms',
         'دسترسی‌های کاربر #$userId به‌روزرسانی شد (${keys.length} کلید)');
@@ -584,9 +606,12 @@ class TicketItemRepo {
     return db.insert('ticket_items', i.toMap());
   }
 
-  static Future<List<TicketItem>> byTicket(int ticketId) async {
-    final db = await Db.instance();
-    final rows = await db.query('ticket_items',
+  static Future<List<TicketItem>> byTicket(int ticketId,
+      [DatabaseExecutor? db]) async {
+    // PKG-P1 (3.8.1) — پذیرش Executor: اجرای خواندن اقلام «درون» تراکنش صدور
+    // فاکتور، نه روی اتصال مستقل (قاتل اتمیک بودن)
+    final conn = db ?? await Db.instance();
+    final rows = await conn.query('ticket_items',
         where: 'ticket_id = ?', whereArgs: [ticketId], orderBy: 'id ASC');
     return rows.map(TicketItem.fromMap).toList();
   }
@@ -594,8 +619,8 @@ class TicketItemRepo {
   static Future<void> update(TicketItem i) async {
     // v0.12.5 — ویرایش قلم ثبت‌شده (اصلاح اشتباه)
     final db = await Db.instance();
-    await db.update('ticket_items', i.toMap(),
-        where: 'id = ?', whereArgs: [i.id]);
+    await db
+        .update('ticket_items', i.toMap(), where: 'id = ?', whereArgs: [i.id]);
   }
 
   static Future<void> delete(int id) async {
@@ -605,8 +630,8 @@ class TicketItemRepo {
     // نمی‌خورد (سکوت کامل). برگشت با همان قرارداد ترمیم بند ۲۱:
     // حذف نرم حرکت خروج مرجع + افزایش parts.qty — کارتکس/موجودی هم‌خوان
     // می‌مانند و ترمیم خودکار دوباره برنمی‌گرداند (بدون دوباره‌شماری).
-    final rows =
-        await db.query('ticket_items', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows = await db.query('ticket_items',
+        where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) return;
     final item = rows.first;
     final partId = item['part_id'] as int?;
@@ -638,7 +663,7 @@ class TicketItemRepo {
       await AuditRepo.log(
           'item_delete_stock',
           'حذف قلم قطعه‌دار «$itemName» سفارش #$ticketId — $qty عدد به انبار '
-          '#$stockReturned برگشت خورد (حذف نرم حرکت خروج — PROD-002)');
+              '#$stockReturned برگشت خورد (حذف نرم حرکت خروج — PROD-002)');
     }
   }
 
@@ -716,9 +741,10 @@ class PaymentRepo {
     return rows.map(Payment.fromMap).toList();
   }
 
-  static Future<int> paidSum(int ticketId) async {
-    final db = await Db.instance();
-    final rows = await db.rawQuery(
+  static Future<int> paidSum(int ticketId, [DatabaseExecutor? db]) async {
+    // PKG-P1 (3.8.1) — پذیرش Executor: خواندن پرداخت‌ها داخل تراکنش صدور فاکتور
+    final conn = db ?? await Db.instance();
+    final rows = await conn.rawQuery(
         'SELECT COALESCE(SUM(amount), 0) AS s FROM payments WHERE ticket_id = ?',
         [ticketId]);
     return (rows.first['s'] ?? 0) as int;
@@ -756,10 +782,12 @@ class ReminderRepo {
         where: 'id = ?', whereArgs: [id]);
   }
 
-  static Future<Reminder?> forTicket(int ticketId, {String type = 'delivery'}) async {
+  static Future<Reminder?> forTicket(int ticketId,
+      {String type = 'delivery'}) async {
     final db = await Db.instance();
     final rows = await db.query('reminders',
-        where: 'ticket_id = ? AND type = ?', whereArgs: [ticketId, type],
+        where: 'ticket_id = ? AND type = ?',
+        whereArgs: [ticketId, type],
         limit: 1);
     return rows.isEmpty ? null : Reminder.fromMap(rows.first);
   }
@@ -799,24 +827,29 @@ class WarrantyAdjustRepo {
         userId: userId == 0 ? null : userId,
       ).toMap(),
     );
-    final target = itemId == null ? 'سفارش #$ticketId' : 'سفارش #$ticketId قلم #$itemId';
+    final target =
+        itemId == null ? 'سفارش #$ticketId' : 'سفارش #$ticketId قلم #$itemId';
     final actFa = action == 'void'
         ? 'ابطال کامل'
         : action == 'extend'
             ? 'افزایش مدت'
             : 'کاهش مدت';
-    await AuditRepo.log('warranty_adjust',
+    await AuditRepo.log(
+        'warranty_adjust',
         '$actFa گارانتی $target: ${shamsiDate(oldEnd)} ← ${shamsiDate(newEnd)}'
-        '${reason.isEmpty ? '' : ' — دلیل: $reason'} — کاربر #$userId');
+            '${reason.isEmpty ? '' : ' — دلیل: $reason'} — کاربر #$userId');
     return id;
   }
 
   /// آخرین تنظیم حاکم برای گارانتی سطح سفارش یا یک قلم خاص
-  static Future<WarrantyAdjust?> latestFor({required int ticketId, int? itemId}) async {
+  static Future<WarrantyAdjust?> latestFor(
+      {required int ticketId, int? itemId}) async {
     final db = await Db.instance();
     final rows = await db.query(
       'warranty_adjusts',
-      where: itemId == null ? 'ticket_id = ? AND item_id IS NULL' : 'ticket_id = ? AND item_id = ?',
+      where: itemId == null
+          ? 'ticket_id = ? AND item_id IS NULL'
+          : 'ticket_id = ? AND item_id = ?',
       whereArgs: itemId == null ? [ticketId] : [ticketId, itemId],
       orderBy: 'id DESC',
       limit: 1,
@@ -855,23 +888,26 @@ class LicenseRepo {
   static Future<void> save(LicenseState s) async {
     final db = await Db.instance();
     // UPSERT — رکورد ممکن است در نصب تازه هنوز ساخته نشده باشد
-    await db.insert('license_state', {
-      'id': 1,
-      'install_count': s.installCount,
-      'fingerprint': s.fingerprint,
-      'consented_at': s.consentedAt,
-      'user_email': s.userEmail,
-      'buyer_name': s.buyerName,
-      'report_status': s.reportStatus,
-      'report_sent_at': s.reportSentAt,
-      'last_report_error': s.lastReportError,
-      'hardware_report': s.hardwareReport,
-      'first_run_at': s.firstRunAt,
-      'activation_code': s.activationCode,
-      'activation_expiry': s.activationExpiry,
-      'activated_at': s.activatedAt,
-      'last_seen_date': s.lastSeenDate,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
+    await db.insert(
+        'license_state',
+        {
+          'id': 1,
+          'install_count': s.installCount,
+          'fingerprint': s.fingerprint,
+          'consented_at': s.consentedAt,
+          'user_email': s.userEmail,
+          'buyer_name': s.buyerName,
+          'report_status': s.reportStatus,
+          'report_sent_at': s.reportSentAt,
+          'last_report_error': s.lastReportError,
+          'hardware_report': s.hardwareReport,
+          'first_run_at': s.firstRunAt,
+          'activation_code': s.activationCode,
+          'activation_expiry': s.activationExpiry,
+          'activated_at': s.activatedAt,
+          'last_seen_date': s.lastSeenDate,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace);
   }
 }
 
@@ -889,24 +925,35 @@ class InvoiceRepo {
   }
 
   /// شماره استاندارد — YYYYMMDD-#### (بند ۱۲)
-  static Future<String> nextNumber(String kind) async {
-    final db = await Db.instance();
+  /// PKG-P1 (3.8.1) — پذیرش Executor: تولید شماره در محدوده تراکنش صدور،
+  /// تا دو درخواست هم‌زمان هرگز شماره تکراری نگیرند.
+  /// نکته قفل: خواندن تنظیمات هم «درون» همان Executor انجام می‌شود؛
+  /// استفاده از Db.instance() داخل تراکنش = قفل مرگبار (قاتل قفل).
+  static Future<String> nextNumber(String kind, [DatabaseExecutor? db]) async {
+    final conn = db ?? await Db.instance();
     final now = DateTime.now();
     final jd = j.Jalali.fromDateTime(now);
     final datePrefix =
         '${jd.year}${jd.month.toString().padLeft(2, '0')}${jd.day.toString().padLeft(2, '0')}';
     final settingKey = kind == kindPre ? 'pre_invoice_start' : 'invoice_start';
-    final start = int.tryParse(
-            await SettingsRepo.get(settingKey, '1')) ??
-        1;
-    final rows = await db.query('invoices',
+    final settingRows = await conn.query('settings',
+        columns: ['value'],
+        where: 'key = ?',
+        whereArgs: [settingKey],
+        limit: 1);
+    final start = settingRows.isEmpty
+        ? 1
+        : (int.tryParse('${settingRows.first['value'] ?? '1'}') ?? 1);
+    final rows = await conn.query('invoices',
         columns: ['number'],
         where: 'number LIKE ? AND kind = ?',
         whereArgs: ['$datePrefix-%', kind]);
     final maxSeq = rows.fold<int>(0, (mx, r) {
       final n = (r['number'] ?? '') as String;
       final seqPart = n.split('-').last;
-      return mx < (int.tryParse(seqPart) ?? 0) ? (int.tryParse(seqPart) ?? 0) : mx;
+      return mx < (int.tryParse(seqPart) ?? 0)
+          ? (int.tryParse(seqPart) ?? 0)
+          : mx;
     });
     final seq = start > maxSeq ? start : maxSeq + 1;
     return '$datePrefix-${seq.toString().padLeft(4, '0')}';
@@ -915,6 +962,12 @@ class InvoiceRepo {
   /// ساخت فاکتور از سفارش — پیش‌فاکتور یا قطعی
   /// فاز ۵b (بند ۱۲): پارامترهای اختیاری هزینه/تخفیف/خسارت + کاربر خسارت‌زننده
   /// و یادداشت سود — برای فاکتور قطعی از دیالوگ «صدور سند» پر می‌شود.
+  ///
+  /// PKG-P1 (3.8.1) — اتمیک‌سازی کامل: خواندن اقلام، محاسبه جمع، خواندن
+  /// پرداخت‌ها، یافتن فاکتور موجود، تولید شماره یکتا، درج/به‌روزرسانی،
+  /// محاسبه مانده و همگام‌سازی دفتر حساب — همه در «یک» تراکنش SQLite.
+  /// قیدهای مالی: kind فقط pre/final، تخفیف و مبلغ منفی ممنوع، قلم خسارت
+  /// اطلاعاتی از جمع فروش کنار، مانده با فرمول remainingOf (برگشت از فروش).
   static Future<int> createFromTicket({
     required Ticket ticket,
     required String kind,
@@ -925,100 +978,145 @@ class InvoiceRepo {
     int? damageUserId,
     String? profitNote,
   }) async {
+    if (kind != kindPre && kind != kindFinal) {
+      throw ArgumentError.value(
+          kind, 'kind', 'نوع فاکتور فقط pre یا final است');
+    }
+    if (discount < 0) {
+      throw ArgumentError.value(discount, 'discount', 'تخفیف منفی مجاز نیست');
+    }
+    if (ticket.id == null || ticket.id! <= 0) {
+      throw ArgumentError.value(ticket.id, 'ticket.id', 'سفارش ذخیره‌نشده');
+    }
     final db = await Db.instance();
-    final items = await TicketItemRepo.byTicket(ticket.id!);
-    // قلم «خسارت» اطلاعاتی است و در جمع حساب نمی‌شود (بند ۱۰.۶۹)
-    final sum = items
-        .where((i) => i.countsInTotal)
-        .fold<int>(0, (s, i) => s + i.price * i.qty);
-    final total = sum > 0 ? sum : ticket.estimateAmount;
-    final paid = await PaymentRepo.paidSum(ticket.id!);
-    final existing = await db.query('invoices',
-        where: 'ticket_id = ? AND kind = ?',
-        whereArgs: [ticket.id!, kind],
-        limit: 1);
-    if (existing.isNotEmpty) {
-      // فاز ۵ — سند موجود به‌روز می‌شود (جمع/پرداخت/مانده) نه تکراری
-      final id = existing.first['id'] as int;
-      final disc = discount > 0 ? discount : (existing.first['discount'] ?? 0) as int;
-      final upd = <String, Object?>{
-        'total': total,
-        // نسخه ۲.۵.۱ — رفع باگ حسابداری: تخفیفِ پاس‌شده در شاخه به‌روزرسانی
-        // فقط برای محاسبه مانده به‌کار می‌رفت و هرگز در سند ذخیره نمی‌شد؛
-        // نتیجه: پیش‌فاکتورِ موجود تخفیف را نشان نمی‌داد و مبلغ نهایی غلط بود
-        'discount': disc,
-        'paid': paid,
-        // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
-        'remaining': InvoiceRepo.remainingOf(
-            total: total,
-            discount: disc,
-            paid: paid,
-            returned: ((existing.first['returned'] ?? 0) as num).toInt(),
-            refunded: ((existing.first['refunded'] ?? 0) as num).toInt()),
-      };
-      if (cost != null) upd['cost'] = cost;
-      if (damage != null) {
-        upd['damage'] = damage;
-        if (damageUserId != null) upd['damage_user'] = damageUserId;
+    int createdOrUpdatedInvoiceId = 0;
+    String auditNumber = '';
+    String auditKindLabel = '';
+    await db.transaction((txn) async {
+      // ۱) اعتبارسنجی سفارش + خواندن اقلام داخل تراکنش
+      final trows = await txn.query('tickets',
+          columns: ['id', 'estimate_amount'],
+          where: 'id = ?',
+          whereArgs: [ticket.id!],
+          limit: 1);
+      if (trows.isEmpty) {
+        throw StateError('سفارش #${ticket.id} برای صدور فاکتور یافت نشد');
       }
-      if (profitNote != null && profitNote.isNotEmpty) {
-        upd['profit_note'] = profitNote;
+      final items = await TicketItemRepo.byTicket(ticket.id!, txn);
+      // قلم «خسارت» اطلاعاتی است و در جمع حساب نمی‌شود (بند ۱۰.۶۹)
+      final sum = items
+          .where((i) => i.countsInTotal)
+          .fold<int>(0, (s, i) => s + i.price * i.qty);
+      final total = sum > 0 ? sum : ticket.estimateAmount;
+      if (total < 0) {
+        throw StateError('مبلغ کل فاکتور منفی مجاز نیست (جمع اقلام: $sum)');
       }
-      upd['updated_at'] = DateTime.now().toIso8601String();
-      await db.update('invoices', upd, where: 'id = ?', whereArgs: [id]);
-      // v3.5 (BUG-01) — sync بدهکاری دفتر حساب با مبلغ جدید فاکتور قطعی
-      // FIN-009 (v3.6.1) — بدهکاری = خالص (کل − تخفیف) — دفتر با فاکتور سازگار
-      if (kind == 'final') {
-        await _syncSaleLedger(
+      // ۲) پرداخت‌های سفارش داخل همان تراکنش
+      final paid = await PaymentRepo.paidSum(ticket.id!, txn);
+      // ۳) فاکتور موجود برای همین سفارش + همین نوع
+      final existing = await txn.query('invoices',
+          where: 'ticket_id = ? AND kind = ?',
+          whereArgs: [ticket.id!, kind],
+          limit: 1);
+      if (existing.isNotEmpty) {
+        // فاز ۵ — سند موجود به‌روز می‌شود (جمع/پرداخت/مانده) نه تکراری
+        final id = existing.first['id'] as int;
+        final disc =
+            discount > 0 ? discount : (existing.first['discount'] ?? 0) as int;
+        final upd = <String, Object?>{
+          'total': total,
+          // نسخه ۲.۵.۱ — رفع باگ حسابداری: تخفیفِ پاس‌شده در شاخه به‌روزرسانی
+          // فقط برای محاسبه مانده به‌کار می‌رفت و هرگز در سند ذخیره نمی‌شد؛
+          // نتیجه: پیش‌فاکتورِ موجود تخفیف را نشان نمی‌داد و مبلغ نهایی غلط بود
+          'discount': disc,
+          'paid': paid,
+          // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
+          'remaining': InvoiceRepo.remainingOf(
+              total: total,
+              discount: disc,
+              paid: paid,
+              returned: ((existing.first['returned'] ?? 0) as num).toInt(),
+              refunded: ((existing.first['refunded'] ?? 0) as num).toInt()),
+        };
+        if (cost != null) upd['cost'] = cost;
+        if (damage != null) {
+          upd['damage'] = damage;
+          if (damageUserId != null) upd['damage_user'] = damageUserId;
+        }
+        if (profitNote != null && profitNote.isNotEmpty) {
+          upd['profit_note'] = profitNote;
+        }
+        upd['updated_at'] = DateTime.now().toIso8601String();
+        await txn.update('invoices', upd, where: 'id = ?', whereArgs: [id]);
+        // v3.5 (BUG-01) — sync بدهکاری دفتر حساب با مبلغ جدید فاکتور قطعی
+        // FIN-009 (v3.6.1) — بدهکاری = خالص (کل − تخفیف) — دفتر با فاکتور سازگار
+        if (kind == kindFinal) {
+          await InvoiceRepo._syncSaleLedger(
+            txn: txn,
             invoiceId: id,
             ticketId: ticket.id!,
             customerId: ticket.customerId,
-            customerName: await _customerNameOf(ticket.customerId),
-            netAmount: total - disc);
+            customerName:
+                await InvoiceRepo._customerNameOf(ticket.customerId, txn),
+            netAmount: total - disc,
+          );
+        }
+        createdOrUpdatedInvoiceId = id;
+        auditNumber = '${existing.first['number'] ?? ''}';
+      } else {
+        // ۴) تولید شماره یکتا در محدوده تراکنش + درج
+        final number = await nextNumber(kind, txn);
+        final id = await txn.insert('invoices', {
+          'ticket_id': ticket.id!,
+          'number': number,
+          'total': total,
+          'discount': discount,
+          'paid': paid,
+          'remaining': (total - discount) - paid,
+          'issued_at': DateTime.now().toIso8601String(),
+          'pdf_path': '',
+          'kind': kind,
+          'status': 'active',
+          'cancelled_at': '',
+          'cancel_reason': '',
+          'note': note,
+          'cost': cost ?? 0,
+          'damage': damage ?? 0,
+          if (damageUserId != null) 'damage_user': damageUserId,
+          'profit_note': profitNote ?? '',
+          'updated_at': DateTime.now().toIso8601String(),
+        });
+        // v3.5 (BUG-01) — بدهکاریِ فروش قطعی به دفتر حساب مشتری پست می‌شود
+        // FIN-009 (v3.6.1) — بدهکاری = خالص (کل − تخفیف)
+        if (kind == kindFinal) {
+          await InvoiceRepo._syncSaleLedger(
+            txn: txn,
+            invoiceId: id,
+            ticketId: ticket.id!,
+            customerId: ticket.customerId,
+            customerName:
+                await InvoiceRepo._customerNameOf(ticket.customerId, txn),
+            netAmount: total - discount,
+          );
+        }
+        createdOrUpdatedInvoiceId = id;
+        auditNumber = number;
       }
-      return id;
-    }
-    final number = await nextNumber(kind);
-    final id = await db.insert('invoices', {
-      'ticket_id': ticket.id!,
-      'number': number,
-      'total': total,
-      'discount': discount,
-      'paid': paid,
-      'remaining': (total - discount) - paid,
-      'issued_at': DateTime.now().toIso8601String(),
-      'pdf_path': '',
-      'kind': kind,
-      'status': 'active',
-      'cancelled_at': '',
-      'cancel_reason': '',
-      'note': note,
-      'cost': cost ?? 0,
-      'damage': damage ?? 0,
-      if (damageUserId != null) 'damage_user': damageUserId,
-      'profit_note': profitNote ?? '',
-      'updated_at': DateTime.now().toIso8601String(),
+      auditKindLabel = kind == kindPre ? 'پیش‌فاکتور' : 'فاکتور';
     });
-    // v3.5 (BUG-01) — بدهکاریِ فروش قطعی به دفتر حساب مشتری پست می‌شود
-    // FIN-009 (v3.6.1) — بدهکاری = خالص (کل − تخفیف)
-    if (kind == 'final') {
-      await _syncSaleLedger(
-          invoiceId: id,
-          ticketId: ticket.id!,
-          customerId: ticket.customerId,
-          customerName: await _customerNameOf(ticket.customerId),
-          netAmount: total - discount);
-    }
+    // فقط پس از Commit موفق — رویداد حسابرسی خارج از تراکنش (قاعده پروژه)
     await AuditRepo.log('invoice_create',
-        'ساخت ${kind == kindPre ? 'پیش‌فاکتور' : 'فاکتور'} $number برای سفارش #${ticket.id}');
-    return id;
+        '$auditKindLabel $auditNumber برای سفارش #${ticket.id} ثبت شد (تراکنش اتمیک PKG-P1)');
+    return createdOrUpdatedInvoiceId;
   }
 
   /// v3.5 — نام مشتری برای ردیف دفتر حساب
-  static Future<String> _customerNameOf(int? customerId) async {
+  /// PKG-P1 (3.8.1) — پذیرش Executor برای اجرای درون تراکنش
+  static Future<String> _customerNameOf(int? customerId,
+      [DatabaseExecutor? db]) async {
     if (customerId == null || customerId == 0) return '';
-    final db = await Db.instance();
-    final r = await db.query('customers',
+    final conn = db ?? await Db.instance();
+    final r = await conn.query('customers',
         columns: ['name'], where: 'id=?', whereArgs: [customerId], limit: 1);
     return r.isNotEmpty ? '${r.first['name'] ?? ''}' : '';
   }
@@ -1033,15 +1131,17 @@ class InvoiceRepo {
   /// v3.5 (BUG-01) — سیم‌کشی دفتر حساب: بدهکاریِ فاکتور فروش قطعی به ledger پست می‌شود
   /// (قبلا postSaleInvoice مرده بود و مشتری بدهکارِ واقعی «طلبکار» دیده می‌شد).
   /// ایده‌مپوتنت: ردیف ref_kind='sale' برای همین فاکتور موجود است؟ فقط مبلغ sync می‌شود.
+  /// PKG-P1 (3.8.1) — پذیرش Executor: اگر txn داده شود همگام‌سازی «درون»
+  /// تراکنش صدور انجام می‌شود؛ بدون txn، مسیر مستقل قبلی (پس از تراکنش).
   static Future<void> _syncSaleLedger({
+    DatabaseExecutor? txn,
     required int invoiceId,
     required int ticketId,
     required int? customerId,
     required String customerName,
     required int netAmount, // FIN-009 — بدهکاری = خالص (کل − تخفیف)
   }) async {
-    // v3.5 — dedup داخل خود postSaleInvoice است (تک‌منبع)؛ مستقیم صدا زده می‌شود
-    await AccountingService.postSaleInvoice(
+    final args = (
       customerId: customerId,
       customerName: customerName,
       netAmount: netAmount,
@@ -1049,6 +1149,23 @@ class InvoiceRepo {
       ticketId: ticketId,
       invoiceId: invoiceId,
     );
+    if (txn != null) {
+      await AccountingService.postSaleInvoiceInside(txn,
+          customerId: args.customerId,
+          customerName: args.customerName,
+          netAmount: args.netAmount,
+          date: args.date,
+          ticketId: args.ticketId,
+          invoiceId: args.invoiceId);
+    } else {
+      await AccountingService.postSaleInvoice(
+          customerId: args.customerId,
+          customerName: args.customerName,
+          netAmount: args.netAmount,
+          date: args.date,
+          ticketId: args.ticketId,
+          invoiceId: args.invoiceId);
+    }
   }
 
   /// FIN-009 (v3.6.1) — مشتریِ سفارش برای sync دفتر پس از تغییر تخفیف
@@ -1056,7 +1173,10 @@ class InvoiceRepo {
     if (ticketId <= 0) return null;
     final db = await Db.instance();
     final r = await db.query('tickets',
-        columns: ['customer_id'], where: 'id=?', whereArgs: [ticketId], limit: 1);
+        columns: ['customer_id'],
+        where: 'id=?',
+        whereArgs: [ticketId],
+        limit: 1);
     return r.isEmpty ? null : (r.first['customer_id'] as int?);
   }
 
@@ -1108,26 +1228,31 @@ class InvoiceRepo {
     final oldCost = (r['cost'] ?? 0) as int;
     final oldDiscount = (r['discount'] ?? 0) as int;
     final oldDamage = (r['damage'] ?? 0) as int;
-    await db.update('invoices', {
-      'cost': cost,
-      'discount': discount,
-      'damage': damage,
-      if (damageUserId != null) 'damage_user': damageUserId,
-      'profit_note': profitNote,
-      // نسخه ۴ — مانده با فرمول فاز ۲ (برگشت از فروش لحاظ می‌شود) —
-      // قبلاً فرمول قدیم برگشتی/وجه برگشتی را از مانده پاک می‌کرد
-      'remaining': remainingOf(
-        total: total,
-        discount: discount,
-        paid: paid,
-        returned: ((r['returned'] ?? 0) as num).toInt(),
-        refunded: ((r['refunded'] ?? 0) as num).toInt(),
-      ),
-      'updated_at': DateTime.now().toIso8601String(),
-    }, where: 'id = ?', whereArgs: [id]);
-    await AuditRepo.log('invoice_cost_edit',
+    await db.update(
+        'invoices',
+        {
+          'cost': cost,
+          'discount': discount,
+          'damage': damage,
+          if (damageUserId != null) 'damage_user': damageUserId,
+          'profit_note': profitNote,
+          // نسخه ۴ — مانده با فرمول فاز ۲ (برگشت از فروش لحاظ می‌شود) —
+          // قبلاً فرمول قدیم برگشتی/وجه برگشتی را از مانده پاک می‌کرد
+          'remaining': remainingOf(
+            total: total,
+            discount: discount,
+            paid: paid,
+            returned: ((r['returned'] ?? 0) as num).toInt(),
+            refunded: ((r['refunded'] ?? 0) as num).toInt(),
+          ),
+          'updated_at': DateTime.now().toIso8601String(),
+        },
+        where: 'id = ?',
+        whereArgs: [id]);
+    await AuditRepo.log(
+        'invoice_cost_edit',
         'فاکتور #$id — قبلی: هزینه $oldCost، تخفیف $oldDiscount، خسارت $oldDamage / '
-        'جدید: هزینه $cost، تخفیف $discount، خسارت $damage — کاربر #$userId');
+            'جدید: هزینه $cost، تخفیف $discount، خسارت $damage — کاربر #$userId');
   }
 
   /// فقط فاکتورهای فعال (غیر ابطالی) به‌ازای هر سفارش — بند ۲۳:
@@ -1143,12 +1268,14 @@ class InvoiceRepo {
   static Future<void> cancel(int id, String reason, {int userId = 0}) async {
     // v3.5 (BUG-09) — ابطال فاکتور فروش باید گردش خروج انبار را وارون کند
     final db0 = await Db.instance();
-    final inv0 = await db0.query('invoices', where: 'id=?', whereArgs: [id], limit: 1);
+    final inv0 =
+        await db0.query('invoices', where: 'id=?', whereArgs: [id], limit: 1);
     if (inv0.isNotEmpty) {
       final tid = inv0.first['ticket_id'] as int?;
       if (tid != null) {
         final moves = await db0.query('inventory_moves',
-            where: "kind='out' AND ref_kind='sale' AND ref_id=?", whereArgs: [tid]);
+            where: "kind='out' AND ref_kind='sale' AND ref_id=?",
+            whereArgs: [tid]);
         final touched = <int>{};
         for (final mv in moves) {
           final m = Map<String, Object?>.from(mv)..remove('id');
@@ -1183,11 +1310,15 @@ class InvoiceRepo {
       });
     }
     final db = await Db.instance();
-    await db.update('invoices', {
-      'status': 'cancelled',
-      'cancelled_at': DateTime.now().toIso8601String(),
-      'cancel_reason': reason,
-    }, where: 'id = ?', whereArgs: [id]);
+    await db.update(
+        'invoices',
+        {
+          'status': 'cancelled',
+          'cancelled_at': DateTime.now().toIso8601String(),
+          'cancel_reason': reason,
+        },
+        where: 'id = ?',
+        whereArgs: [id]);
     await AuditRepo.log('invoice_cancel',
         'ابطال فاکتور #$id با دلیل: $reason — کاربر #$userId');
   }
@@ -1197,11 +1328,26 @@ class InvoiceRepo {
   /// «آماده تحویل» با لاگ حسابرسی
   static Future<void> convertToPre(int id, {int userId = 0}) async {
     final db = await Db.instance();
-    final rows = await db.query('invoices', where: 'id = ?', whereArgs: [id], limit: 1);
+    final rows =
+        await db.query('invoices', where: 'id = ?', whereArgs: [id], limit: 1);
     if (rows.isEmpty) throw Exception('سند یافت نشد');
     final inv = rows.first;
     final ticketId = inv['ticket_id'] as int;
-    await db.update('invoices', {'kind': kindPre, 'updated_at': DateTime.now().toIso8601String()},
+    // PKG-P1 (3.8.1) — تبدیل به پیش‌فاکتور نباید با پیش‌فاکتور فعالِ همان
+    // سفارش تزاحم یکتایی (ticket_id, kind) بسازد
+    if ((inv['kind'] ?? '') != kindPre) {
+      final dup = await db.query('invoices',
+          where:
+              "ticket_id = ? AND kind = ? AND id != ? AND COALESCE(status, '') != 'cancelled'",
+          whereArgs: [ticketId, kindPre, id],
+          limit: 1);
+      if (dup.isNotEmpty) {
+        throw StateError(
+            'پیش‌فاکتور فعال #${dup.first['id']} برای این سفارش موجود است — انتقال مجاز نیست');
+      }
+    }
+    await db.update('invoices',
+        {'kind': kindPre, 'updated_at': DateTime.now().toIso8601String()},
         where: 'id = ?', whereArgs: [id]);
     await TicketRepo.changeStatus(ticketId, 'ready',
         userId: userId, reason: 'انتقال فاکتور به پیش‌فاکتور');
@@ -1209,14 +1355,44 @@ class InvoiceRepo {
         'فاکتور #$id سفارش #$ticketId به پیش‌فاکتور منتقل شد — کاربر #$userId');
   }
 
+  /// بازگردانی از ابطال — برای اشتباه ابطال
+  /// v2.2 (مورد ۱۰) — انتقال سند قطعی به پیش‌فاکتور + برگشت سفارش به
+  /// «آماده تحویل» با لاگ حسابرسی
+  /// PKG-P1 (3.8.1) — برگشت null = موفق؛ پیام خطا = رد عملیات (قرارداد deleteFully)
   static Future<void> restore(int id, {int userId = 0}) async {
     final db = await Db.instance();
-    await db.update('invoices', {
-      'status': 'active',
-      'cancelled_at': '',
-      'cancel_reason': '',
-    }, where: 'id = ?', whereArgs: [id]);
-    await AuditRepo.log('invoice_restore', 'بازگردانی فاکتور #$id — کاربر #$userId');
+    final rows =
+        await db.query('invoices', where: 'id = ?', whereArgs: [id], limit: 1);
+    if (rows.isEmpty) return;
+    final r = rows.first;
+    final kind = (r['kind'] ?? '') as String;
+    final ticketId = (r['ticket_id'] ?? 0) as int;
+    if (kind == kindPre || kind == kindFinal) {
+      // قید یکتایی فعال به‌ازای (سفارش، نوع) — بازگردانی نباید سند فعال
+      // دیگری از همان نوع بسازد (تخلف از ایندکس PKG-P1)
+      final dup = await db.query('invoices',
+          where:
+              "ticket_id = ? AND kind = ? AND id != ? AND COALESCE(status, '') != 'cancelled'",
+          whereArgs: [ticketId, kind, id],
+          limit: 1);
+      if (dup.isNotEmpty) {
+        await AuditRepo.log('invoice_restore_rejected',
+            'بازگردانی فاکتور #$id رد شد — سند فعال #${dup.first['id']} از همین نوع برای سفارش #$ticketId موجود است');
+        throw StateError(
+            'سند فعال دیگری از همین نوع برای این سفارش موجود است — بازگردانی مجاز نیست');
+      }
+    }
+    await db.update(
+        'invoices',
+        {
+          'status': 'active',
+          'cancelled_at': '',
+          'cancel_reason': '',
+        },
+        where: 'id = ?',
+        whereArgs: [id]);
+    await AuditRepo.log(
+        'invoice_restore', 'بازگردانی فاکتور #$id — کاربر #$userId');
   }
 
   /// حذف کامل — فقط مدیر اصلی برنامه (بند ۱۳)
@@ -1265,14 +1441,17 @@ class InvoiceRepo {
       }
       await txn.delete('warranty_records',
           where: 'ticket_id = ?', whereArgs: [ticketId]);
-      await txn.delete('attachments', where: 'ticket_id = ?', whereArgs: [ticketId]);
-      await txn.delete('reminders', where: 'ticket_id = ?', whereArgs: [ticketId]);
+      await txn
+          .delete('attachments', where: 'ticket_id = ?', whereArgs: [ticketId]);
+      await txn
+          .delete('reminders', where: 'ticket_id = ?', whereArgs: [ticketId]);
       await txn.delete('ticket_status_log',
           where: 'ticket_id = ?', whereArgs: [ticketId]);
-      await txn.delete('ticket_items', where: 'ticket_id = ?', whereArgs: [ticketId]);
-      // وارون عملیات صندوق متصل به پرداخت‌های این سفارش (قبل از حذف payments)
-      final pays = await txn.query('payments',
+      await txn.delete('ticket_items',
           where: 'ticket_id = ?', whereArgs: [ticketId]);
+      // وارون عملیات صندوق متصل به پرداخت‌های این سفارش (قبل از حذف payments)
+      final pays = await txn
+          .query('payments', where: 'ticket_id = ?', whereArgs: [ticketId]);
       for (final p in pays) {
         final opId = p['op_id'];
         if (opId == null) continue;
@@ -1283,7 +1462,8 @@ class InvoiceRepo {
         }
       }
       // پرداخت‌های بدون op — فقط حذف ردیف (اثر صندوق نداشته‌اند)
-      await txn.delete('payments', where: 'ticket_id = ?', whereArgs: [ticketId]);
+      await txn
+          .delete('payments', where: 'ticket_id = ?', whereArgs: [ticketId]);
       // بدهکاری دفترِ فاکتور فروش — پاک می‌شود
       await txn.delete('ledger',
           where: "ref_kind='sale' AND ref_id=?", whereArgs: [id]);
@@ -1300,8 +1480,8 @@ class InvoiceRepo {
   /// افزودن قلم به فاکتور سفارش (صندوق — بند ۱۴) و به‌روزرسانی جمع
   static Future<void> refreshForTicket(int ticketId) async {
     final db = await Db.instance();
-    final rows = await db.query('invoices',
-        where: 'ticket_id = ?', whereArgs: [ticketId]);
+    final rows = await db
+        .query('invoices', where: 'ticket_id = ?', whereArgs: [ticketId]);
     final ticket = await TicketRepo.byId(ticketId);
     if (ticket == null) return;
     final items = await TicketItemRepo.byTicket(ticketId);
@@ -1313,18 +1493,22 @@ class InvoiceRepo {
     final paid = await PaymentRepo.paidSum(ticketId);
     for (final r in rows) {
       if ((r['status'] ?? '') == 'cancelled') continue;
-      await db.update('invoices', {
-        'total': total,
-        'paid': paid,
-        // نسخه ۴ — برگشت‌های ثبت‌شده این فاکتور در مانده لحاظ می‌شود
-        // (total/paid جدید با returned/refunded همان سند)
-        'remaining': InvoiceRepo.remainingOf(
-            total: total,
-            discount: (r['discount'] ?? 0) as int,
-            paid: paid,
-            returned: ((r['returned'] ?? 0) as num).toInt(),
-            refunded: ((r['refunded'] ?? 0) as num).toInt()),
-      }, where: 'id = ?', whereArgs: [r['id']]);
+      await db.update(
+          'invoices',
+          {
+            'total': total,
+            'paid': paid,
+            // نسخه ۴ — برگشت‌های ثبت‌شده این فاکتور در مانده لحاظ می‌شود
+            // (total/paid جدید با returned/refunded همان سند)
+            'remaining': InvoiceRepo.remainingOf(
+                total: total,
+                discount: (r['discount'] ?? 0) as int,
+                paid: paid,
+                returned: ((r['returned'] ?? 0) as num).toInt(),
+                refunded: ((r['refunded'] ?? 0) as num).toInt()),
+          },
+          where: 'id = ?',
+          whereArgs: [r['id']]);
     }
   }
 
@@ -1339,13 +1523,13 @@ class InvoiceRepo {
       bool recordApproval = true,
       String? userName}) async {
     final db = await Db.instance();
-    final rows = await db.query('invoices', where: 'id = ?', whereArgs: [invoiceId], limit: 1);
+    final rows = await db.query('invoices',
+        where: 'id = ?', whereArgs: [invoiceId], limit: 1);
     if (rows.isEmpty) return;
     final r = rows.first;
     final total = (r['total'] ?? 0) as int;
-    final newDiscount = percent > 0
-        ? ((total * percent / 100).round())
-        : amount;
+    final newDiscount =
+        percent > 0 ? ((total * percent / 100).round()) : amount;
     // v3.5 (BUG-14) — گارد تخفیف: بیش از مبلغ فاکتور مجاز نیست (مانده منفی نمی‌سازد)
     if (newDiscount > total) {
       throw ArgumentError(
@@ -1353,16 +1537,20 @@ class InvoiceRepo {
     }
     final paid = (r['paid'] ?? 0) as int;
     final prevDiscount = (r['discount'] ?? 0) as int;
-    await db.update('invoices', {
-      'discount': newDiscount,
-      // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
-      'remaining': InvoiceRepo.remainingOf(
-          total: total,
-          discount: newDiscount,
-          paid: paid,
-          returned: ((r['returned'] ?? 0) as num).toInt(),
-          refunded: ((r['refunded'] ?? 0) as num).toInt()),
-    }, where: 'id = ?', whereArgs: [invoiceId]);
+    await db.update(
+        'invoices',
+        {
+          'discount': newDiscount,
+          // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
+          'remaining': InvoiceRepo.remainingOf(
+              total: total,
+              discount: newDiscount,
+              paid: paid,
+              returned: ((r['returned'] ?? 0) as num).toInt(),
+              refunded: ((r['refunded'] ?? 0) as num).toInt()),
+        },
+        where: 'id = ?',
+        whereArgs: [invoiceId]);
     // FIN-009 (v3.6.1) — تخفیف فروش به دفتر هم پست می‌شود: بدهکاری ردیف
     // دفتر با مبلغ خالص جدید (کل − تخفیف) sync می‌شود تا سه نما (فاکتور،
     // دفتر حساب، گزارش سود) دیگر ناسازگار نباشند — فقط فاکتور قطعی
@@ -1371,11 +1559,12 @@ class InvoiceRepo {
           invoiceId: invoiceId,
           ticketId: ticketId ?? ((r['ticket_id'] ?? 0) as int),
           customerId: await _customerIdOfTicket((r['ticket_id'] ?? 0) as int),
-          customerName: await _customerNameOfTicket((r['ticket_id'] ?? 0) as int),
+          customerName:
+              await _customerNameOfTicket((r['ticket_id'] ?? 0) as int),
           netAmount: total - newDiscount);
     }
-    await AuditRepo.log('invoice_discount',
-        'تخفیف $newDiscount تومان روی فاکتور #$invoiceId');
+    await AuditRepo.log(
+        'invoice_discount', 'تخفیف $newDiscount تومان روی فاکتور #$invoiceId');
     if (recordApproval) {
       await db.insert('discount_approvals', {
         'ticket_id': ticketId,
@@ -1389,16 +1578,18 @@ class InvoiceRepo {
         'user_name': userName ?? AppSession.I.currentUser?.bestName ?? '',
         'created_at': DateTime.now().toIso8601String(),
       });
-      await AuditRepo.log('discount_approval',
+      await AuditRepo.log(
+          'discount_approval',
           'تاییدیه تخفیف ${percent > 0 ? '$percent٪' : '$newDiscount تومان'} '
-          'روی فاکتور #$invoiceId توسط ${userName ?? AppSession.I.currentUser?.bestName ?? '—'} ثبت شد');
+              'روی فاکتور #$invoiceId توسط ${userName ?? AppSession.I.currentUser?.bestName ?? '—'} ثبت شد');
     }
   }
 
   // ═══ نسخه ۳ — فاز ۹ (بند ۱۷): تاییدیه تخفیف — نمایش/اصلاح/حذف ═══
 
   /// فهرست تاییدیه‌های تخفیف (جدیدترین اول) با نام سفارش
-  static Future<List<Map<String, Object?>>> listDiscountApprovals({int? ticketId}) async {
+  static Future<List<Map<String, Object?>>> listDiscountApprovals(
+      {int? ticketId}) async {
     final db = await Db.instance();
     final where = ticketId != null ? 'WHERE d.ticket_id = ?' : '';
     final args = ticketId != null ? [ticketId] : null;
@@ -1415,30 +1606,34 @@ class InvoiceRepo {
   static Future<void> updateDiscountApproval(int approvalId,
       {int? amount, double? percent, String? note}) async {
     final db = await Db.instance();
-    final rows = await db
-        .query('discount_approvals', where: 'id = ?', whereArgs: [approvalId], limit: 1);
+    final rows = await db.query('discount_approvals',
+        where: 'id = ?', whereArgs: [approvalId], limit: 1);
     if (rows.isEmpty) return;
     final a = rows.first;
     final invoiceId = a['invoice_id'] as int?;
     if (invoiceId == null) return;
-    final inv = await db.query('invoices', where: 'id = ?', whereArgs: [invoiceId], limit: 1);
+    final inv = await db.query('invoices',
+        where: 'id = ?', whereArgs: [invoiceId], limit: 1);
     if (inv.isEmpty) return;
     final total = (inv.first['total'] ?? 0) as int;
     final newPercent = (percent ?? ((a['percent'] ?? 0) as num)).toDouble();
     final newAmount = amount ?? ((a['amount'] ?? 0) as num).toInt();
     final kind = newPercent > 0 ? 'percent' : 'cash';
-    final finalDiscount = newPercent > 0
-        ? ((total * newPercent / 100).round())
-        : newAmount;
+    final finalDiscount =
+        newPercent > 0 ? ((total * newPercent / 100).round()) : newAmount;
     // اصلاح = اعمال دوباره با حفظ ارجاع به همان رکورد (بدون ثبت رکورد تازه)
     await applyDiscount(invoiceId,
         amount: newAmount, percent: newPercent, recordApproval: false);
-    await db.update('discount_approvals', {
-      'kind': kind,
-      'amount': newAmount,
-      'percent': newPercent,
-      if (note != null) 'note': note,
-    }, where: 'id = ?', whereArgs: [approvalId]);
+    await db.update(
+        'discount_approvals',
+        {
+          'kind': kind,
+          'amount': newAmount,
+          'percent': newPercent,
+          if (note != null) 'note': note,
+        },
+        where: 'id = ?',
+        whereArgs: [approvalId]);
     await AuditRepo.log('discount_approval_edit',
         'تاییدیه تخفیف #$approvalId اصلاح شد — تخفیف جدید $finalDiscount تومان روی فاکتور #$invoiceId');
   }
@@ -1448,14 +1643,16 @@ class InvoiceRepo {
   /// (فقط برای اسناد قفل‌نشده — گارد UI قبل از فراخوانی است)
   static Future<void> deleteDiscountApproval(int approvalId) async {
     final db = await Db.instance();
-    final rows = await db
-        .query('discount_approvals', where: 'id = ?', whereArgs: [approvalId], limit: 1);
+    final rows = await db.query('discount_approvals',
+        where: 'id = ?', whereArgs: [approvalId], limit: 1);
     if (rows.isEmpty) return;
     final a = rows.first;
     final invoiceId = a['invoice_id'] as int?;
-    await db.delete('discount_approvals', where: 'id = ?', whereArgs: [approvalId]);
+    await db
+        .delete('discount_approvals', where: 'id = ?', whereArgs: [approvalId]);
     if (invoiceId != null) {
-      final inv = await db.query('invoices', where: 'id = ?', whereArgs: [invoiceId], limit: 1);
+      final inv = await db.query('invoices',
+          where: 'id = ?', whereArgs: [invoiceId], limit: 1);
       if (inv.isNotEmpty) {
         final total = (inv.first['total'] ?? 0) as int;
         final paid = (inv.first['paid'] ?? 0) as int;
@@ -1467,26 +1664,29 @@ class InvoiceRepo {
             limit: 1);
         int newDiscount = 0;
         if (rest.isNotEmpty && '${rest.first['kind']}' == 'percent') {
-          newDiscount = ((total *
-                  ((rest.first['percent'] ?? 0) as num) /
-                  100)
-              .round());
+          newDiscount =
+              ((total * ((rest.first['percent'] ?? 0) as num) / 100).round());
         } else if (rest.isNotEmpty) {
           newDiscount = ((rest.first['amount'] ?? 0) as num).toInt();
         }
-        await db.update('invoices', {
-          'discount': newDiscount,
-          // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
-          'remaining': InvoiceRepo.remainingOf(
-              total: total,
-              discount: newDiscount,
-              paid: paid,
-              returned: ((inv.first['returned'] ?? 0) as num).toInt(),
-              refunded: ((inv.first['refunded'] ?? 0) as num).toInt()),
-        }, where: 'id = ?', whereArgs: [invoiceId]);
-        await AuditRepo.log('discount_approval_delete',
+        await db.update(
+            'invoices',
+            {
+              'discount': newDiscount,
+              // نسخه ۴ — مانده با لحاظ برگشت‌های ثبت‌شده
+              'remaining': InvoiceRepo.remainingOf(
+                  total: total,
+                  discount: newDiscount,
+                  paid: paid,
+                  returned: ((inv.first['returned'] ?? 0) as num).toInt(),
+                  refunded: ((inv.first['refunded'] ?? 0) as num).toInt()),
+            },
+            where: 'id = ?',
+            whereArgs: [invoiceId]);
+        await AuditRepo.log(
+            'discount_approval_delete',
             'تاییدیه تخفیف #$approvalId حذف شد — تخفیف فاکتور به '
-            '$newDiscount تومان بازمحاسبه شد (آخرین تاییدیه معتبر)');
+                '$newDiscount تومان بازمحاسبه شد (آخرین تاییدیه معتبر)');
       }
     }
     await AuditRepo.log('discount_approval_delete',
@@ -1497,7 +1697,8 @@ class InvoiceRepo {
   static Future<void> settle(int invoiceId, int ticketId,
       {int? amount, int? userId}) async {
     final db = await Db.instance();
-    final rows = await db.query('invoices', where: 'id = ?', whereArgs: [invoiceId], limit: 1);
+    final rows = await db.query('invoices',
+        where: 'id = ?', whereArgs: [invoiceId], limit: 1);
     if (rows.isEmpty) return;
     final r = rows.first;
     final remaining = (r['remaining'] ?? 0) as int;

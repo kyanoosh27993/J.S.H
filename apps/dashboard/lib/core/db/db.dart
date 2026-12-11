@@ -1048,6 +1048,66 @@ SELECT id, ticket_id, number, total, discount, paid, remaining, issued_at, pdf_p
       await db.execute(
           'CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_number_kind ON invoices(number, kind)');
     } catch (_) {}
+
+    // ═══ PKG-P1 (3.8.1) — فاز ۱ پرامپت ممیزی: قید یکتایی فاکتور فعال ═══
+    try {
+      await migrateInvoiceUniqueness(db);
+    } catch (_) {}
+  }
+
+  /// PKG-P1 (3.8.1) — قید یکتایی فاکتور فعال به‌ازای هر سفارش و هر نوع.
+  /// عمومی برای تست واقعی مهاجرت (گارد v3_8_1_invoice_atomicity_guard_test).
+  /// هیچ سند مالی خودکار حذف نمی‌شود: ردیف‌های فعالِ تکراری قدیمی با
+  /// «ابطال مهاجرتی» غیرفعال می‌شوند (status='superseded'، دلیل روشن،
+  /// سوابق کامل حفظ) و گزارش تعارض در schema_migrations ثبت می‌گردد.
+  /// ایندکس پارشیال است تا سندهای ابطالی/مهاجرتی تاریخ‌شان از دست نرود.
+  static Future<void> migrateInvoiceUniqueness(Database db) async {
+    final dupGroups = await db.rawQuery('''
+SELECT ticket_id, kind, COUNT(*) AS c, MAX(id) AS keep_id
+FROM invoices
+WHERE kind IN ('pre', 'final') AND COALESCE(status, '') IN ('', 'active')
+GROUP BY ticket_id, kind HAVING c > 1''');
+    int conflictCount = 0;
+    for (final g in dupGroups) {
+      final keepId = (g['keep_id'] ?? 0) as int;
+      final tid = (g['ticket_id'] ?? 0) as int;
+      final kd = '${g['kind'] ?? ''}';
+      final rows = await db.query('invoices',
+          columns: ['id'],
+          where:
+              "ticket_id = ? AND kind = ? AND COALESCE(status, '') IN ('', 'active') AND id != ?",
+          whereArgs: [tid, kd, keepId]);
+      for (final row in rows) {
+        final dupId = (row['id'] ?? 0) as int;
+        await db.update(
+            'invoices',
+            {
+              'status': 'superseded',
+              'cancelled_at': DateTime.now().toIso8601String(),
+              'cancel_reason':
+                  'مهاجرت PKG-P1 — ردیف تکراری فعال (سفارش #$tid، نوع $kd)؛ سند مرجع #$keepId حفظ شد',
+            },
+            where: 'id = ?',
+            whereArgs: [dupId]);
+        conflictCount++;
+      }
+    }
+    await db.execute('''
+CREATE UNIQUE INDEX IF NOT EXISTS idx_invoices_ticket_kind
+ON invoices(ticket_id, kind)
+WHERE kind IN ('pre', 'final') AND COALESCE(status, '') IN ('', 'active')''');
+    if (conflictCount > 0 &&
+        !await hasMigration(db, '002_invoice_ticket_kind_unique')) {
+      await recordMigration(db, '002_invoice_ticket_kind_unique');
+      try {
+        await db.insert('audit_log', {
+          'action': 'db_migration',
+          'detail':
+              'PKG-P1 قید یکتایی فاکتور فعال — ${dupGroups.length} گروه تعارض، $conflictCount سند به superseded منتقل شد',
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      } catch (_) {}
+    }
   }
 
   static Future<String> dbPath() async {

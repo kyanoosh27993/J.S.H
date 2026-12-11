@@ -83,13 +83,11 @@ class _InvoicesPageState extends State<InvoicesPage> {
     final invRows = await db.query('invoices', orderBy: 'id DESC');
     final cNames = await CustomerRepo.nameMap();
     // v3.6.6 (آیتم ۵) — نقشه تلفن/دستگاه برای خروجی اکسل کامل
-    final cRows =
-        await db.query('customers', columns: ['id', 'phone']);
+    final cRows = await db.query('customers', columns: ['id', 'phone']);
     final phones = {
       for (final c in cRows) c['id'] as int: '${c['phone'] ?? ''}'
     };
-    final dRows = await db
-        .query('devices', columns: ['id', 'model', 'serial']);
+    final dRows = await db.query('devices', columns: ['id', 'model', 'serial']);
     final devices = {for (final d in dRows) d['id'] as int: d};
     final out = <_InvoiceRow>[];
     for (final inv in invRows) {
@@ -118,7 +116,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
       ));
       return;
     }
-    final reason = await _reasonDialog('ابطال سند ${toPersianDigits(r.number)}');
+    final reason =
+        await _reasonDialog('ابطال سند ${toPersianDigits(r.number)}');
     if (reason == null || reason.trim().isEmpty) return;
     await InvoiceRepo.cancel(r.id, reason.trim(), userId: me.id);
     await InvoiceRepo.refreshForTicket(r.ticket.id!);
@@ -130,15 +129,27 @@ class _InvoicesPageState extends State<InvoicesPage> {
   }
 
   Future<void> _restore(_InvoiceRow r) async {
-    await InvoiceRepo.restore(r.id, userId: AppSession.I.currentUser?.id ?? 0);
+    try {
+      await InvoiceRepo.restore(r.id,
+          userId: AppSession.I.currentUser?.id ?? 0);
+    } catch (e) {
+      // PKG-P1 (3.8.1) — بازگردانی با تزاحم سند فعال هم‌نوع رد می‌شود؛
+      // پیام روشن به کاربر به‌جای خطای خاموش
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('$e'),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('سند از ابطال خارج شد')));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('سند از ابطال خارج شد')));
     _load();
   }
 
   /// v2.2 (مورد ۱۰) — انتقال فاکتور قطعی به پیش‌فاکتور: سند به «پیش‌فاکتور»
-/// تبدیل و سفارش به مرحله «آماده تحویل» برمی‌گردد تا تسویه/تحویل دوباره انجام شود
+  /// تبدیل و سفارش به مرحله «آماده تحویل» برمی‌گردد تا تسویه/تحویل دوباره انجام شود
   Future<void> _convertToPre(_InvoiceRow r) async {
     final me = AppSession.I.currentUser;
     if (me == null || !me.can('action.invoice.edit')) {
@@ -177,7 +188,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
       await InvoiceRepo.convertToPre(r.id, userId: me.id);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('سند به پیش‌فاکتور منتقل شد — سفارش «آماده تحویل» شد')));
+          content:
+              Text('سند به پیش‌فاکتور منتقل شد — سفارش «آماده تحویل» شد')));
       _load();
     } catch (e) {
       if (!mounted) return;
@@ -285,17 +297,14 @@ class _InvoicesPageState extends State<InvoicesPage> {
     final pdfPath = ((r.inv['pdf_path'] ?? '') as String).trim();
     if (pdfPath.isNotEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content:
-              Text('PDF ثبت‌شده سند: ${toPersianDigits(pdfPath)}')));
+          content: Text('PDF ثبت‌شده سند: ${toPersianDigits(pdfPath)}')));
       return;
     }
     await DocPrintService.printSalesInvoice(
       context,
       inv: r.inv,
       t: r.ticket,
-      formKey: r.kind == InvoiceRepo.kindPre
-          ? 'invoice_pre'
-          : 'invoice_final',
+      formKey: r.kind == InvoiceRepo.kindPre ? 'invoice_pre' : 'invoice_final',
     );
   }
 
@@ -307,8 +316,7 @@ class _InvoicesPageState extends State<InvoicesPage> {
     if (cancelledTab) {
       // بند ۲۳ — شمارش و جمع اسناد ابطالی به تفکیک پیش‌فاکتور/فاکتور
       final pre = list.where((r) => r.kind == InvoiceRepo.kindPre).toList();
-      final fin =
-          list.where((r) => r.kind == InvoiceRepo.kindFinal).toList();
+      final fin = list.where((r) => r.kind == InvoiceRepo.kindFinal).toList();
       return Padding(
         padding: const EdgeInsets.only(bottom: 6),
         child: Wrap(
@@ -342,19 +350,17 @@ class _InvoicesPageState extends State<InvoicesPage> {
         runSpacing: 4,
         children: [
           Chip(
-              label: Text(
-                  'تعداد: ${toPersianDigits('${list.length}')}', style: chipStyle)),
-          Chip(
-              label: Text('جمع: ${money(sumTotal)} تومان', style: chipStyle)),
-          Chip(
-              label: Text('تخفیف: ${money(sumDiscount)} تومان',
+              label: Text('تعداد: ${toPersianDigits('${list.length}')}',
                   style: chipStyle)),
+          Chip(label: Text('جمع: ${money(sumTotal)} تومان', style: chipStyle)),
+          Chip(
+              label:
+                  Text('تخفیف: ${money(sumDiscount)} تومان', style: chipStyle)),
           Chip(
               label: Text('مانده: ${money(sumRemaining)} تومان',
                   style: chipStyle)),
           Chip(
-              label: Text('سود خالص: ${money(sumNet)} تومان',
-                  style: chipStyle),
+              label: Text('سود خالص: ${money(sumNet)} تومان', style: chipStyle),
               backgroundColor:
                   Theme.of(context).colorScheme.secondaryContainer),
         ],
@@ -395,8 +401,12 @@ class _InvoicesPageState extends State<InvoicesPage> {
 
   @override
   Widget build(BuildContext context) {
-    final pre = all.where((r) => r.kind == InvoiceRepo.kindPre && !r.cancelled).toList();
-    final fin = all.where((r) => r.kind == InvoiceRepo.kindFinal && !r.cancelled).toList();
+    final pre = all
+        .where((r) => r.kind == InvoiceRepo.kindPre && !r.cancelled)
+        .toList();
+    final fin = all
+        .where((r) => r.kind == InvoiceRepo.kindFinal && !r.cancelled)
+        .toList();
     final cancelled = all.where((r) => r.cancelled).toList();
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -468,8 +478,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
       final d = DateTime.tryParse('${r.inv['issued_at']}');
       if (d == null) return true;
       if (_from != null && d.isBefore(_from!)) return false;
-      if (_to != null &&
-          d.isAfter(_to!.add(const Duration(days: 1)))) return false;
+      if (_to != null && d.isAfter(_to!.add(const Duration(days: 1))))
+        return false;
       return true;
     }).toList();
   }
@@ -486,7 +496,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
         r.deviceModel,
         r.deviceSerial,
         r.defect,
-        shamsiDate(DateTime.tryParse('${r.inv['issued_at']}') ?? DateTime.now()),
+        shamsiDate(
+            DateTime.tryParse('${r.inv['issued_at']}') ?? DateTime.now()),
         shamsiDate(r.ticket.intakeDate),
         '${r.ticket.dueDate}'.isEmpty
             ? 'اعلام می‌گردد'
@@ -509,18 +520,44 @@ class _InvoicesPageState extends State<InvoicesPage> {
         baseName: 'invoices',
         title: title,
         header: const [
-          'ردیف', 'شماره سند', 'نوع سند', 'وضعیت', 'مشتری', 'تلفن',
-          'کد سفارش', 'دستگاه', 'شماره سریال', 'عیب اعلامی',
-          'تاریخ سند', 'تاریخ پذیرش', 'تاریخ‌وساعت تحویل',
-          'مبلغ کل', 'تخفیف', 'پرداخت‌شده', 'مانده',
-          'هزینه', 'خسارت', 'سود خالص',
+          'ردیف',
+          'شماره سند',
+          'نوع سند',
+          'وضعیت',
+          'مشتری',
+          'تلفن',
+          'کد سفارش',
+          'دستگاه',
+          'شماره سریال',
+          'عیب اعلامی',
+          'تاریخ سند',
+          'تاریخ پذیرش',
+          'تاریخ‌وساعت تحویل',
+          'مبلغ کل',
+          'تخفیف',
+          'پرداخت‌شده',
+          'مانده',
+          'هزینه',
+          'خسارت',
+          'سود خالص',
         ],
         rows: [
-          for (var i = 0; i < rows.length; i++)
-            _invoiceExcelRow(rows[i], i),
+          for (var i = 0; i < rows.length; i++) _invoiceExcelRow(rows[i], i),
         ],
         sumRow: [
-          'جمع', '', '', '', '', '', '', '', '', '', '', '', '',
+          'جمع',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
+          '',
           '${rows.fold<int>(0, (s, r) => s + r.total)}',
           '${rows.fold<int>(0, (s, r) => s + r.discount)}',
           '${rows.fold<int>(0, (s, r) => s + r.paid)}',
@@ -531,8 +568,8 @@ class _InvoicesPageState extends State<InvoicesPage> {
         ],
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('اکسل ذخیره شد: $path')));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text('اکسل ذخیره شد: $path')));
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context)
@@ -638,8 +675,9 @@ class _InvoicesPageState extends State<InvoicesPage> {
           ),
           ProColumn<_InvoiceRow>(
             label: 'عملیات',
-            display: (r) =>
-                isCancelledTab ? ((r.inv['cancel_reason'] ?? '') as String) : '',
+            display: (r) => isCancelledTab
+                ? ((r.inv['cancel_reason'] ?? '') as String)
+                : '',
             width: 190,
           ),
         ],
