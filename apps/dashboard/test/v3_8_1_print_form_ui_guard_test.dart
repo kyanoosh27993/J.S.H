@@ -69,8 +69,11 @@ List<int> _userStyleDocx(String markerText) {
   final archive = Archive();
   archive.addFile(_af('[Content_Types].xml', ct));
   archive.addFile(_af('_rels/.rels', rels));
-  archive.addFile(
-      ArchiveFile('word/document.xml', doc.length, doc.codeUnits));
+  // PKG-P6 (3.8.1) — ریشه‌یابی شکست UI-۴: document.xml با doc.codeUnits
+  // (UTF-16 خام) نوشته می‌شد → UTF-8 نامعتبر → FormatException در پارس →
+  // fallback به موتور داخلی و PDF از فایل ورد هرگز ساخته نمی‌شد. با _af
+  // (utf8.encode) همان‌طور که دو بخش دیگر اصلاح شده بودند، یکدست شد.
+  archive.addFile(_af('word/document.xml', doc));
   return ZipEncoder().encode(archive)!;
 }
 
@@ -85,7 +88,6 @@ Future<void> _pumpUntil(WidgetTester tester, bool Function() cond,
   }
   fail('شرط بعد از $rounds دور پامپ برقرار نشد');
 }
-
 
 /// فایل zip با اندازه بایتی درست (utf8) — نه تعداد نویسه
 ArchiveFile _af(String name, String content) {
@@ -162,9 +164,14 @@ void main() {
   testWidgets('UI-۲: ویرایش کاربر در Word → «بازخوانی از ورد» → بوم همان متن',
       (tester) async {
     const marker = 'تست ویرایش کاربر ۱۲۳';
-    final path = await DocxTemplateService.docxPath('intake', PrintFormat.a4);
-    await tester.runAsync(() => File(path)
-        .writeAsBytes(_userStyleDocx(marker), flush: true));
+    // PKG-P6 (3.8.1) — ریشه‌یابی هنگ: هر await مستقیم dart:io در زون
+    // fake-async هارنس widget هرگز کامل نمی‌شود (رخداد واقعی I/O فقط در
+    // runAsync پمپ می‌شود) — docxPath هم باید در runAsync برود؛ همین
+    // الگو در pumpPage از طریق حلقه _pumpUntil برقرار است (UI-۱ سبز).
+    final path = (await tester.runAsync(
+        () => DocxTemplateService.docxPath('intake', PrintFormat.a4)))!;
+    await tester.runAsync(
+        () => File(path).writeAsBytes(_userStyleDocx(marker), flush: true));
     await pumpPage(tester);
     final btn = find.text('بازخوانی از ورد');
     expect(btn, findsOneWidget, reason: 'دکمه بازخوانی باید روی صفحه باشد');
@@ -172,6 +179,10 @@ void main() {
         reason: 'دکمه باید در ناحیه دید باشد (رفع سرریز هدر با Wrap)');
     await tester.ensureVisible(btn);
     await tester.tap(btn);
+    // PKG-P6 (3.8.1) — یک پمپ پس از تپ: setState(loading=true) باید فرصت
+    // اجرا پیدا کند وگرنه _pumpUntil در فاصله قبل از شروع spinner فوراً
+    // برمی‌گردد و تپ بعدی در حالت loading با «0 widgets» شکست می‌خورد
+    await tester.pump();
     await _pumpUntil(tester,
         () => find.byType(CircularProgressIndicator).evaluate().isEmpty);
     await tester.tap(find.text('۲ — بوم جانمایی'));
@@ -186,8 +197,7 @@ void main() {
   // renderDocxBytes با فایل کاربر، مهلت‌دار. تپ widget تا دیالوگ در هارنس
   // به busy-wait sqlite می‌خورد (محدودیت هارنس).
   testWidgets('UI-۳: چاپ آزمایشی — بدون هنگ، دیالوگ چاپ ظاهر می‌شود',
-      skip: true,
-      (tester) async {
+      skip: true, (tester) async {
     await pumpPage(tester);
     final btn = find.widgetWithText(TextButton, 'چاپ آزمایشی');
     expect(btn, findsOneWidget);
@@ -205,7 +215,8 @@ void main() {
     // رندر در isolate — باید در ≤۳۰ ثانیه تمام شود
     await _pumpUntil(
       tester,
-      () => find.textContaining('چاپ / ذخیره سند').evaluate().isNotEmpty ||
+      () =>
+          find.textContaining('چاپ / ذخیره سند').evaluate().isNotEmpty ||
           find.textContaining('خطا در چاپ آزمایشی').evaluate().isNotEmpty,
       rounds: 375, // ۳۷۵ × ۸۰ms = ۳۰ ثانیه
     ).timeout(const Duration(seconds: 40), onTimeout: () {
@@ -228,10 +239,11 @@ void main() {
   testWidgets('UI-۴: مسیر چاپ واقعی فاکتور با فایل ورد ویرایش‌شده',
       (tester) async {
     const marker = 'فاکتور ویرایش‌شده کاربر ۴۵۶';
-    final path =
-        await DocxTemplateService.docxPath('invoice_final', PrintFormat.a4);
-    await tester.runAsync(() => File(path)
-        .writeAsBytes(_userStyleDocx(marker), flush: true));
+    // PKG-P6 (3.8.1) — همان ریشه‌یابی هنگ UI-۲: docxPath هم باید runAsync
+    final path = (await tester.runAsync(
+        () => DocxTemplateService.docxPath('invoice_final', PrintFormat.a4)))!;
+    await tester.runAsync(
+        () => File(path).writeAsBytes(_userStyleDocx(marker), flush: true));
     // همان فراخوانی که فرم‌های برنامه (DocPrintService) برای چاپ انجام می‌دهند
     final data = <String, String>{
       '{shop_name}': 'فروشگاه نمونه',
@@ -262,16 +274,15 @@ void main() {
   });
 
   testWidgets('UI-۵: تپ دوباره چاپ آزمایشی (آلودگی وضعیت) — باز هم کامل',
-      skip: true,
-      (tester) async {
+      skip: true, (tester) async {
     await pumpPage(tester);
     for (var round = 0; round < 2; round++) {
-      await tester.tap(
-          find.widgetWithText(TextButton, 'چاپ آزمایشی'),
+      await tester.tap(find.widgetWithText(TextButton, 'چاپ آزمایشی'),
           warnIfMissed: true);
       await _pumpUntil(
         tester,
-        () => find.textContaining('چاپ / ذخیره سند').evaluate().isNotEmpty ||
+        () =>
+            find.textContaining('چاپ / ذخیره سند').evaluate().isNotEmpty ||
             find.textContaining('خطا در چاپ آزمایشی').evaluate().isNotEmpty,
         rounds: 250,
       ).timeout(const Duration(seconds: 30), onTimeout: () {
