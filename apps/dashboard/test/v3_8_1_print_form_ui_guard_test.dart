@@ -150,8 +150,13 @@ void main() {
   testWidgets('UI-۱: صفحه واقعی باز می‌شود و بوم از فایل ورد پر است',
       (tester) async {
     await pumpPage(tester);
-    // تب بوم
-    await tester.tap(find.text('۲ — بوم جانمایی'));
+    // تب بوم — PKG-P6: TabBar پایین قاب است؛ بدون ensureVisible تپ گم
+    // می‌شود و شمارش GD فقط کروم صفحه را می‌گرفت (تأیید بی‌اثر)
+    final tab1 = find.text('۲ — بوم جانمایی');
+    expect(tab1, findsOneWidget, reason: 'تب بوم جانمایی باید باشد');
+    await tester.ensureVisible(tab1);
+    await tester.pump();
+    await tester.tap(tab1, warnIfMissed: true);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     // باید بلوک‌های فایل ورد روی بوم رندر شده باشند
@@ -185,9 +190,26 @@ void main() {
     await tester.pump();
     await _pumpUntil(tester,
         () => find.byType(CircularProgressIndicator).evaluate().isEmpty);
-    await tester.tap(find.text('۲ — بوم جانمایی'));
+    // PKG-P6 (3.8.1) — ریشه‌یابی شکست UI-۲: TabBar در ویوپورت آزمونی
+    // (۸۰۰×۶۰۰) پایین‌تر از قاب است؛ تپ بدون ensureVisible گم می‌شود و
+    // تب بوم هرگز روی صفحه نمی‌آید (بلوک‌ها در offstage می‌مانند). تب هم
+    // باید مثل دکمه، به‌صورت صریح دیده و تپ شود.
+    final tab2 = find.text('۲ — بوم جانمایی');
+    expect(tab2, findsOneWidget, reason: 'تب بوم جانمایی باید باشد');
+    await tester.ensureVisible(tab2);
+    await tester.pump();
+    await tester.tap(tab2, warnIfMissed: true);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
+    // PKG-P6 (3.8.1) — بوم زیر قاب ۶۰۰px آزمونی است (marker در y≈۸۰۲
+    // رندر می‌شود)؛ مثل کاربر واقعی اسکرول می‌کنیم تا متن وردی روی صحنه
+    // بیاید — اول اثبات اینکه بلوک متنِ فایل ورد کاربر در بوم «ساخته» شده
+    final markerOnTree = find.textContaining(marker, skipOffstage: false);
+    expect(markerOnTree, findsWidgets,
+        reason: 'بوم باید بلوک متنِ فایل ورد کاربر را بسازد');
+    await tester.ensureVisible(markerOnTree.first);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
     expect(find.textContaining(marker), findsWidgets,
         reason: 'بوم باید متن ویرایش کاربر از فایل ورد را نشان دهد');
     await unmount(tester);
