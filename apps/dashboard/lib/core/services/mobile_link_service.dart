@@ -26,6 +26,8 @@ import 'file_guard.dart';
 import 'secure_link.dart';
 import '../models.dart';
 import '../repos.dart';
+import 'package:sqflite_common/sqlite_api.dart';
+import '../repos_accounting.dart';
 import '../repos_returns.dart';
 import '../constants.dart';
 import '../utils.dart';
@@ -791,6 +793,14 @@ class MobileLinkService {
               serverId = await txn.insert(table, row);
             }
             ids[table]![tempId?.toString() ?? ''] = serverId;
+            // R1-FIN-003 (4.0.1) — پست مالی درون همان تراکنش؛ هر دو مسیر
+            // درج/به‌روزرسانی (متدها ایده‌مپوتنت‌اند: مقدار ویرایش‌شدهٔ گوشی
+            // به دفتر هم sync می‌شود، پست دوبله هرگز)
+            if (table == 'invoices') {
+              await _postInvoiceFinance(txn, row, serverId);
+            } else if (table == 'payments') {
+              await _postPaymentFinance(txn, row, serverId);
+            }
           }
         }
         });
@@ -814,6 +824,73 @@ class MobileLinkService {
     } catch (e) {
       return {'ok': false, 'error': '$e'};
     }
+  }
+
+  /// R1-FIN-003 (4.0.1) — پست بدهکاری فاکتور قطعی موبایل به دفتر
+  /// (همان قرارداد PC: netAmount = کل − تخفیف — FIN-009). فقط kind='final'
+  /// و فعال؛ kind='pre' روی PC هم پست نمی‌شود.
+  static Future<void> _postInvoiceFinance(
+      DatabaseExecutor txn, Map<String, Object?> row, int invoiceId) async {
+    final kind = '${row['kind'] ?? 'pre'}';
+    final status = '${row['status'] ?? 'active'}';
+    if (kind != 'final' || status == 'cancelled' || status == 'superseded') {
+      return;
+    }
+    final tid = (row['ticket_id'] as int?) ?? 0;
+    if (tid <= 0) return;
+    final t = await txn.query('tickets',
+        columns: ['customer_id'], where: 'id=?', whereArgs: [tid], limit: 1);
+    if (t.isEmpty) return;
+    final cid = (t.first['customer_id'] as int?) ?? 0;
+    String cname = '';
+    if (cid > 0) {
+      final c = await txn.query('customers',
+          columns: ['name'], where: 'id=?', whereArgs: [cid], limit: 1);
+      cname = c.isNotEmpty ? '${c.first['name'] ?? ''}' : '';
+    }
+    final net = (((row['total'] ?? 0) as num).toInt() -
+        ((row['discount'] ?? 0) as num).toInt());
+    final date = DateTime.tryParse('${row['issued_at'] ?? ''}') ??
+        DateTime.now();
+    await AccountingService.postSaleInvoiceInside(txn,
+        customerId: cid,
+        customerName: cname,
+        netAmount: net,
+        date: date,
+        ticketId: tid,
+        invoiceId: invoiceId);
+  }
+
+  /// R1-FIN-003 (4.0.1) — پست credit «دریافت از مشتری» برای پرداخت موبایل.
+  /// namespace تمیز: ref_kind='payment' + ref_id = شناسه ردیف payment
+  /// (بدون برخورد ref_id با ticket/فاکتور — یادداشت JSH-FIN-001).
+  /// شکست پست = شکست کل پوش (تراکنش رول‌بک) — fail-closed.
+  static Future<void> _postPaymentFinance(
+      DatabaseExecutor txn, Map<String, Object?> row, int paymentId) async {
+    final amount = ((row['amount'] ?? 0) as num).toInt();
+    if (amount <= 0 || paymentId <= 0) return;
+    final tid = (row['ticket_id'] as int?) ?? 0;
+    if (tid <= 0) return;
+    final t = await txn.query('tickets',
+        columns: ['customer_id'], where: 'id=?', whereArgs: [tid], limit: 1);
+    if (t.isEmpty) return;
+    final cid = (t.first['customer_id'] as int?) ?? 0;
+    String cname = '';
+    if (cid > 0) {
+      final c = await txn.query('customers',
+          columns: ['name'], where: 'id=?', whereArgs: [cid], limit: 1);
+      cname = c.isNotEmpty ? '${c.first['name'] ?? ''}' : '';
+    }
+    final date = DateTime.tryParse('${row['created_at'] ?? ''}') ??
+        DateTime.now();
+    await AccountingService.postPaymentLedgerInside(txn,
+        customerId: cid,
+        customerName: cname,
+        credit: amount,
+        date: date,
+        refKind: 'payment',
+        refId: paymentId,
+        fishNo: '${row['fish_no'] ?? ''}');
   }
 
   /// GET /api/license — شمارش نصب یکسان از مرجع ویندوز (بند ۲۵)

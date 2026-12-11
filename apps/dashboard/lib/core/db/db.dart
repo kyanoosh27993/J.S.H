@@ -2,6 +2,7 @@
 library;
 
 import 'dart:convert';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
@@ -1050,9 +1051,19 @@ SELECT id, ticket_id, number, total, discount, paid, remaining, issued_at, pdf_p
     } catch (_) {}
 
     // ═══ PKG-P1 (3.8.1) — فاز ۱ پرامپت ممیزی: قید یکتایی فاکتور فعال ═══
+    // R1-FIN-005 (4.0.1) — شکست مهاجرت هرگز بی‌صدا نیست: trace + audit_log
     try {
       await migrateInvoiceUniqueness(db);
-    } catch (_) {}
+    } catch (e, st) {
+      debugPrint('migrateInvoiceUniqueness FAILED: $e\n$st');
+      try {
+        await db.insert('audit_log', {
+          'action': 'db_migration_error',
+          'details': 'migrateInvoiceUniqueness: $e',
+          'created_at': DateTime.now().toIso8601String(),
+        });
+      } catch (_) {}
+    }
 
     // ═══ PKG-P2 (3.8.1) — فاز ۲ پرامپت ممیزی: ردیابی + یکتایی سند معکوس ═══
     // هر سند معکوس (گردش انبار/ردیف دفتر)ِ ابطال فاکتور، کلید رخداد یکتا

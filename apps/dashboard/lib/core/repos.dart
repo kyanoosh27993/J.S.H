@@ -971,7 +971,9 @@ class InvoiceRepo {
   static Future<int> createFromTicket({
     required Ticket ticket,
     required String kind,
-    int discount = 0,
+    // R1-FIN-006 (4.0.1) — null = حفظ تخفیف موجود (فراخواننده‌هایی که
+    // تخفیف پاس نمی‌دهند مثل پذیرش)؛ 0 = صفر کردن صریح تخفیف (بازصدور)
+    int? discount,
     String note = '',
     int? cost,
     int? damage,
@@ -982,7 +984,7 @@ class InvoiceRepo {
       throw ArgumentError.value(
           kind, 'kind', 'نوع فاکتور فقط pre یا final است');
     }
-    if (discount < 0) {
+    if ((discount ?? 0) < 0) {
       throw ArgumentError.value(discount, 'discount', 'تخفیف منفی مجاز نیست');
     }
     if (ticket.id == null || ticket.id! <= 0) {
@@ -1022,7 +1024,7 @@ class InvoiceRepo {
         // فاز ۵ — سند موجود به‌روز می‌شود (جمع/پرداخت/مانده) نه تکراری
         final id = existing.first['id'] as int;
         final disc =
-            discount > 0 ? discount : (existing.first['discount'] ?? 0) as int;
+            discount ?? (existing.first['discount'] ?? 0) as int;
         final upd = <String, Object?>{
           'total': total,
           // نسخه ۲.۵.۱ — رفع باگ حسابداری: تخفیفِ پاس‌شده در شاخه به‌روزرسانی
@@ -1070,9 +1072,9 @@ class InvoiceRepo {
           'ticket_id': ticket.id!,
           'number': number,
           'total': total,
-          'discount': discount,
+          'discount': discount ?? 0,
           'paid': paid,
-          'remaining': (total - discount) - paid,
+          'remaining': (total - (discount ?? 0)) - paid,
           'issued_at': DateTime.now().toIso8601String(),
           'pdf_path': '',
           'kind': kind,
@@ -1096,7 +1098,7 @@ class InvoiceRepo {
             customerId: ticket.customerId,
             customerName:
                 await InvoiceRepo._customerNameOf(ticket.customerId, txn),
-            netAmount: total - discount,
+            netAmount: total - (discount ?? 0),
           );
         }
         createdOrUpdatedInvoiceId = id;

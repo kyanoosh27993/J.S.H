@@ -1183,6 +1183,52 @@ class AccountingService {
     );
   }
 
+  /// R1-FIN-003 (4.0.1) — پست لجرِ «دریافت از مشتری» فقط به‌صورت ردیف دفتر،
+  /// درون‌تراکنشی — برای پرداخت‌هایی که از موبایل با pushRows می‌آیند
+  /// (ردیف payments خودش از گوشی می‌رسد و نباید دوباره ساخته شود).
+  /// namespace تمیز: ref_kind='payment' با ref_id = شناسه ردیف payment —
+  /// هم برخورد ref_id با ticket/فاکتور (JSH-FIN-001) را دور می‌زند هم
+  /// dedup قطعی می‌دهد (یک ردیف دفتر به‌ازای هر payment).
+  static Future<void> postPaymentLedgerInside(
+    DatabaseExecutor db, {
+    required int? customerId,
+    required String customerName,
+    required int credit,
+    required DateTime date,
+    required String refKind,
+    required int refId,
+    String note = '',
+    String fishNo = '',
+    int? userId,
+  }) async {
+    if (credit <= 0) return;
+    final existing = await db.query('ledger',
+        where: 'ref_kind=? AND ref_id=? AND credit>0',
+        whereArgs: [refKind, refId],
+        limit: 1);
+    if (existing.isNotEmpty) {
+      // sync مبلغ — ویرایش مبلغ پرداخت روی گوشی به دفتر هم می‌رسد
+      if (((existing.first['credit'] ?? 0) as num).toInt() != credit) {
+        await db.update('ledger', {'credit': credit},
+            where: 'id=?', whereArgs: [existing.first['id'] as int]);
+      }
+      return;
+    }
+    await _post(
+      db: db,
+      partyType: 'customer',
+      partyId: customerId ?? 0,
+      partyName: customerName,
+      credit: credit,
+      description: 'دریافت از مشتری (سینک موبایل)$note',
+      date: date,
+      refKind: refKind,
+      refId: refId,
+      fishNo: fishNo,
+      userId: userId,
+    );
+  }
+
   /// حذف اثر یک عملیات حسابداری (ویرایش/حذف عملیات صندوق) — فقط برای ops دستی
   /// RT-001/FIN-002 (v3.6.1) — اتمیک: منبع + دفتر + فاکتور + payments + ops
   static Future<void> reverseOp(Map<String, Object?> op) async {

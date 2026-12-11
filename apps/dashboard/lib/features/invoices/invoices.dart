@@ -119,11 +119,15 @@ class _InvoicesPageState extends State<InvoicesPage> {
     final reason =
         await _reasonDialog('ابطال سند ${toPersianDigits(r.number)}');
     if (reason == null || reason.trim().isEmpty) return;
-    await InvoiceRepo.cancel(r.id, reason.trim(), userId: me.id);
+    // R1-FIN-007 (4.0.1) — نتیجه ابطال بررسی می‌شود؛ پیام موفقیت بی‌بررسی ممنوع
+    final ok = await InvoiceRepo.cancel(r.id, reason.trim(), userId: me.id);
     await InvoiceRepo.refreshForTicket(r.ticket.id!);
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-      content: Text('سند ابطال شد و به بخش ابطال‌شده‌ها منتقل شد'),
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(ok
+          ? 'سند ابطال شد و به بخش ابطال‌شده‌ها منتقل شد'
+          : 'ابطال انجام نشد — سند از قبل ابطال/جایگزین شده یا هم‌زمان تغییر کرده است'),
+      backgroundColor: ok ? null : Colors.orange,
     ));
     _load();
   }
