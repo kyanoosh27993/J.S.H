@@ -365,6 +365,13 @@ class _ThemeSettingsPageState extends State<ThemeSettingsPage> {
                           child: CircularProgressIndicator(strokeWidth: 2))),
               ],
             ),
+            // R10/PRN-006 — فونت‌های منتخب در چاپ‌های PDF هم اعمال می‌شوند
+            _toggle(
+              'اعمال فونت‌های بالا در چاپ (PDF)',
+              'فونت متن و فونت اعداد در رسیدها، فاکتورها و فیش‌های چاپی هم به‌کار می‌رود؛ فونت بدون پوشش گلیف فارسی چاپ، خودکار به وزیرمتن برنامه برمی‌گردد',
+              cfg.printUsesThemeFonts,
+              (v) => _update((c) => c.copyWith(printUsesThemeFonts: v)),
+            ),
             const SizedBox(height: 14),
             // ── اسلایدرها ──
             _section('گردی گوشه‌ها، اندازه متن، چگالی (ارتفاع سطرها)', p),

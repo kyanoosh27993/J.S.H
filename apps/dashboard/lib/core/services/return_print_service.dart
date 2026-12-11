@@ -414,7 +414,7 @@ class ReturnPrintService {
                                   fontSize: 7.5))),
                       pw.Text(moneyToman(int.tryParse(it[3]) ?? 0),
                           style: pw.TextStyle(
-                              font: PdfService.regularFont,
+                              font: PdfService.numberFont,
                               fontSize: 7.5)),
                     ]),
             ]);
@@ -437,8 +437,8 @@ class ReturnPrintService {
                 _cell(toPersianDigits('${i + 1}')),
                 _cell(items[i][0]),
                 _cell(toPersianDigits(items[i][1])),
-                _cell(moneyToman(int.tryParse(items[i][2]) ?? 0)),
-                _cell(moneyToman(int.tryParse(items[i][3]) ?? 0)),
+                _moneyCell(moneyToman(int.tryParse(items[i][2]) ?? 0)),
+                _moneyCell(moneyToman(int.tryParse(items[i][3]) ?? 0)),
               ]),
             if (items.isEmpty)
               pw.TableRow(children: [
@@ -460,9 +460,10 @@ class ReturnPrintService {
                     style: pw.TextStyle(
                         font: PdfService.boldFont,
                         fontSize: thermal ? 7.5 : 9)),
+                // R10/PRN-006 — مبالغ با فونت اعداد چاپ
                 pw.Text(v,
                     style: pw.TextStyle(
-                        font: PdfService.regularFont,
+                        font: PdfService.numberFont,
                         fontSize: thermal ? 7.5 : 9)),
               ]),
         );
@@ -551,8 +552,8 @@ class ReturnPrintService {
                     _cell('مقصد / وضعیت', bold: true),
                   ]),
                   pw.TableRow(children: [
-                    _cell(moneyToman(goods)),
-                    _cell(refundAmount > 0 ? moneyToman(refundAmount) : '—'),
+                    _moneyCell(moneyToman(goods)),
+                    _moneyCell(refundAmount > 0 ? moneyToman(refundAmount) : '—'),
                     _cell(
                         '${refundKindFa(refundKind, purchase: title.contains('خرید'))}'
                         '${refundKind == 'cash' ? ' (${refundSourceFa(refundSource)})' : ''}'),
@@ -589,6 +590,17 @@ class ReturnPrintService {
     }
     return doc.save();
   }
+
+  /// R10/PRN-006 — سلول مبلغ با فونت اعداد چاپ
+  static pw.Widget _moneyCell(String text, {bool bold = false}) => pw.Padding(
+        padding: const pw.EdgeInsets.all(3),
+        child: pw.Text(text,
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(
+                font:
+                    bold ? PdfService.numberBoldFont : PdfService.numberFont,
+                fontSize: 8)),
+      );
 
   static pw.Widget _cell(String text, {bool bold = false}) => pw.Padding(
         padding: const pw.EdgeInsets.all(3),

@@ -34,7 +34,8 @@ class ThermalTemplateRender {
 
     pw.Font _font(PrintBlock b) => b.bold ? PdfService.boldFont : PdfService.regularFont;
 
-    pw.Widget row(String k, String v, double fs) => pw.Padding(
+    pw.Widget row(String k, String v, double fs, {bool numeric = false}) =>
+        pw.Padding(
           padding: const pw.EdgeInsets.symmetric(vertical: 0.8),
           child: pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
@@ -44,7 +45,12 @@ class ThermalTemplateRender {
               pw.Flexible(
                 child: pw.Text(v,
                     textAlign: pw.TextAlign.right,
-                    style: pw.TextStyle(font: PdfService.regularFont, fontSize: fs)),
+                    // R10/PRN-006 — مبالغ با فونت اعداد چاپ
+                    style: pw.TextStyle(
+                        font: numeric
+                            ? PdfService.numberFont
+                            : PdfService.regularFont,
+                        fontSize: fs)),
               ),
             ],
           ),
@@ -220,10 +226,12 @@ class ThermalTemplateRender {
                       '${toPersianDigits('${i + 1}')} — '
                       '${(int.tryParse(items[i][1]) ?? 0) > 1 ? '${items[i][0]} × ${toPersianDigits(items[i][1])}' : items[i][0]}',
                       money(int.tryParse(items[i][3]) ?? 0),
-                      fs),
+                      fs,
+                      numeric: true),
                 if (items.isEmpty) row('اقلام', '—', fs),
                 row('جمع به حروف', '${numberToPersianWords(sum)} تومان', fs),
-                if (sum > 0) row('جمع', money(sum), fs),
+                if (sum > 0)
+                  row('جمع', money(sum), fs, numeric: true),
                 pw.Divider(height: 4),
               ]);
         case 'items_table':
@@ -249,7 +257,8 @@ class ThermalTemplateRender {
                       '${r[0]}${(int.tryParse(r[1]) ?? 1) > 1 ? ' × ${toPersianDigits(r[1])}' : ''}'
                       '${showPrice ? ' — ${moneyToman(int.tryParse(r[2]) ?? 0)}' : ''}',
                       moneyToman(int.tryParse(r[3]) ?? 0),
-                      fs),
+                      fs,
+                      numeric: true),
                 pw.Divider(height: 4),
               ]);
         case 'totals':

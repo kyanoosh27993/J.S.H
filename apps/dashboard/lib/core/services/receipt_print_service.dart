@@ -219,7 +219,7 @@ class ReceiptPrintService {
                                   fontSize: 7.5))),
                       pw.Text(moneyToman(it.price * it.qty),
                           style: pw.TextStyle(
-                              font: PdfService.regularFont, fontSize: 7.5)),
+                              font: PdfService.numberFont, fontSize: 7.5)),
                     ]),
             ]);
       }
@@ -236,8 +236,8 @@ class ReceiptPrintService {
               pw.TableRow(children: [
                 _cell(toPersianDigits('${i + 1}')),
                 _cell('${items[i].description}'),
-                _cell(toPersianDigits('${items[i].qty}')),
-                _cell(moneyToman(items[i].price * items[i].qty)),
+                _moneyCell(toPersianDigits('${items[i].qty}')),
+                _moneyCell(moneyToman(items[i].price * items[i].qty)),
               ]),
             if (items.isEmpty)
               pw.TableRow(children: [
@@ -255,9 +255,10 @@ class ReceiptPrintService {
             pw.Text(k,
                 style: pw.TextStyle(
                     font: PdfService.boldFont, fontSize: thermal ? 7.5 : 9)),
+            // R10/PRN-006 — مبالغ با فونت اعداد چاپ
             pw.Text(v,
                 style: pw.TextStyle(
-                    font: PdfService.regularFont,
+                    font: PdfService.numberFont,
                     fontSize: thermal ? 7.5 : 9)),
           ]),
         );
@@ -341,10 +342,10 @@ class ReceiptPrintService {
                       _cell('مانده', bold: true),
                     ]),
                     pw.TableRow(children: [
-                      _cell(moneyToman(ticket.estimateAmount)),
-                      _cell(moneyToman(ticket.depositAmount)),
-                      _cell(moneyToman(totalItems)),
-                      _cell(moneyToman(remaining < 0 ? 0 : remaining)),
+                      _moneyCell(moneyToman(ticket.estimateAmount)),
+                      _moneyCell(moneyToman(ticket.depositAmount)),
+                      _moneyCell(moneyToman(totalItems)),
+                      _moneyCell(moneyToman(remaining < 0 ? 0 : remaining)),
                     ]),
                   ]),
           ]),
@@ -378,6 +379,17 @@ class ReceiptPrintService {
     }
     return doc.save();
   }
+
+  /// R10/PRN-006 — سلول مبلغ با فونت اعداد چاپ
+  static pw.Widget _moneyCell(String text, {bool bold = false}) => pw.Padding(
+        padding: const pw.EdgeInsets.all(3),
+        child: pw.Text(text,
+            textAlign: pw.TextAlign.center,
+            style: pw.TextStyle(
+                font:
+                    bold ? PdfService.numberBoldFont : PdfService.numberFont,
+                fontSize: 8)),
+      );
 
   static pw.Widget _cell(String text, {bool bold = false}) => pw.Padding(
         padding: const pw.EdgeInsets.all(3),

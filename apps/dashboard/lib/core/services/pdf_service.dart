@@ -12,7 +12,9 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../constants.dart';
 import '../models.dart';
+import '../theme/theme_config.dart';
 import '../utils.dart';
+import 'print_font_service.dart';
 import 'shop_settings_service.dart';
 
 class PdfService {
@@ -20,22 +22,84 @@ class PdfService {
   static pw.Font? _bold;
   static pw.Font? _symbol;
 
+  /// R10/PRN-006 — فونت‌های اعداد چاپ (فونت اعداد منتخب کاربر یا همان متن)
+  static pw.Font? _numberRegular;
+  static pw.Font? _numberBold;
+  static String _fontsKey = '';
+
   /// فونت‌های عمومی برای سرویس‌های PDF دیگر (فرم A5)
+  /// R10/PRN-006 — این فونت‌ها دیگر ثابت نیستند: اگر کاربر در تنظیمات تم
+  /// فونت متن انتخاب کرده باشد و پوشش گلیف چاپ را داشته باشد، همان اعمال
+  /// می‌شود (fallback امن همیشه وزیرمتن برنامه است).
   static pw.Font get regularFont => _regular!;
   static pw.Font get boldFont => _bold!;
+
+  /// فونت اعداد/مبالغ چاپ — پیش‌فرض همان فونت متن
+  static pw.Font get numberFont => _numberRegular ?? _regular!;
+  static pw.Font get numberBoldFont => _numberBold ?? _bold!;
+
+  /// استایل آماده مبالغ چاپ با فونت اعداد
+  static pw.TextStyle moneyStyle(
+      {double fontSize = 10, bool bold = false, PdfColor? color}) {
+    return pw.TextStyle(
+        font: bold ? numberBoldFont : numberFont,
+        fontSize: fontSize,
+        color: color);
+  }
 
   /// v0.14.3 — فونت نشانه‌ها (تیک ✓ و مربع‌ها) — وزیرمتن این نویسه‌ها را ندارد
   static pw.Font get symbolFont => _symbol ?? _regular!;
   static bool get fontsReady => _regular != null;
   static Future<void> ensureFonts() => _ensureFonts();
 
+  /// باطل‌سازی کش فونت چاپ — پس از تغییر فونت در تنظیمات تم
+  static void invalidatePrintFonts() {
+    PrintFontService.invalidate();
+    _fontsKey = '';
+    _regular = null;
+    _numberRegular = null;
+    _numberBold = null;
+  }
+
   static Future<void> _ensureFonts() async {
-    if (_regular != null) return;
+    // R10/PRN-006 — کلید فونت‌ها: اگر تنظیمات تغییر نکرده و بارگذاری شده،
+    // همان نتیجه قبلی معتبر است (بدون I/O مجدد دارایی‌ها)
+    final cfg = ThemeConfig.notifier.value;
+    final key =
+        '${cfg.printUsesThemeFonts ? 1 : 0}|${cfg.textFontPath}|${cfg.numberFontPath}';
+    if (_regular != null && _fontsKey == key) return;
+
+    // وزیرمتن داخلی همیشه پایه fallback است
     final regData =
         await rootBundle.load('assets/fonts/Vazirmatn-Regular.ttf');
     final boldData = await rootBundle.load('assets/fonts/Vazirmatn-Bold.ttf');
-    _regular = pw.Font.ttf(regData);
-    _bold = pw.Font.ttf(boldData);
+    final vazirRegular = pw.Font.ttf(regData);
+    final vazirBold = pw.Font.ttf(boldData);
+
+    // فونت‌های منتخب کاربر (بدون I/O دیتابیس؛ فقط حافظه تم)
+    pw.Font regular = vazirRegular;
+    pw.Font bold = vazirBold;
+    if (cfg.printUsesThemeFonts &&
+        (cfg.textFontPath.trim().isNotEmpty ||
+            cfg.numberFontPath.trim().isNotEmpty)) {
+      final res = await PrintFontService.resolve(
+        textFontPath: cfg.textFontPath,
+        numberFontPath: cfg.numberFontPath,
+        bundledRegular: vazirRegular,
+        bundledBold: vazirBold,
+      );
+      regular = res.regular;
+      bold = res.bold;
+      _numberRegular = res.numberRegular;
+      _numberBold = res.numberBold;
+    } else {
+      _numberRegular = null;
+      _numberBold = null;
+    }
+    _regular = regular;
+    _bold = bold;
+    _fontsKey = key;
+
     // فونت نشانه اختیاری است — اگر نبود، بدون کرش با فونت فارسی ادامه می‌دهیم
     try {
       final symData = await rootBundle.load('assets/fonts/DejaVuSans.ttf');

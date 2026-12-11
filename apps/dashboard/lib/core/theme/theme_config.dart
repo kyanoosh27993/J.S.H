@@ -247,6 +247,8 @@ class ThemeConfig {
   String textFontPath; // مسیر فایل فونت انتخابی ویندوز
   String numberFontFamily; // فونت نمایش اعداد در کل برنامه
   String numberFontPath;
+  // R10/PRN-006 — فونت‌های منتخب در چاپ‌های PDF هم اعمال شوند (با پوشش‌سنجی)
+  bool printUsesThemeFonts;
   // v2.2 (مورد ۱۱) — رنگ‌های قابل تنظیم توسط کاربر (hex بدون #؛ خالی = پیش‌فرض تم)
   String textColorHex; // رنگ فونت نوشتار کل برنامه
   String numberColorHex; // رنگ اعداد (AppNumText/جدول‌ها/فیلدهای عددی)
@@ -281,6 +283,7 @@ class ThemeConfig {
     this.textFontPath = '',
     this.numberFontFamily = '',
     this.numberFontPath = '',
+    this.printUsesThemeFonts = true,
     this.textColorHex = '',
     this.numberColorHex = '',
     this.dialogColorHex = '',
@@ -432,6 +435,7 @@ class ThemeConfig {
         'textFontPath': textFontPath,
         'numberFontFamily': numberFontFamily,
         'numberFontPath': numberFontPath,
+        'printUsesThemeFonts': printUsesThemeFonts,
         'textColorHex': textColorHex,
         'numberColorHex': numberColorHex,
         'dialogColorHex': dialogColorHex,
@@ -461,6 +465,7 @@ class ThemeConfig {
         textFontPath: (j['textFontPath'] ?? '') as String,
         numberFontFamily: (j['numberFontFamily'] ?? '') as String,
         numberFontPath: (j['numberFontPath'] ?? '') as String,
+        printUsesThemeFonts: (j['printUsesThemeFonts'] ?? true) as bool,
         textColorHex: (j['textColorHex'] ?? '') as String,
         numberColorHex: (j['numberColorHex'] ?? '') as String,
         dialogColorHex: (j['dialogColorHex'] ?? '') as String,
@@ -490,6 +495,7 @@ class ThemeConfig {
     String? textFontPath,
     String? numberFontFamily,
     String? numberFontPath,
+    bool? printUsesThemeFonts,
     String? textColorHex,
     String? numberColorHex,
     String? dialogColorHex,
@@ -518,6 +524,7 @@ class ThemeConfig {
         textFontPath: textFontPath ?? this.textFontPath,
         numberFontFamily: numberFontFamily ?? this.numberFontFamily,
         numberFontPath: numberFontPath ?? this.numberFontPath,
+        printUsesThemeFonts: printUsesThemeFonts ?? this.printUsesThemeFonts,
         textColorHex: textColorHex ?? this.textColorHex,
         numberColorHex: numberColorHex ?? this.numberColorHex,
         dialogColorHex: dialogColorHex ?? this.dialogColorHex,

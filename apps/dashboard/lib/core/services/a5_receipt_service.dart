@@ -30,6 +30,10 @@ class A5ReceiptService {
   static pw.Font get regular => PdfService.regularFont;
   static pw.Font get bold => PdfService.boldFont;
 
+  /// R10/PRN-006 — فونت اعداد/مبالغ چاپ
+  static pw.Font get number => PdfService.numberFont;
+  static pw.Font get numberBold => PdfService.numberBoldFont;
+
   /// ساخت PDF سه‌برگی — خروجی مسیر فایل (مسیر پیش‌فرض اسناد برنامه)
   /// [sheets] = (برگ مشتری، برگ فروشگاه، برگ بایگانی) — سازگار با فراخوانی‌های قبلی
   /// [withStamp/withSignature/withLogo] = انتخاب کاربر برای تصاویر فروشگاه (بند ۶)
@@ -398,13 +402,13 @@ class A5ReceiptService {
                         i < items.length && items[i].price > 0
                             ? money(items[i].price * items[i].qty)
                             : '',
-                        regular, 8.5),
+                        number, 8.5),
                   ]),
                 // جمع مبالغ — بند ۱.۱۹: مبالغ اضافه‌شده در سفارشات همین‌جا نمایش داده می‌شود
                 pw.TableRow(children: [
                   _cell('', regular, 8.5),
                   _cell('جمع مبالغ', bold, 8.5),
-                  _cell(totalItems > 0 ? money(totalItems) : '', bold, 8.5),
+                  _cell(totalItems > 0 ? money(totalItems) : '', numberBold, 8.5),
                 ]),
               ],
             ),
@@ -594,7 +598,7 @@ class A5ReceiptService {
               pw.TableRow(children: [
                 _cell('', regular, 8.5),
                 _cell('تحویل گردید', bold, 8.5),
-                _cell(totalItems > 0 ? money(totalItems) : '', bold, 8.5),
+                _cell(totalItems > 0 ? money(totalItems) : '', numberBold, 8.5),
               ]),
             ],
           ),
