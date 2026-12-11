@@ -154,6 +154,45 @@ jobs:
       - run: dart pub get
       - run: dart test
 
+  # ═══ v4.2.1 فاز ۲ — تست منفی: Release بدون Keystore باید شکست بخورد ═══
+  # Expected: FAIL | Actual: FAIL | Status: PASS — گارد Gradle در نبود Keystore
+  # باید Build را در فاز configuration بشکند (قبل از هر کامپایل). این Job عمداً
+  # هیچ Secretی نمی‌گیرد و روی هر push اجرا می‌شود تا رفتار امنیتی همیشه گارد شود.
+  android-release-guard-test:
+    name: تست منفی — Release بدون Keystore = شکست (گارد امضا)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/dashboard
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: 3.35.0
+          cache: true
+      - run: flutter pub get
+      - name: "اجرای Release بدون Keystore — انتظار: شکست گارد"
+        run: |
+          set +e
+          flutter build apk --release > /tmp/guard_out.txt 2>&1
+          rc=$?
+          set -e
+          if [ $rc -eq 0 ]; then
+            echo "FATAL: بیلد Release بدون Keystore موفق شد — گارد Gradle کار نمی‌کند"
+            exit 1
+          fi
+          if grep -q "Production Release requires a valid signing keystore" /tmp/guard_out.txt; then
+            echo "PASS — Expected FAIL / Actual FAIL (پیام گارد تأیید شد)"
+          else
+            echo "شکست به دلیل دیگری غیر از گارد امضا بود — خروجی:"
+            tail -30 /tmp/guard_out.txt
+            exit 1
+          fi
+
   build-android:
     name: بیلد Android APK (فاز ۳)
     # REL-007 (v3.6.1) — هسته لایسنس نسخه ۲ هم پیش‌نیاز بیلد ریلیز است
@@ -177,21 +216,72 @@ jobs:
           flutter-version: 3.35.0
           cache: true
       - run: flutter pub get
-      - name: راه‌اندازی امضای release در صورت وجود Secrets (REL-001/REL-002)
+      # ═══ v4.2.1 فاز ۲ — اعتبارسنجی کامل Secretها و ساخت Keystore (شکست فوری) ═══
+      # بدون حتی یکی از این پنج Secret، بیلد Release ادامه نمی‌یابد:
+      # ANDROID_KEYSTORE_BASE64 / ANDROID_KEYSTORE_PASSWORD / ANDROID_KEY_ALIAS /
+      # ANDROID_KEY_PASSWORD / ANDROID_SIGNING_CERT_SHA256 (اثر انگشت مورد انتظار)
+      - name: اعتبارسنجی Secretهای امضا و آماده‌سازی Keystore
         env:
-          JSH_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          JSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          JSH_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-          JSH_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_CERT: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
         run: |
-          if [ -n "$JSH_KEYSTORE_BASE64" ]; then
-            echo "$JSH_KEYSTORE_BASE64" | base64 --decode > android/keystore.jks
-            printf 'storeFile=keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$JSH_KEYSTORE_PASSWORD" "$JSH_KEY_ALIAS" "$JSH_KEY_PASSWORD" > android/keystore.properties
-            echo "امضای release فعال است — APK با کلید سازنده امضا می‌شود"
-          else
-            echo "هشدار REL-001: Secrets امضا تنظیم نشده — APK با کلید debug امضا می‌شود (راهنما: tools/keystore-gen)"
-          fi
+          set -euo pipefail
+          test -n "$KEYSTORE_B64" || { echo "FATAL: Secret ANDROID_KEYSTORE_BASE64 تنظیم نشده — ریلیز عمومی بدون Keystore تولیدی ممنوع است (راهنما: tools/keystore-gen)"; exit 1; }
+          test -n "$STORE_PASSWORD" || { echo "FATAL: Secret ANDROID_KEYSTORE_PASSWORD تنظیم نشده"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "FATAL: Secret ANDROID_KEY_ALIAS تنظیم نشده"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "FATAL: Secret ANDROID_KEY_PASSWORD تنظیم نشده"; exit 1; }
+          test -n "$EXPECTED_CERT" || { echo "FATAL: Secret ANDROID_SIGNING_CERT_SHA256 تنظیم نشده — کنترل Fingerprint ممکن نیست"; exit 1; }
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > android/keystore.jks
+          test -s android/keystore.jks
+          # اعتبارسنجی Keystore و alias با keytool — رمز/alias غلط = شکست همین‌جا
+          keytool -list -keystore android/keystore.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" > /dev/null
+          printf 'storeFile=keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+            "$STORE_PASSWORD" "$KEY_ALIAS" "$KEY_PASSWORD" > android/keystore.properties
+          chmod 600 android/keystore.jks android/keystore.properties
+          echo "Keystore تولیدی معتبر است — بیلد Release با کلید سازنده امضا می‌شود"
       - run: flutter build apk --release
+      # ═══ v4.2.1 فاز ۲ — کنترل Certificate واقعی APK پس از Build ═══
+      - name: تأیید امضای APK (apksigner + تطبیق Fingerprint مورد انتظار)
+        env:
+          EXPECTED_CERT: ${{ secrets.ANDROID_SIGNING_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          test -f "$APK" && test -s "$APK"
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort | tail -1)
+          "$APKSIGNER" verify --print-certs "$APK" > signing-report.txt || { cat signing-report.txt; exit 1; }
+          grep -q "Signer #1 certificate SHA-256 digest" signing-report.txt
+          ACTUAL_CERT=$(grep "Signer #1 certificate SHA-256 digest" signing-report.txt \
+            | head -n 1 | sed 's/.*digest: //' | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          EXPECTED=$(printf '%s' "$EXPECTED_CERT" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          test -n "$ACTUAL_CERT" && test -n "$EXPECTED"
+          if [ "$ACTUAL_CERT" != "$EXPECTED" ]; then
+            echo "FATAL: APK signing certificate mismatch — APK امضاشده با کلید مورد انتظار سازنده نیست"
+            exit 1
+          fi
+          echo "Production signing verified (SHA-256: $ACTUAL_CERT)"
+      - name: کنترل شناسه بسته و نسخه APK
+        run: |
+          set -euo pipefail
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 | sort | tail -1)
+          BADGING=$("$AAPT" dump badging "$APK" | head -n 1)
+          echo "$BADGING"
+          echo "$BADGING" | grep -q "package: name='com.jsh.servicedashboard'" \
+            || { echo "FATAL: Package ID نادرست است"; exit 1; }
+          TAG_VER="${GITHUB_REF_NAME#v}"
+          echo "$BADGING" | grep -q "versionName='$TAG_VER'" \
+            || { echo "FATAL: versionName با تگ ($TAG_VER) هم‌خوان نیست"; exit 1; }
+          VC=$(echo "$BADGING" | sed -n "s/.*versionCode='\([0-9]*\)'.*/\1/p")
+          test -n "$VC" && echo "versionCode=$VC (تگ $TAG_VER — رشد از نسخه قبل با طرح major*10000+minor*100+patch تضمین می‌شود)"
+      - name: پاک‌سازی امن فایل‌های Keystore (always)
+        if: always()
+        run: |
+          rm -f android/keystore.jks android/keystore.properties signing-report.txt || true
+          echo "فایل‌های موقت Keystore پاک شدند — هیچ Secretی وارد Artifact نمی‌شود"
       - name: تغییر نام APK
         run: cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/jsh-android.apk"
       - name: انتشار در Release
