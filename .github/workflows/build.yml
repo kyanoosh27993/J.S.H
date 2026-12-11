@@ -106,6 +106,33 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter build windows --release
+      # ═══ v4.2.1 فاز ۵ — امضای Authenticode برنامه (فقط با گواهی تجاری واقعی) ═══
+      # اگر Secretهای گواهی ثبت نشده باشند: ثبت صریح WINDOWS_SIGNING = NOT AVAILABLE
+      # و ادامه بدون امضا؛ گواهی جعلی/Self-Signed هرگز ساخته نمی‌شود.
+      - name: امضای Authenticode فایل exe برنامه (در صورت وجود گواهی)
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_CODESIGN_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CODESIGN_PASSWORD }}
+        run: |
+          if (-not $env:CERT_B64 -or -not $env:CERT_PASSWORD) {
+            Write-Output "WINDOWS_SIGNING = NOT AVAILABLE (گواهی تجاری در Secretها ثبت نشده — فایل exe بدون امضا در زیپ قرار می‌گیرد)"
+            exit 0
+          }
+          $bytes = [Convert]::FromBase64String($env:CERT_B64)
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\codesign.pfx", $bytes)
+          $signtool = (Get-Command signtool -ErrorAction SilentlyContinue).Source
+          if (-not $signtool) {
+            $sdk = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
+            $signtool = Join-Path $sdk "x64\signtool.exe"
+          }
+          $exe = Get-ChildItem "build\windows\x64\runner\Release\jsh_service_dashboard.exe"
+          & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:CERT_PASSWORD $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          & $signtool verify /pa $exe.FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Remove-Item "$env:RUNNER_TEMP\codesign.pfx" -Force
+          Write-Output "WINDOWS_SIGNING = SIGNED (Authenticode + Timestamp برای exe برنامه)"
       # فاز ۸ — بند ۰: نصب‌کننده Inno Setup (choco از قبل روی runner ویندوز موجود است)
       - name: نصب Inno Setup ۶
         shell: pwsh
@@ -119,6 +146,32 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Copy-Item "$env:GITHUB_WORKSPACE\installer\output\jsh-dashboard-setup-*.exe" `
             "$env:GITHUB_WORKSPACE\" -Force
+      # ═══ v4.2.1 فاز ۵ — امضای Authenticode نصب‌کننده (فقط با گواهی تجاری واقعی) ═══
+      - name: امضای Authenticode نصب‌کننده (در صورت وجود گواهی)
+        shell: pwsh
+        env:
+          CERT_B64: ${{ secrets.WINDOWS_CODESIGN_BASE64 }}
+          CERT_PASSWORD: ${{ secrets.WINDOWS_CODESIGN_PASSWORD }}
+        run: |
+          if (-not $env:CERT_B64 -or -not $env:CERT_PASSWORD) {
+            Write-Output "WINDOWS_SIGNING = NOT AVAILABLE (گواهی تجاری در Secretها ثبت نشده — نصب‌کننده بدون امضا منتشر می‌شود؛ SmartScreen هشدار «ناشر ناشناس» می‌دهد)"
+            exit 0
+          }
+          $bytes = [Convert]::FromBase64String($env:CERT_B64)
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\codesign.pfx", $bytes)
+          $signtool = (Get-Command signtool -ErrorAction SilentlyContinue).Source
+          if (-not $signtool) {
+            $sdk = (Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin" -Directory | Sort-Object Name -Descending | Select-Object -First 1).FullName
+            $signtool = Join-Path $sdk "x64\signtool.exe"
+          }
+          Get-ChildItem "$env:GITHUB_WORKSPACE\jsh-dashboard-setup-*.exe" | ForEach-Object {
+            & $signtool sign /fd SHA256 /tr http://timestamp.digicert.com /td SHA256 /f "$env:RUNNER_TEMP\codesign.pfx" /p $env:CERT_PASSWORD $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            & $signtool verify /pa $_.FullName
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          Remove-Item "$env:RUNNER_TEMP\codesign.pfx" -Force
+          Write-Output "WINDOWS_SIGNING = SIGNED (Authenticode + Timestamp برای نصب‌کننده)"
       - name: بسته‌بندی exe
         shell: pwsh
         run: |

@@ -98,6 +98,25 @@ void main() {
     });
   });
 
+  group('REL-008 — امضای ویندوز (v4.2.1 فاز ۵)', () {
+    test('قلاب Authenticode شرطی هست؛ گواهی جعلی ممنوع', () async {
+      final src = await File('../../.github/workflows/build.yml').readAsString();
+      expect(src.contains('WINDOWS_SIGNING = NOT AVAILABLE'), isTrue,
+          reason: 'وضعیت نبودِ گواهی باید صریح ثبت شود (NOT AVAILABLE)');
+      expect(src.contains('signtool sign'), isTrue,
+          reason: 'امضای Authenticode با signtool');
+      expect(src.contains('/tr http://timestamp.digicert.com'), isTrue,
+          reason: 'امضا باید Timestamp داشته باشد');
+      expect(src.contains('signtool verify /pa'), isTrue,
+          reason: 'پس از امضا، راستی‌آزمایی /pa انجام شود');
+      expect(src.contains('New-SelfSignedCertificate'), isFalse,
+          reason: 'گواهی جعلی/Self-Signed ممنوع است');
+      // هر دو قلاب: exe برنامه + نصب‌کننده
+      expect('WINDOWS_CODESIGN_BASE64'.allMatches(src).length, greaterThanOrEqualTo(2),
+          reason: 'قلاب امضا هم برای exe برنامه و هم نصب‌کننده');
+    });
+  });
+
   group('REL-005 — checksums + SBOM (v4.2.1: ناشر واحد)', () {
     test('Job واحد publish-release با گیت Artifact/Signing/Checksum/SBOM و راستی‌آزمایی', () async {
       final src = await File('../../.github/workflows/build.yml').readAsString();
