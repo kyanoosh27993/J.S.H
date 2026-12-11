@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/services/backup_service.dart';
+import '../../core/services/backup_crypto.dart';
 import '../../core/services/repair_service.dart';
 import 'repair_page.dart';
 import '../../core/services/supervisor_service.dart';
@@ -57,15 +58,115 @@ class _DbManagerPageState extends State<DbManagerPage> {
     });
   }
 
+  /// R2-SEC-001 (4.0.1) — دیالوگ جمع‌آوری رمز بک‌آپ (دو بار تأیید).
+  /// [required]: بازیابی/بررسی فایل رمزنگاری‌شده — خروجی بدون رمز ممنوع.
+  /// خروجی: null = لغو؛ رشتهٔ خالی = بدون رمزنگاری (فقط برای بک‌آپ اختیاری).
+  Future<String?> _askBackupPassphrase({bool required = false}) async {
+    final c1 = TextEditingController();
+    final c2 = TextEditingController();
+    String? err;
+    final r = await showDialog<String>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dctx) => StatefulBuilder(
+        builder: (dctx, setD) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            icon: const Icon(Icons.enhanced_encryption,
+                color: Color(0xFF0E7A5F), size: 30),
+            title: Text(
+                required ? 'رمز عبور بک‌آپ رمزنگاری‌شده' : 'رمز بک‌آپ (اختیاری)',
+                style: const TextStyle(fontSize: 15)),
+            content: SizedBox(
+              width: 360,
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (!required)
+                  const Text(
+                      'اگر رمز بدهید فایل بک‌آپ با AES-256 رمزنگاری می‌شود؛ '
+                      'بدون رمز بک‌آپ ساده ذخیره می‌شود.',
+                      style: TextStyle(fontSize: 12, height: 1.8)),
+                const SizedBox(height: 8),
+                const Text(
+                    'هشدار مهم: رمز جایی ذخیره نمی‌شود — اگر فراموش شود، '
+                    'بازیابی این بک‌آپ هرگز ممکن نخواهد بود.',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        height: 1.8,
+                        color: Color(0xFFE6A100))),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: c1,
+                  obscureText: true,
+                  decoration: InputDecoration(
+                      labelText: 'رمز عبور',
+                      border: const OutlineInputBorder(),
+                      errorText: err),
+                ),
+                const SizedBox(height: 10),
+                TextField(
+                  controller: c2,
+                  obscureText: true,
+                  decoration: const InputDecoration(
+                      labelText: 'تکرار رمز عبور',
+                      border: OutlineInputBorder()),
+                ),
+              ]),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  if (required) {
+                    setD(() => err =
+                        'این بک‌آپ رمزنگاری‌شده است — بدون رمز قابل بازیابی نیست');
+                    return;
+                  }
+                  Navigator.pop(dctx, ''); // بدون رمزنگاری
+                },
+                child: Text(required ? 'انصراف' : 'بدون رمز ادامه'),
+              ),
+              FilledButton.icon(
+                icon: const Icon(Icons.lock, size: 15),
+                onPressed: () {
+                  final p1 = c1.text.trim();
+                  if (p1.length < 4) {
+                    setD(() => err = 'رمز حداقل ۴ نویسه باشد');
+                    return;
+                  }
+                  if (p1 != c2.text.trim()) {
+                    setD(() => err = 'تکرار رمز مطابقت ندارد');
+                    return;
+                  }
+                  Navigator.pop(dctx, p1);
+                },
+                label: const Text('تأیید رمز'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    return r;
+  }
+
   Future<void> _backupNow() async {
     setState(() {
       busy = true;
       message = '';
     });
     try {
-      final path = await BackupService.manualBackup();
+      // R2-SEC-001 (4.0.1) — رمز اختیاری: داده شود → بک‌آپ رمزنگاری‌شده
+      final pass = await _askBackupPassphrase();
+      if (pass == null) {
+        setState(() => busy = false);
+        return; // لغو توسط کاربر
+      }
+      final path =
+          await BackupService.manualBackup(passphrase: pass.isEmpty ? null : pass);
       await AuditRepo.log('manual_backup', path);
-      setState(() => message = 'بک‌آپ ساخته شد: ${p.basename(path)}');
+      setState(() => message = pass.isEmpty
+          ? 'بک‌آپ ساخته شد: ${p.basename(path)}'
+          : 'بک‌آپ رمزنگاری‌شده (AES-256) ساخته شد: ${p.basename(path)} — '
+              'رمز را جایی امن نگه دارید؛ بدون آن بازیابی ناممکن است');
     } catch (e) {
       setState(() => message = 'خطا: $e');
     } finally {
@@ -136,9 +237,20 @@ class _DbManagerPageState extends State<DbManagerPage> {
     // v3.5 (فاز E) — هشدار غنی به‌جای دو تایید ساده
     final ok = await _warnOldRestore(b.name);
     if (!ok) return;
+    // R2-SEC-001 (4.0.1) — بک‌آپ رمزنگاری‌شده: رمز اجباری قبل از بازیابی
+    String? pass;
+    if (BackupCrypto.isEncryptedFile(b.path)) {
+      pass = await _askBackupPassphrase(required: true);
+      if (pass == null || pass.isEmpty) {
+        setState(() => message =
+            'بازیابی لغو شد — بک‌آپ رمزنگاری‌شده بدون رمز قابل بازیابی نیست');
+        return;
+      }
+    }
     setState(() => busy = true);
     try {
-      final report = await BackupService.restoreBackup(b.path);
+      final report =
+          await BackupService.restoreBackup(b.path, passphrase: pass);
       await AuditRepo.log('restore_backup', b.path);
       if (!mounted) return;
       setState(() =>
@@ -259,9 +371,19 @@ class _DbManagerPageState extends State<DbManagerPage> {
 
   /// v0.14.1 — بررسی سلامت یک فایل بک‌آپ بدون بازیابی
   Future<void> _verify(BackupInfo b) async {
+    // R2-SEC-001 (4.0.1) — بررسی سلامت فایل رمزنگاری‌شده با رمز انجام می‌شود
+    String? pass;
+    if (BackupCrypto.isEncryptedFile(b.path)) {
+      pass = await _askBackupPassphrase(required: true);
+      if (pass == null || pass.isEmpty) {
+        setState(() => message =
+            'بررسی لغو شد — بک‌آپ رمزنگاری‌شده بدون رمز قابل بررسی نیست');
+        return;
+      }
+    }
     setState(() => busy = true);
     try {
-      final r = await BackupService.verifyBackup(b.path);
+      final r = await BackupService.verifyBackup(b.path, passphrase: pass);
       if (!mounted) return;
       await _showReport('بررسی سلامت — ${b.name}', r);
     } catch (e) {
@@ -283,9 +405,20 @@ class _DbManagerPageState extends State<DbManagerPage> {
     // v3.5 (فاز E) — هشدار غنی به‌جای دو تایید ساده
     final ok = await _warnOldRestore(p.basename(opened.path));
     if (!ok) return;
+    // R2-SEC-001 (4.0.1) — رمز اجباری برای فایل رمزنگاری‌شده
+    String? pass;
+    if (BackupCrypto.isEncryptedFile(opened.path)) {
+      pass = await _askBackupPassphrase(required: true);
+      if (pass == null || pass.isEmpty) {
+        setState(() => message =
+            'بازیابی لغو شد — بک‌آپ رمزنگاری‌شده بدون رمز قابل بازیابی نیست');
+        return;
+      }
+    }
     setState(() => busy = true);
     try {
-      final report = await BackupService.restoreBackup(opened.path);
+      final report = await BackupService.restoreBackup(opened.path,
+          passphrase: pass);
       await AuditRepo.log('restore_backup', opened.path);
       if (!mounted) return;
       setState(() => message = 'بازیابی کامل انجام شد');

@@ -418,8 +418,43 @@ class BackupService {
   /// [passphrase] — فاز ۷ (PKG-P7): اگر داده شود، فایل بانک پس از ساخت
   /// با AES-256-GCM در همان‌جا رمز می‌شود (rename اتمیک روی tmp).
   /// بک‌آپ خودکار (autoBackup) بدون کاربر حاضر است و رمز ندارد — مستند.
+  /// R2-DB-006 (4.0.1) — پاک‌سازی فایل‌های موقت رمزگشایی که با کرش/برق‌قطعی
+  /// روی دیسک مانده‌اند (plaintext!) — در هر عملیات بک‌آپ/بازیابی اجرا می‌شود
+  static Future<int> cleanupDecryptTemps() async {
+    var removed = 0;
+    final dirs = <Directory>{};
+    try {
+      final bd = await backupDir();
+      dirs.add(Directory(bd));
+    } catch (_) {}
+    try {
+      dirs.add(await getApplicationDocumentsDirectory());
+    } catch (_) {}
+    for (final d in dirs) {
+      if (!await d.exists()) continue;
+      try {
+        await for (final e in d.list()) {
+          if (e is! File) continue;
+          final n = p.basename(e.path);
+          if (n.endsWith('.verify_tmp') ||
+              n.contains('.dec_tmp_') ||
+              n.endsWith('.enc_tmp')) {
+            try {
+              await e.delete();
+              removed++;
+            } catch (_) {}
+          }
+        }
+      } catch (_) {}
+    }
+    return removed;
+  }
+
   static Future<String> manualBackup({String? passphrase}) async {
     await ServiceGuard.require('page.dbmanager', 'تهیه نسخه پشتیبان دستی');
+    try {
+      await cleanupDecryptTemps();
+    } catch (_) {}
     final dbPath = await _make('manual');
     if (passphrase != null && passphrase.isNotEmpty) {
       await BackupCrypto.encryptFile(dbPath, dbPath, passphrase, replace: true);
@@ -543,6 +578,9 @@ class BackupService {
       {String? passphrase}) async {
     // فاز ۱ — گارد مجوز در لایه سرویس (نه فقط مخفی‌کردن دکمه)
     await ServiceGuard.require('page.dbmanager', 'بازیابی بک‌آپ');
+    try {
+      await cleanupDecryptTemps();
+    } catch (_) {}
     final f = File(path);
     if (!await f.exists()) throw Exception('فایل بک‌آپ یافت نشد');
     // فاز ۷ (PKG-P7) — رمزگشایی در صورت نیاز (بک‌آپ رمزنگاری‌شده)
