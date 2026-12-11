@@ -90,7 +90,13 @@ class _PrintFormsPageState extends State<PrintFormsPage>
   }
 
   @override
+  @override
   void dispose() {
+    // R6-UI-006 — همهٔ controllerهای کش‌شده آزاد می‌شوند
+    for (final c in _fieldCtrls.values) {
+      c.dispose();
+    }
+    _fieldCtrls.clear();
     _dirWatch?.cancel();
     _debounce?.cancel();
     _tabCtl.dispose();
@@ -651,9 +657,7 @@ class _PrintFormsPageState extends State<PrintFormsPage>
                         ),
                       ]),
                       TextField(
-                        controller: TextEditingController(text: b.value)
-                          ..selection =
-                              TextSelection.collapsed(offset: b.value.length),
+                        controller: _ctrlFor('val:${b.id}', b.value),
                         maxLines: 6,
                         style: TextStyle(
                             fontSize: b.fontSize,
@@ -911,7 +915,7 @@ class _PrintFormsPageState extends State<PrintFormsPage>
                   // v0.14.3 — برچسب فیلد برچسب‌دار («برچسب: مقدار» مطابق فرم ورد)
                   if (sel.type == 'lfield')
                     TextField(
-                      controller: TextEditingController(text: sel.label),
+                      controller: _ctrlFor('lfield:${sel.id}', sel.label),
                       decoration: const InputDecoration(
                           labelText: 'برچسب (مانند: نام مشتری)'),
                       onChanged: (v) => sel.label = v,
@@ -919,7 +923,7 @@ class _PrintFormsPageState extends State<PrintFormsPage>
                   // متن تایپی — ویرایش آزاد؛ برای field/lfield مقدار از توکن بالا می‌آید
                   if (sel.type == 'text')
                     TextField(
-                      controller: TextEditingController(text: sel.value),
+                      controller: _ctrlFor('text:${sel.id}', sel.value),
                       maxLines: 5,
                       decoration: const InputDecoration(labelText: 'متن'),
                       onChanged: (v) => sel.value = v,
@@ -928,7 +932,7 @@ class _PrintFormsPageState extends State<PrintFormsPage>
                 ],
                 if (sel.type == 'items_table') ...[
                   TextField(
-                    controller: TextEditingController(text: sel.tableTitle),
+                    controller: _ctrlFor('ttitle:${sel.id}', sel.tableTitle),
                     decoration: InputDecoration(
                         labelText: 'عنوان جدول (مانند: اقلام مصرفی)'),
                     onChanged: (v) => sel.tableTitle = v,
@@ -946,7 +950,7 @@ class _PrintFormsPageState extends State<PrintFormsPage>
                   _columnToggle('type', 'نوع قلم'),
                   const SizedBox(height: 8),
                 ],
-                _numField('اندازه فونت', sel.fontSize, (v) => sel.fontSize = v),
+                _numField('num:${sel.id}:fs', 'اندازه فونت', sel.fontSize, (v) => sel.fontSize = v),
                 CheckboxListTile(
                   dense: true,
                   title: const Text('بولد (درشت)'),
@@ -955,10 +959,10 @@ class _PrintFormsPageState extends State<PrintFormsPage>
                 ),
                 _alignPicker(sel),
                 const SizedBox(height: 4),
-                _numField('X — از چپ (%)', sel.x, (v) => sel.x = v),
-                _numField('Y — از بالا (%)', sel.y, (v) => sel.y = v),
-                _numField('عرض (%)', sel.w, (v) => sel.w = v),
-                _numField('ارتفاع (%)', sel.h, (v) => sel.h = v),
+                _numField('num:${sel.id}:x', 'X — از چپ (%)', sel.x, (v) => sel.x = v),
+                _numField('num:${sel.id}:y', 'Y — از بالا (%)', sel.y, (v) => sel.y = v),
+                _numField('num:${sel.id}:w', 'عرض (%)', sel.w, (v) => sel.w = v),
+                _numField('num:${sel.id}:h', 'ارتفاع (%)', sel.h, (v) => sel.h = v),
               ],
             ),
           ),
@@ -990,7 +994,7 @@ class _PrintFormsPageState extends State<PrintFormsPage>
             child:
                 Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               TextField(
-                controller: TextEditingController(text: b.tableTitle),
+                controller: _ctrlFor('ttitle:${b.id}', b.tableTitle),
                 decoration: const InputDecoration(
                     labelText: 'عنوان لیست — مانند «اقلام مصرفی فاکتور»'),
                 onChanged: (v) => b.tableTitle = v,
@@ -1047,7 +1051,7 @@ class _PrintFormsPageState extends State<PrintFormsPage>
         spacing: 12,
         runSpacing: 4,
         children: [
-          _numField('اندازه فونت', b.fontSize, (v) => b.fontSize = v,
+          _numField('num:${b.id}:fs', 'اندازه فونت', b.fontSize, (v) => b.fontSize = v,
               width: 110),
           CheckboxListTile(
             dense: true,
@@ -1078,9 +1082,24 @@ class _PrintFormsPageState extends State<PrintFormsPage>
           ),
       ]);
 
-  Widget _numField(String label, double value, void Function(double) onSet,
+  /// R6-UI-006/PERF-005 (4.0.2) — cache controllerها؛ دیگر controller
+  /// تازه در هر build ساخته نمی‌شود (نشتی + پرش مکان‌نما ممنوع)
+  final Map<String, TextEditingController> _fieldCtrls = {};
+  TextEditingController _ctrlFor(String key, String text) {
+    final c =
+        _fieldCtrls.putIfAbsent(key, () => TextEditingController(text: text));
+    if (c.text != text) {
+      c.value = TextEditingValue(
+          text: text,
+          selection: TextSelection.collapsed(offset: text.length));
+    }
+    return c;
+  }
+
+  Widget _numField(String ctrlKey, String label, double value,
+      void Function(double) onSet,
       {double width = 130}) {
-    final ctrl = TextEditingController(text: value.toStringAsFixed(1));
+    final ctrl = _ctrlFor(ctrlKey, value.toStringAsFixed(1));
     return SizedBox(
       width: width,
       child: TextField(
@@ -1098,8 +1117,7 @@ class _PrintFormsPageState extends State<PrintFormsPage>
   Widget _marginField(int i, String label) => SizedBox(
         width: 64,
         child: TextField(
-          controller:
-              TextEditingController(text: t!.margins[i].toStringAsFixed(0)),
+          controller: _ctrlFor('margin:$i', t!.margins[i].toStringAsFixed(0)),
           keyboardType: TextInputType.number,
           decoration: InputDecoration(labelText: label, isDense: true),
           onChanged: (v) {

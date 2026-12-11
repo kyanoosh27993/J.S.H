@@ -184,7 +184,8 @@ class _OpenWindowsPageState extends State<OpenWindowsPage> {
                           ),
                         ],
                       ),
-                      onTap: () => svc.focus(w.id),
+                      // R6-UI-005 — restore: پنجره حداقل‌شده برمی‌گردد؛ فعال فوکوس می‌شود
+                      onTap: () => svc.restore(w.id),
                     ),
                   );
                 },

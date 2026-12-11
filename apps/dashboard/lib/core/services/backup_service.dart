@@ -253,6 +253,7 @@ class BackupService {
         manifest = await _parseManifest(await mf.readAsString());
       }
     } catch (_) {}
+    var skippedExternal = 0;
     await for (final e in Directory(mirror).list(recursive: true)) {
       if (e is! File) continue;
       final rel = p.relative(e.path, from: mirror);
@@ -262,6 +263,13 @@ class BackupService {
       if (destPath == null) continue;
       // گارد ۲ — پسوند مجاز: اجرایی/اسکریپت هرگز بازیابی نمی‌شود
       if (!FileGuard.extensionAllowed(rel)) continue;
+      // R6-SEC-002 (4.0.2) — فایل بیرون از مانیفست هرگز بازیابی نمی‌شود
+      // (قبلاً فایل‌های اضافه‌شده به پوشهٔ آینه بدون بررسی هش کپی می‌شدند)
+      if (manifest != null &&
+          !manifest.containsKey(rel.replaceAll('\\', '/'))) {
+        skippedExternal++;
+        continue;
+      }
       // گارد ۳ — مانیفست هش: محتوای دست‌کاری‌شده رد می‌شود
       if (manifest != null) {
         final expected = manifest[rel.replaceAll('\\', '/')];
@@ -285,6 +293,13 @@ class BackupService {
       } catch (_) {}
     }
     return restored;
+    // R6-SEC-002 — فایل‌های ردشده بیرون مانیفست در لاگ حسابرسی می‌مانند
+    if (skippedExternal > 0) {
+      try {
+        await AuditRepo.log('mirror_skip_external',
+            '$skippedExternal فایل اتچمنت بیرون از مانیفست بازیابی نشد (سیاست SEC-002)');
+      } catch (_) {}
+    }
   }
 
   static Future<Map<String, String>> _parseManifest(String raw) async {

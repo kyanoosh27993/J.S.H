@@ -21,6 +21,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../db/db.dart';
+import 'activation_service.dart';
 import 'device_service.dart';
 import 'license_gate_service.dart';
 import 'supervisor_service.dart' show AuditRepo;
@@ -304,6 +305,16 @@ class WifiPhotoServer {
     try {
       if (req.method == 'GET') {
         req.response.headers.contentType = ContentType.html;
+        // R6-SEC-003 — فرم کامل فقط وقتی نشت جفت‌سازی فعال است؛ بیرون از
+        // نشت، سطح حمله (فرم + توکن تازه) باز نمی‌شود
+        if (!_sessionValid) {
+          req.response.write('<meta charset="utf-8">'
+              '<body style="font-family:sans-serif" dir="rtl">'
+              '<h2>اتصال فعال نیست</h2><p>از داخل برنامه رایانه «اتصال گوشی» را روشن کنید '
+              'و با QR صفحه را باز کنید.</p></body>');
+          await req.response.close();
+          return;
+        }
         req.response.write(_page());
         await req.response.close();
         return;
@@ -380,7 +391,10 @@ class WifiPhotoServer {
     // بند ۴ — دروازه اعتبارسنجی: هر ارسال عکس فقط با کد فعال‌سازی
     // معتبر رایانه پذیرفته می‌شود (کد در هدر X-JSH-License می‌آید)
     final lic = req.headers.value('x-jsh-license');
-    final licenseOk = await LicenseGateService.validate(lic);
+    // R6-SEC-003 (4.0.2) — کد فعال‌سازی باید مال «همین رایانه» باشد؛
+    // قبلاً بدون deviceId، کد معتبرِ دستگاه دیگر هم پذیرفته می‌شد
+    final licenseOk = await LicenseGateService.validate(lic,
+        deviceId: await ActivationService.deviceId());
     if (!licenseOk) {
       final missing = lic == null || lic.trim().isEmpty;
       await AuditRepo.log(
