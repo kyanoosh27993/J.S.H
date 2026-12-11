@@ -159,10 +159,14 @@ class _WindowHostState extends State<WindowHost> {
                             .clamp(0, MediaQuery.of(context).size.height - 80),
                       );
                     });
+                    // R3-PERF-004 (4.0.1) — sync هر فریم حذف شد (notifyListeners
+                    // سراسری در ۶۰fps)؛ هم‌گامی نهایی فقط در onPanEnd
+                  },
+                  onPanEnd: (_) {
+                    _dragging = false;
                     WindowService.I.updateGeometry(widget.window.id,
                         position: _position, size: _size);
                   },
-                  onPanEnd: (_) => _dragging = false,
                   child: Container(
                     height: 40,
                     padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -228,6 +232,9 @@ class _WindowHostState extends State<WindowHost> {
                           _position.dy,
                         );
                       });
+                    },
+                    onPanEnd: (_) {
+                      // R3-PERF-004 — هم‌گامی نهایی هندسه پس از ریسایز
                       WindowService.I.updateGeometry(widget.window.id,
                           position: _position, size: _size);
                     },
