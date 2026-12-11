@@ -16,6 +16,29 @@ permissions:
   contents: write
 
 jobs:
+  # ═══ v4.2.1 فاز ۱ — اسکن Secret (زنجیره تأمین: باینری پین‌شده + راستی‌آزمایی SHA256) ═══
+  # هر Secret واقعی (توکن/کلید/رمز) در تاریخچه یا درخت = شکست CI — redact چاپ می‌شود
+  secret-scan:
+    name: اسکن Secret تاریخچه + درخت (gitleaks پین‌شده)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0 # اسکن تاریخچه کامل
+      - name: نصب gitleaks 8.24.3 با راستی‌آزمایی SHA256
+        run: |
+          set -euo pipefail
+          curl -sSfL -o gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v8.24.3/gitleaks_8.24.3_linux_x64.tar.gz"
+          echo "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c  gitleaks.tar.gz" \
+            | sha256sum -c -
+          tar xzf gitleaks.tar.gz gitleaks
+          ./gitleaks version
+      - name: اسکن کل تاریخچه Git (redact — مقدار چاپ نمی‌شود)
+        run: ./gitleaks git --redact --no-banner
+      - name: اسکن درخت کاری (redact)
+        run: ./gitleaks dir --redact --no-banner
+
   flutter-test:
     name: تست‌های Flutter (فاز ۲)
     runs-on: ubuntu-latest
@@ -64,7 +87,8 @@ jobs:
   build-windows:
     name: بیلد Windows exe (فاز ۳)
     # REL-007 (v3.6.1) — هسته لایسنس نسخه ۲ هم پیش‌نیاز بیلد ریلیز است
-    needs: [flutter-test, license-core-test, license-v2-test]
+    # v4.2.1 — اسکن Secret هم پیش‌نیاز بیلد است (گیت زنجیره تأمین)
+    needs: [flutter-test, license-core-test, license-v2-test, secret-scan]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: windows-latest
     defaults:
@@ -133,7 +157,8 @@ jobs:
   build-android:
     name: بیلد Android APK (فاز ۳)
     # REL-007 (v3.6.1) — هسته لایسنس نسخه ۲ هم پیش‌نیاز بیلد ریلیز است
-    needs: [flutter-test, license-core-test, license-v2-test]
+    # v4.2.1 — اسکن Secret هم پیش‌نیاز بیلد است (گیت زنجیره تأمین)
+    needs: [flutter-test, license-core-test, license-v2-test, secret-scan]
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     defaults:

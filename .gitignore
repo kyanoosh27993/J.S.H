@@ -6,3 +6,12 @@ venv/
 .idea/
 .vscode/
 .DS_Store
+
+# امنیت v4.2.1 — هرگز کلید امضا/اعتبارنامه وارد مخزن نشود (تسدود دفاعی ریشه؛
+# apps/dashboard/android/.gitignore همان‌ها را در سطح اندروید پوشش می‌دهد)
+*.jks
+*.keystore
+keystore.properties
+key.properties
+.git-credentials
+.git-credential-store
