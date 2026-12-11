@@ -8,6 +8,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
+import 'package:archive/archive.dart';
 import 'package:jsh_service_dashboard/core/db/db.dart';
 import 'package:jsh_service_dashboard/core/services/docx_template_service.dart';
 import 'package:jsh_service_dashboard/core/services/xlsx_export_service.dart';
@@ -65,7 +66,7 @@ void main() {
   });
 
   test('R8-PRN-007 — saveXlsxReport در isolate کامل و سالم می‌سازد', () async {
-    final path = await XlsxExportService.saveXlsxReport(
+    final path = await saveXlsxReport(
       baseName: 'r8-test',
       title: 'گزارش آزمون R8',
       header: ['ستون ۱', 'ستون ۲'],
