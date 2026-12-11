@@ -14,28 +14,28 @@
 
 ## دیتابیس (A2-DB)
 - JSH-DB-001/002 | Pass | مهاجرت‌ها idempotent؛ 002 بدون حذف داده | db.dart:708-1132
-- JSH-DB-003 | Medium باز | بازسازی invoices خارج از تراکنش | db.dart:1019-1046
+- JSH-DB-003 | Medium → **Fixed (4.0.2/be3d43a)** | بازسازی داخل db.transaction
 - JSH-DB-004 | Pass-with-notes | FK فعال؛ مراجع نرم بی‌FK | db.dart:553
 - JSH-DB-005 | Pass | restore دو مرحله‌ای + بک‌آپ اضطراری | backup_service.dart:542-639
 - JSH-DB-006 | Medium → **Fixed (4.0.1/7c8e296+d41e7ae)** | cleanupDecryptTemps + activeTempPaths
 - JSH-DB-007 | Pass | سلت/نونس CSPRNG + PBKDF2 150k | backup_crypto.dart:181-184
 - JSH-DB-008 | **High نیازمند runtime** | رمزنگاری کل فایل در حافظه (2-3x حجم بانک) بدون سقف/مستند | backup_crypto.dart:89,129
-- JSH-DB-009 | Medium باز | بک‌آپ خودکار تا ۳۰ روز plaintext | backup_service.dart:419-446
+- JSH-DB-009 | Medium → **Fixed (4.0.2/be3d43a)** | کلید ماشینی JSHMACH1 (AES-256-GCM، chmod 600)؛ بازیابی/بررسی شفاف؛ توثیق صادقانه در README
 - JSH-DB-010 | Low نیازمند runtime | journal_mode واقعی تعیین‌نشده | —
 
 ## امنیت (A3-SEC)
 - SEC-007 (قبلی) | **Verified بسته** | مسیر SHA-256 سوپروایزر حذف واقعی | supervisor_service.dart:106-133
 - JSH-SEC-001 | Medium → **Fixed (4.0.1/7c8e296)** | دیالوگ رمز دوگانه در بک‌آپ (اختیاری) و بازیابی/بررسی (اجباری) + GC استارتاپی DB-006 با استثنای temp فعال
-- JSH-SEC-002 | Low باز | دور زدن مانیفست هش اتچمنت‌های بیرون از مانیفست | backup_service.dart:248-276
-- JSH-SEC-003 | Low باز | صفحه Wi-Fi بدون گیت + پذیرش کد دستگاه دیگر | attach_service.dart:305-309
-- JSH-SEC-004 | Low باز | حساب سازنده تا اولین ورود SHA-256 | auth_service.dart:174-176
+- JSH-SEC-002 | Low → **Fixed (4.0.2/a5b13f2)** | فایل بیرون مانیفست هرگز بازیابی نمیشود + audit skip
+- JSH-SEC-003 | Low → **Fixed (4.0.2/a5b13f2)** | deviceId واقعی در گیت لایسنس (fail-soft) + فرم فقط در نشت فعال
+- JSH-SEC-004 | Low → **FalsePositive (کهنه)** | مهاجرت شفاف هش قدیمی→PBKDF2 پس از ورود موفق از v2.5.1 موجود است (auth_service.dart:617+)
 - JSH-SEC-005 | Info باز | debugHiddenPath بدون @visibleForTesting | activation_service.dart:105
 - Needs-runtime: مسابقه هم‌زمانی قفل سوپروایزر؛ SafePath روی symlink/ADS ویندوز؛ رفتار پورت 8899 پس از کرش
 
 ## UI/فرم‌ها (A4-UI)
 - چک‌های ۱-۶ (PKG-P6b/W4) | **همه PASS** | هم‌گامی tab، animateTo، ریسایز، مینی‌مایز، هارنس مستند
-- JSH-UI-005 | Medium باز | تپ ردیف پنجره حداقل‌شده فوکوس می‌کند نه restore | open_windows_page.dart:187
-- JSH-UI-006 | Medium باز | ۷ TextEditingController inline در build (نشت/ریست) | print_forms.dart:646,906,914,923,985,1075,1094
+- JSH-UI-005 | Medium → **Fixed (4.0.2/a5b13f2)** | تپ → restore واقعی (متد موجود سرویس)
+- JSH-UI-006 | Medium → **Fixed (4.0.2/a5b13f2)** | کش _fieldCtrls با dispose و sync سالم
 - JSH-UI-007 | Low باز | _openInWindow بدون چک _canSee | shell.dart:218-219
 - JSH-UI-008 | Low باز | محتوای پنجره با menuIndex کهنه پس از جابجایی منو عوض می‌شود | shell.dart:1110
 - JSH-UI-009 | Info→**Fixed** | debugPrint باقی‌مانده در تست W4 | حذف شد
@@ -43,9 +43,9 @@
 ## چاپ/اسناد (A5-PRN)
 - JSH-PRN-001 | Pass | چاپ فقط از ورد — ۸ سند×۴ کاغذ متصل | doc_print_service.dart:140-162
 - JSH-PRN-002 | Medium → **Fixed (4.0.1/dc23182)** | lastDocxFallbackNote + بنر نارنجی در چاپ آزمایشی
-- JSH-PRN-003 | Medium باز | isolate پس از timeout زامبی می‌ماند (kill نمی‌شود) | docx_template_service.dart:769-785
-- JSH-PRN-004 | Medium باز | سلول‌های جدول بدون span — سطر بلندتر از صفحه کرش؛ maxPages=20 بی‌صدا | docx_template_service.dart:1071-1087
-- JSH-PRN-005 | Medium باز | ESC/POS: CP1256 اعداد/لاتین معکوس؛ بدون انتخاب کدپیج در UI | escpos_engine.dart:203-225
+- JSH-PRN-003 | Medium → **Fixed (4.0.2/705d457)** | spawn دستی + kill فوری در timeout (Isolate.run → ReceivePort)
+- JSH-PRN-004 | Medium → **Fixed (4.0.2/705d457)** | fallback متن ساده برای جدول بلند + سرریز ۲۰ صفحه با پیام و lastPrintNotice
+- JSH-PRN-005 | Medium → **Fixed (4.0.2/705d457)** | ران‌بندی LTR (فقط ران فارسی معکوس؛ ارقام/لاتین سالم) + گارد ۳ تستی؛ انتخابگر کدپیج UI به R-next
 - JSH-PRN-006/007/008 | Low باز | فونت چندگانه؛ saveXlsxReport sync؛ پارسر <w:p/> و pgSz چندبخشی
 
 ## CI/ریلیز (A6-CI)
@@ -57,9 +57,9 @@
 ## کارایی (A7-PERF)
 - JSH-PERF-001 | Pass | ۱۰ ایندکس PERF موجود | db.dart:934-963
 - JSH-PERF-002 | Medium → **Fixed (4.0.1/dc23182)** | idx_moves_ref + idx_ledger_ref
-- JSH-PERF-003 | Medium باز | N+1 در تراکنش ابطال (query per-row) | repos.dart:1315-1345
+- JSH-PERF-003 | Medium → **Fixed (4.0.2/be3d43a)** | IN دسته‌ای ۵۰۰تایی برای کلیدهای وارون
 - JSH-PERF-004 | Medium → **Fixed (4.0.1/dc23182)** | setState محلی در فریم + sync در onPanEnd
-- JSH-PERF-005 | Medium باز | همان نشت controllerهای UI-006
+- JSH-PERF-005 | Medium → **Fixed (4.0.2/a5b13f2)** | همان رفع UI-006
 - JSH-PERF-006/007 | Pass | رندر PDF isolate واقعی؛ تایمرها تمیز
 
 ## مستندات (A8-DOC)
@@ -76,3 +76,8 @@
 - Fixed در ۴.۰.۱: FIN-003، FIN-005، FIN-006، FIN-007، SEC-001، DB-006، PERF-002، PERF-004، PRN-002، DOC-001..005 (۱۰ مورد + FIN-004 AcceptedRisk مستند)
 - بازمانده High: فقط **DB-008 (Needs-runtime — سقف حافظه رمزنگاری بک‌آپ‌های بسیار بزرگ)** + runtime ویندوز/اندروید NOT RUN
 - بازمانده‌های Medium/Low: SEC-002/003/004، UI-005/006/007/008، DB-003/009/010، PRN-003/004/005/006/007/008، PERF-003/005/007، CI-004
+
+## وضعیت پس از موج ۴.۰.۲ (R5..R7)
+- Fixed در ۴.۰.۲: PRN-003/004/005، UI-005/006، PERF-005/003، SEC-002/003، DB-003/009 (۱۱ مورد) + SEC-004 FalsePositive مستند
+- رگرسیون کامل نهایی ۴.۰.۲: **۸۲۸ سبز / صفر شکست** (+۵ گارد جدید: escpos×۳، ماشینی×۲)
+- باقی‌مانده: DB-008 (High-Needs-runtime) + Runtime ویندوز/اندروید NOT RUN + Lowها (UI-007/008، PRN-006/007/008، DB-010، PERF-007) + انتخابگر کدپیج چاپ حرارتی (UI، R-next)
