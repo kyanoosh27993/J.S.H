@@ -201,31 +201,71 @@ class EscPosPersian {
   }
 
   static List<int> _cp1256Encode(String logical) {
-    // حروف پایه + ارقام ASCII + ترتیب دیداری (معکوس)
+    // حروف پایه + ارقام ASCII
     final base = asciiDigits(logical);
-    final out = <int>[];
+    // R5-PRN-005 (4.0.2) — ران‌بندی: فقط ران‌های عربی/فارسی معکوس می‌شوند؛
+    // ران‌های ASCII (ارقام/لاتین/بیشترِ نقطه‌گذاری) به ترتیب منطقی می‌مانند
+    // تا «2026» و «SN-7» برعکس چاپ نشوند
+    final runs = <(bool, List<int>)>[]; // (ascii؟, کاراکترها)
     for (final r in base.runes) {
-      final ch = String.fromCharCode(r);
-      int b;
-      final mapped = _cp1256[ch];
-      if (mapped != null) {
-        b = mapped;
-      } else if (ch == 'ی') {
-        b = 0xED; // ي عربی
-      } else if (r == 0x200C || r == 0x200D) {
-        b = 0x20; // ZWNJ → فاصله
-      } else if (r >= 0x20 && r <= 0x7E) {
-        b = r;
+      final ascii = r >= 0x20 && r <= 0x7E;
+      if (runs.isEmpty || runs.last.$1 != ascii) {
+        runs.add((ascii, [r]));
       } else {
-        b = 0x3F; // ?
+        runs.last.$2.add(r);
       }
-      out.add(b);
     }
-    return out.reversed.toList(growable: false);
+    final out = <int>[];
+    for (final (ascii, chars) in runs.reversed) {
+      final seq = ascii ? chars : chars.reversed.toList();
+      for (final r in seq) {
+        final ch = String.fromCharCode(r);
+        int b;
+        final mapped = _cp1256[ch];
+        if (mapped != null) {
+          b = mapped;
+        } else if (ch == 'ی') {
+          b = 0xED; // ي عربی
+        } else if (r == 0x200C || r == 0x200D) {
+          b = 0x20; // ZWNJ → فاصله
+        } else if (r >= 0x20 && r <= 0x7E) {
+          b = r;
+        } else {
+          b = 0x3F; // ?
+        }
+        out.add(b);
+      }
+    }
+    return out;
   }
 
   /// باز کردن بایت‌های CP1256 به متن منطقی برای تست
   static String cp1256Decode(List<int> bytes) {
+    // R5-PRN-005 — آینهٔ encoder ران‌بندی‌شده: بایت‌ها به ران تفکیک،
+    // ران‌ها معکوس؛ داخل ران ASCII ترتیب حفظ، داخل ران عربی معکوس
+    String chOf(int b) => _cp1256Rev[b] ??
+        (b >= 0x20 && b <= 0x7E
+            ? String.fromCharCode(b)
+            : (b == 0xED ? 'ی' : String.fromCharCode(0x3F)));
+    final runs = <(bool, List<String>)>[];
+    for (final b in bytes) {
+      final ascii = b >= 0x20 && b <= 0x7E;
+      final ch = chOf(b);
+      if (runs.isEmpty || runs.last.$1 != ascii) {
+        runs.add((ascii, [ch]));
+      } else {
+        runs.last.$2.add(ch);
+      }
+    }
+    final buf = StringBuffer();
+    for (final (ascii, chars) in runs.reversed) {
+      buf.write((ascii ? chars : chars.reversed.toList()).join());
+    }
+    return buf.toString();
+  }
+
+  @Deprecated('نسخه قدیمی — با ران‌بندی جدید جایگزین شد')
+  static String cp1256DecodeOld(List<int> bytes) {
     final buf = StringBuffer();
     for (final b in bytes.reversed) {
       final ch = _cp1256Rev[b];

@@ -765,28 +765,44 @@ class DocxTemplateService {
     final boldBytes = (await rootBundle.load('assets/fonts/Vazirmatn-Bold.ttf'))
         .buffer
         .asUint8List();
+    // R5-PRN-003 (4.0.2) — Isolate.run قابل kill نیست و پس از timeout زامبی
+    // باقی می‌ماند؛ spawn دستی با kill فوری در timeout و پاک‌سازی پورت
+    final rp = ReceivePort();
+    Isolate? iso;
     try {
-      return await Isolate.run(() {
-        return _renderDocxPayload(_RenderPayload(
-          docxBytes: docxBytes,
-          formatIndex: format.index,
-          data: data,
-          items: items,
-          itemColumns: itemColumns,
-          signatureBytes: signatureBytes,
-          patternGraphicBytes: patternGraphicBytes,
-          logoBytes: logo,
-          stampBytes: stamp,
-          shopSigBytes: shopSig,
-          regularFontBytes: regBytes,
-          boldFontBytes: boldBytes,
-          customFontBytes: customFontBytes,
-        ));
-      }).timeout(const Duration(seconds: 120));
+      iso = await Isolate.spawn(
+        _renderDocxIsolateEntry,
+        (
+          payload: _RenderPayload(
+            docxBytes: docxBytes,
+            formatIndex: format.index,
+            data: data,
+            items: items,
+            itemColumns: itemColumns,
+            signatureBytes: signatureBytes,
+            patternGraphicBytes: patternGraphicBytes,
+            logoBytes: logo,
+            stampBytes: stamp,
+            shopSigBytes: shopSig,
+            regularFontBytes: regBytes,
+            boldFontBytes: boldBytes,
+            customFontBytes: customFontBytes,
+          ),
+          port: rp.sendPort,
+        ),
+      );
+      final result = await rp.first.timeout(const Duration(seconds: 120));
+      if (result is Uint8List) return result;
+      throw Exception('$result');
     } on TimeoutException {
+      try {
+        iso?.kill(priority: Isolate.immediate);
+      } catch (_) {}
       throw Exception(
           'ساخت PDF بیش از ۱۲۰ ثانیه طول کشید — سند ورد بسیار بزرگ یا پیچیده است؛ '
           'متن‌های خیلی طولانی را کوتاه کنید یا فایل را ساده‌تر بازطراحی کنید.');
+    } finally {
+      rp.close();
     }
   }
 
@@ -1068,23 +1084,37 @@ class DocxTemplateService {
         // جدول ورد کاربر — هر سلول توکن‌گذاری می‌شود
         final rows = el.rows;
         if (rows.isEmpty) continue;
-        children.add(pw.TableHelper.fromTextArray(
-          headers: [
-            for (final c in rows.first) interpolateToken(c, data)
-          ],
-          data: [
-            for (var i = 1; i < rows.length; i++)
-              [for (final c in rows[i]) interpolateToken(c, data)],
-          ],
-          headerStyle: pw.TextStyle(font: headFont, fontSize: 9.5),
-          cellStyle: pw.TextStyle(font: bodyFont, fontSize: 9),
-          headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
-          cellAlignment: pw.Alignment.centerRight,
-          headerAlignment: pw.Alignment.centerRight,
-          border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
-          cellPadding:
-              const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-        ));
+        final header = [for (final c in rows.first) interpolateToken(c, data)];
+        final body = [
+          for (var i = 1; i < rows.length; i++)
+            [for (final c in rows[i]) interpolateToken(c, data)],
+        ];
+        // R5-PRN-004 (4.0.2) — سطر بلندتر از صفحه قبلاً کرش می‌کرد؛
+        // اکنون fallback: همان جدول به‌صورت متن ساده (سکوت/کرش ممنوع)
+        try {
+          children.add(pw.TableHelper.fromTextArray(
+            headers: header,
+            data: body,
+            headerStyle: pw.TextStyle(font: headFont, fontSize: 9.5),
+            cellStyle: pw.TextStyle(font: bodyFont, fontSize: 9),
+            headerDecoration: const pw.BoxDecoration(color: PdfColors.grey300),
+            cellAlignment: pw.Alignment.centerRight,
+            headerAlignment: pw.Alignment.centerRight,
+            border: pw.TableBorder.all(color: PdfColors.grey400, width: 0.5),
+            cellPadding:
+                const pw.EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+          ));
+        } catch (_) {
+          children.add(pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+              children: [
+                pw.Text('جدول بسیار بلند/پیچیده — به‌صورت متن ساده:',
+                    style: pw.TextStyle(font: headFont, fontSize: 9.5)),
+                for (final r in body)
+                  pw.Text(r.join(' | '),
+                      style: pw.TextStyle(font: bodyFont, fontSize: 8.5)),
+              ]));
+        }
       }
     }
 
@@ -1116,8 +1146,35 @@ class DocxTemplateService {
           ? [pw.SizedBox()]
           : children,
     ));
-    final bytes = await doc.save();
+    // R5-PRN-004 (4.0.2) — سرریز سقف ۲۰ صفحه هرگز بی‌صدا نیست: پیام روشن
+    // به کاربر + ثبت در notice سراسری برای بنر UI
+    final Uint8List bytes;
+    try {
+      bytes = await doc.save();
+    } catch (e) {
+      if ('${e.toString()}'.toLowerCase().contains('overflow') ||
+          '${e.toString()}'.contains('maxPages') ||
+          '${e.toString()}'.contains('page')) {
+        DocxTemplateService.lastPrintNotice =
+            'سند از سقف ۲۰ صفحه گذشت و کامل رندر نشد — سند را کوتاه‌تر کنید';
+      }
+      rethrow;
+    }
     return bytes;
+  }
+
+  /// R5-PRN-004 — یادداشت آخرین رندر (سرریز صفحه/بریده‌شدن) برای بنر UI
+  static String? lastPrintNotice;
+
+  /// R5-PRN-003 — ورودی isolate رندر ورد؛ نتیجه (بایت‌های PDF) یا پیام خطای
+  /// کپی‌پذیر از پورت برمی‌گردد تا فریم اصلی بتواند روی timeout بکشدش
+  static Future<void> _renderDocxIsolateEntry(
+      ({_RenderPayload payload, SendPort port}) args) async {
+    try {
+      args.port.send(await _renderDocxPayload(args.payload));
+    } catch (e) {
+      args.port.send('خطا در رندر سند ورد: $e');
+    }
   }
 
   /// جایگزینی توکن‌ها در یک رشته — با پاک‌سازی توکن‌های ساختاری
