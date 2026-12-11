@@ -67,6 +67,10 @@ class WindowService extends ChangeNotifier {
 
   final List<AppWindow> _windows = [];
   final Set<String> _focused = {}; // پنجره‌های فوکوس‌شده به ترتیب — آخرین = رو
+  // PKG-W4 (۴ مورد UI ویندوز، بند ۱) — پنجره‌های حداقل‌شده: از لایه رندر
+  // حذف می‌شوند ولی باز می‌مانند و از «مدیریت پنجره‌های باز» برگردانده
+  // می‌شوند — قبلاً دکمه مینی‌مایز ساختگی بود (فقط فوکوس خانه می‌زد)
+  final Set<String> _minimized = {};
 
   /// شناسه پنجره فعال (روی همه) — null = هیچ
   String? get activeId => _focused.isEmpty ? null : _focused.last;
@@ -104,13 +108,16 @@ class WindowService extends ChangeNotifier {
   }) {
     final existing = byId(id);
     if (existing != null) {
+      if (_minimized.contains(id)) {
+        _minimized.remove(id); // PKG-W4 — کلیک دوباره منو = برگرداندن
+      }
       focus(id);
       return existing;
     }
     // جایگاه اولیه پله‌ای — پنجره‌های روی هم مثل ویندوز
     final n = _windows.length;
-    final pos = position ??
-        Offset(96.0 + (n % 6) * 36.0, 64.0 + (n % 6) * 30.0);
+    final pos =
+        position ?? Offset(96.0 + (n % 6) * 36.0, 64.0 + (n % 6) * 30.0);
     final w = AppWindow(
       id: id,
       title: title,
@@ -150,6 +157,7 @@ class WindowService extends ChangeNotifier {
     if (i < 0) return false;
     _windows.removeAt(i);
     _focused.remove(id);
+    _minimized.remove(id);
     DirtyFormRegistry.markClean(id);
     if (_focused.isEmpty && _windows.isNotEmpty) {
       _focused.add(_windows.last.id);
@@ -173,6 +181,7 @@ class WindowService extends ChangeNotifier {
     for (final w in closed) {
       _windows.remove(w);
       _focused.remove(w.id);
+      _minimized.remove(w.id);
       DirtyFormRegistry.markClean(w.id);
     }
     if (_windows.isNotEmpty && _focused.isEmpty) {
@@ -195,10 +204,28 @@ class WindowService extends ChangeNotifier {
   /// آیا این پنجره روی همه است؟
   bool isActive(String id) => activeId == id;
 
+  // ── PKG-W4 — مینی‌مایز واقعی ──
+  bool isMinimized(String id) => _minimized.contains(id);
+
+  /// حداقل‌سازی: از لایه رندر حذف می‌شود ولی در فهرست پنجره‌ها می‌ماند
+  void minimize(String id) {
+    if (byId(id) == null) return;
+    _minimized.add(id);
+    notifyListeners();
+  }
+
+  /// برگرداندن پنجره حداقل‌شده (از مدیریت پنجره‌های باز یا کلیک دوباره منو)
+  void restore(String id) {
+    if (byId(id) == null) return;
+    _minimized.remove(id);
+    focus(id);
+  }
+
   @visibleForTesting
   void resetForTest() {
     _windows.clear();
     _focused.clear();
+    _minimized.clear();
     DirtyFormRegistry.reset();
     notifyListeners();
   }

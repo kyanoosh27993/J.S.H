@@ -3,7 +3,8 @@
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart' show HardwareKeyboard, KeyDownEvent, KeyEvent;
+import 'package:flutter/services.dart'
+    show HardwareKeyboard, KeyDownEvent, KeyEvent;
 
 import '../../core/services/menu_shortcuts_service.dart';
 import '../../core/theme/theme_config.dart';
@@ -163,13 +164,62 @@ class _CaptureDialogState extends State<_CaptureDialog> {
     super.dispose();
   }
 
+  // PKG-W4 (بند ۲) — رد ترکیب‌های رزروشدهٔ ویندوز با پیام شفاف:
+  // کلید ویندوز (Meta) و Ctrl+Alt+Del هرگز به برنامه نمی‌رسند
+  bool get _metaHeld =>
+      HardwareKeyboard.instance.isMetaPressed ||
+      keyLabel == 'META LEFT' ||
+      keyLabel == 'META RIGHT';
+
+  bool get _ctrlAltDel =>
+      ctrl && alt && (keyLabel == 'DELETE' || keyLabel == 'DEL');
+
   bool get _valid =>
-      (ctrl || shift || alt) && keyLabel != null && _isAllowed(keyLabel!);
+      !_metaHeld &&
+      !_ctrlAltDel &&
+      (ctrl || shift || alt) &&
+      keyLabel != null &&
+      _isAllowed(keyLabel!);
+
+  String? get _reserveWarning {
+    if (_metaHeld) {
+      return 'ترکیب‌های با کلید ویندوز (Win) توسط خود ویندوز مصرف می‌شوند '
+          '(مثل Win+R باز کردن «اجرا») و هرگز به برنامه نمی‌رسند — '
+          'به‌جای آن از Alt یا Ctrl استفاده کنید.';
+    }
+    if (_ctrlAltDel) {
+      return 'Ctrl+Alt+Del ترکیب امنیتی سطح سیستم‌عامل است و ویندوز همیشه '
+          'خودش آن را مصرف می‌کند — برنامه هرگز آن را نمی‌بیند.';
+    }
+    if (alt && keyLabel == 'F4') {
+      return 'Alt+F4: ویندوز پیش‌فرض پنجره فعال را می‌بندد؛ میانبر تعریف‌شده '
+          'روی آن ممکن است هم‌زمان با بستن پنجره اجرا شود — برای بستن پنجره '
+          'های برنامه F4 بدون Alt کار می‌کند.';
+    }
+    return null;
+  }
 
   static bool _isAllowed(String k) =>
       RegExp(r'^F([1-9]|1[0-2])$').hasMatch(k) || // F1..F12
       RegExp(r'^[A-Z]$').hasMatch(k) || // حرف انگلیسی
-      RegExp(r'^[0-9]$').hasMatch(k); // رقم بالای حروف
+      RegExp(r'^[0-9]$').hasMatch(k) || // رقم بالای حروف
+      // PKG-W4 (بند ۲) — کلیدهای نام‌دار سیستم: جهت‌نما، ویرایش، ناوبری
+      const [
+        'DELETE',
+        'INSERT',
+        'HOME',
+        'END',
+        'PAGE UP',
+        'PAGE DOWN',
+        'SPACE',
+        'ENTER',
+        'TAB',
+        'ESCAPE',
+        'ARROW UP',
+        'ARROW DOWN',
+        'ARROW LEFT',
+        'ARROW RIGHT',
+      ].contains(k);
 
   @override
   Widget build(BuildContext context) {
@@ -182,7 +232,8 @@ class _CaptureDialogState extends State<_CaptureDialog> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const Text(
               'کلید ترکیبی موردنظر را فشار دهید: یکی از Ctrl یا Shift یا Alt را '
-              'نگه دارید و یک کلید انگلیسی (A تا Z)، رقم یا کلید F1 تا F12 را بزنید.',
+              'نگه دارید و یک کلید انگلیسی (A تا Z)، رقم، F1 تا F12 یا یکی از '
+              'کلیدهای نام‌دار (جهت‌نما، Delete، Home، Enter و…) را بزنید.',
               style: TextStyle(fontSize: 12.5, height: 1.9)),
           const SizedBox(height: 14),
           KeyboardListener(
@@ -194,8 +245,11 @@ class _CaptureDialogState extends State<_CaptureDialog> {
                   shift = HardwareKeyboard.instance.isShiftPressed;
                   alt = HardwareKeyboard.instance.isAltPressed;
                   final kl = e.logicalKey.keyLabel.toUpperCase();
-                  if (kl.isNotEmpty && kl != 'CONTROL' && kl != 'SHIFT' &&
-                      kl != 'ALT' && kl != 'CAPS LOCK') {
+                  if (kl.isNotEmpty &&
+                      kl != 'CONTROL' &&
+                      kl != 'SHIFT' &&
+                      kl != 'ALT' &&
+                      kl != 'CAPS LOCK') {
                     keyLabel = kl;
                   }
                 });
@@ -217,6 +271,7 @@ class _CaptureDialogState extends State<_CaptureDialog> {
                   if (ctrl) 'Ctrl',
                   if (shift) 'Shift',
                   if (alt) 'Alt',
+                  if (HardwareKeyboard.instance.isMetaPressed) 'Win',
                   if (keyLabel != null) keyLabel!,
                 ].join(' + '),
                 style: TextStyle(
@@ -226,11 +281,19 @@ class _CaptureDialogState extends State<_CaptureDialog> {
               ),
             ),
           ),
+          // PKG-W4 (بند ۲) — هشدار شفاف ترکیب‌های رزروشدهٔ ویندوز
+          if (_reserveWarning != null) ...[
+            const SizedBox(height: 10),
+            Text(_reserveWarning!,
+                style: const TextStyle(
+                    fontSize: 11.5, height: 1.8, color: Color(0xFFE6A100))),
+          ],
         ]),
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.pop(context), child: const Text('انصراف')),
+            onPressed: () => Navigator.pop(context),
+            child: const Text('انصراف')),
         FilledButton(
           onPressed: _valid && keyLabel != null
               ? () => Navigator.pop(

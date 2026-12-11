@@ -141,9 +141,8 @@ class _OpenWindowsPageState extends State<OpenWindowsPage> {
                   final active = svc.isActive(w.id);
                   return Card(
                     elevation: active ? 4 : 1,
-                    color: active
-                        ? p.primary.withValues(alpha: 0.08)
-                        : p.surface,
+                    color:
+                        active ? p.primary.withValues(alpha: 0.08) : p.surface,
                     child: ListTile(
                       leading: Icon(w.icon,
                           size: 24,
@@ -151,27 +150,36 @@ class _OpenWindowsPageState extends State<OpenWindowsPage> {
                       title: AppText(w.title,
                           style: TextStyle(
                               fontSize: 13.5,
-                              fontWeight: active
-                                  ? FontWeight.bold
-                                  : FontWeight.w500,
+                              fontWeight:
+                                  active ? FontWeight.bold : FontWeight.w500,
                               color: p.textPrimary)),
                       subtitle: AppText(
-                          active ? 'پنجره فعال (روی بقیه)' : 'باز',
-                          style: TextStyle(
-                              fontSize: 11, color: p.textSecondary)),
+                          active
+                              ? 'پنجره فعال (روی بقیه)'
+                              : svc.isMinimized(w.id)
+                                  ? 'به‌حداقل رسیده — با «بازگرداندن» بالا می‌آید'
+                                  : 'باز',
+                          style:
+                              TextStyle(fontSize: 11, color: p.textSecondary)),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          FilledButton.tonal(
-                            onPressed: () => svc.focus(w.id),
-                            child: const Text('نمایش',
-                                style: TextStyle(fontSize: 12)),
-                          ),
+                          if (svc.isMinimized(w.id))
+                            FilledButton(
+                              onPressed: () => svc.restore(w.id),
+                              child: const Text('بازگرداندن',
+                                  style: TextStyle(fontSize: 12)),
+                            )
+                          else
+                            FilledButton.tonal(
+                              onPressed: () => svc.focus(w.id),
+                              child: const Text('نمایش',
+                                  style: TextStyle(fontSize: 12)),
+                            ),
                           const SizedBox(width: 8),
                           IconButton(
                             tooltip: 'بستن این پنجره',
-                            icon: Icon(Icons.close,
-                                size: 19, color: p.danger),
+                            icon: Icon(Icons.close, size: 19, color: p.danger),
                             onPressed: () => _closeWindow(w.id),
                           ),
                         ],

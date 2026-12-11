@@ -65,6 +65,7 @@ import '../../core/services/menu_shortcuts_service.dart';
 import 'package:flutter/services.dart' show HardwareKeyboard, KeyDownEvent;
 import '../windows/window_service.dart';
 import '../windows/open_windows_page.dart';
+import '../windows/window_host.dart';
 
 class _NavItem {
   final IconData icon;
@@ -181,13 +182,32 @@ class _MainShellState extends State<MainShell> {
   /// v3.8 (فاز ۴) — هر ترکیب، در هرجای برنامه → باز کردن همان منو
   bool _onShortcutKey(KeyEvent e) {
     if (e is! KeyDownEvent || _shortcutDown) return false;
+    // PKG-W4 (۴ مورد UI ویندوز، بند ۳) — F4 بدون ترکیب: بستن پنجره فعال
+    // با همان گارد فرم ذخیره‌نشده (دیالوگ سه‌گزینه‌ای بند ب)
+    final kl0 = e.logicalKey.keyLabel.toUpperCase();
+    final hk0 = HardwareKeyboard.instance;
+    if (kl0 == 'F4' &&
+        !hk0.isControlPressed &&
+        !hk0.isAltPressed &&
+        !hk0.isShiftPressed &&
+        !hk0.isMetaPressed) {
+      final aid = _wins.activeId;
+      if (aid != null) {
+        closeWindowGuarded(context, aid);
+        return true;
+      }
+      return false;
+    }
     final hk = HardwareKeyboard.instance;
     if (!(hk.isControlPressed || hk.isAltPressed || hk.isShiftPressed)) {
       return false;
     }
     final kl = e.logicalKey.keyLabel.toUpperCase();
     if (kl.isEmpty ||
-        kl == 'CONTROL' || kl == 'SHIFT' || kl == 'ALT' || kl == 'CAPS LOCK') {
+        kl == 'CONTROL' ||
+        kl == 'SHIFT' ||
+        kl == 'ALT' ||
+        kl == 'CAPS LOCK') {
       return false;
     }
     final combo =
@@ -197,7 +217,8 @@ class _MainShellState extends State<MainShell> {
     _shortcutDown = true;
     final i = _items.indexWhere((it) => it.label == menu);
     if (i >= 0) _openInWindow(i);
-    Future.delayed(const Duration(milliseconds: 300), () => _shortcutDown = false);
+    Future.delayed(
+        const Duration(milliseconds: 300), () => _shortcutDown = false);
     return true;
   }
 
@@ -250,33 +271,36 @@ class _MainShellState extends State<MainShell> {
                       style: const TextStyle(
                           fontSize: 13, fontWeight: FontWeight.bold)),
                 ),
-                ...groups.asMap().entries.map((e) => ReorderableListView.builder(
-                      key: ValueKey('groups_${e.key}'),
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      buildDefaultDragHandles: true,
-                      itemCount: groups.length,
-                      onReorder: (oldI, newI) {
-                        setD(() {
-                          if (newI > oldI) newI -= 1;
-                          final x = groups.removeAt(oldI);
-                          groups.insert(newI, x);
-                        });
-                      },
-                      itemBuilder: (ctx, i) => Card(
-                        key: ValueKey('g_${groups[i]}'),
-                        margin: const EdgeInsets.symmetric(vertical: 2),
-                        child: ListTile(
-                          dense: true,
-                          leading: Icon(_groupIcons[groups[i]], size: 18),
-                          title: Text(groups[i],
-                              style: const TextStyle(fontSize: 13)),
-                          subtitle: Text(
-                              '${_groupLabels[groups[i]]?.length ?? 0} صفحه',
-                              style: const TextStyle(fontSize: 10.5)),
-                        ),
-                      ),
-                    )),
+                ...groups
+                    .asMap()
+                    .entries
+                    .map((e) => ReorderableListView.builder(
+                          key: ValueKey('groups_${e.key}'),
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          buildDefaultDragHandles: true,
+                          itemCount: groups.length,
+                          onReorder: (oldI, newI) {
+                            setD(() {
+                              if (newI > oldI) newI -= 1;
+                              final x = groups.removeAt(oldI);
+                              groups.insert(newI, x);
+                            });
+                          },
+                          itemBuilder: (ctx, i) => Card(
+                            key: ValueKey('g_${groups[i]}'),
+                            margin: const EdgeInsets.symmetric(vertical: 2),
+                            child: ListTile(
+                              dense: true,
+                              leading: Icon(_groupIcons[groups[i]], size: 18),
+                              title: Text(groups[i],
+                                  style: const TextStyle(fontSize: 13)),
+                              subtitle: Text(
+                                  '${_groupLabels[groups[i]]?.length ?? 0} صفحه',
+                                  style: const TextStyle(fontSize: 10.5)),
+                            ),
+                          ),
+                        )),
                 const Divider(height: 18),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 6),
@@ -289,45 +313,46 @@ class _MainShellState extends State<MainShell> {
                   physics: const NeverScrollableScrollPhysics(),
                   buildDefaultDragHandles: true,
                   itemCount: labels.length,
-                onReorder: (oldI, newI) {
-                  setD(() {
-                    if (newI > oldI) newI -= 1;
-                    final x = labels.removeAt(oldI);
-                    labels.insert(newI, x);
-                  });
-                },
-                itemBuilder: (ctx, i) {
-                  final label = labels[i];
-                  final sub = secs[label] ?? const <String>[];
-                  return Card(
-                    key: ValueKey(label),
-                    margin: const EdgeInsets.symmetric(vertical: 3),
-                    child: ListTile(
-                      dense: true,
-                      leading: const Icon(Icons.drag_handle, size: 18),
-                      title: Text(label, style: const TextStyle(fontSize: 13)),
-                      subtitle: sub.isEmpty
-                          ? null
-                          : Text(
-                              'زیرمنوها: ${sub.join('، ')}',
-                              style: const TextStyle(fontSize: 10.5),
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                      trailing: sub.isEmpty
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.low_priority, size: 18),
-                              tooltip: 'مرتب‌سازی زیرمنوها',
-                              onPressed: () async {
-                                await _reorderSubmenuDialog(
-                                    ctx, label, secs[label]!, () => setD(() {}));
-                              },
-                            ),
-                    ),
-                  );
-                },
-              ),
+                  onReorder: (oldI, newI) {
+                    setD(() {
+                      if (newI > oldI) newI -= 1;
+                      final x = labels.removeAt(oldI);
+                      labels.insert(newI, x);
+                    });
+                  },
+                  itemBuilder: (ctx, i) {
+                    final label = labels[i];
+                    final sub = secs[label] ?? const <String>[];
+                    return Card(
+                      key: ValueKey(label),
+                      margin: const EdgeInsets.symmetric(vertical: 3),
+                      child: ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.drag_handle, size: 18),
+                        title:
+                            Text(label, style: const TextStyle(fontSize: 13)),
+                        subtitle: sub.isEmpty
+                            ? null
+                            : Text(
+                                'زیرمنوها: ${sub.join('، ')}',
+                                style: const TextStyle(fontSize: 10.5),
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                        trailing: sub.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.low_priority, size: 18),
+                                tooltip: 'مرتب‌سازی زیرمنوها',
+                                onPressed: () async {
+                                  await _reorderSubmenuDialog(ctx, label,
+                                      secs[label]!, () => setD(() {}));
+                                },
+                              ),
+                      ),
+                    );
+                  },
+                ),
               ]),
             ),
             actions: [
@@ -449,64 +474,65 @@ class _MainShellState extends State<MainShell> {
   // static final — شامل شرط پلتفرم است و const نمی‌تواند باشد
   static final List<_NavItem> _defaultItems = <_NavItem>[
     ...const <_NavItem>[
-    // v3.8 (فاز ۱) — منوی ۰ «خانه»: مستقل از گروه‌ها، بدون زیرمنو و همیشه
-    // صفحه ورود برنامه است (ترتیب ریل: v3_8 _railOrder).
-    _NavItem(Icons.dashboard_rounded, 'خانه', permKey: 'page.home'),
-    _NavItem(Icons.add_box_rounded, 'پذیرش',
-        permKey: 'page.intake',
-        sections: ['فرم رسید سپردن', 'چک‌لیست لوازم', 'پترن قفل']),
-    _NavItem(Icons.reorder_rounded, 'سفارشات',
-        permKey: 'page.orders',
-        sections: ['لیست سفارشات', 'صدور پیش‌فاکتور/فاکتور', 'QR سند']),
-    _NavItem(Icons.view_kanban_rounded, 'کارتابل',
-        permKey: 'page.board',
-        sections: ['همه مراحل', 'آماده تحویل', 'انتظار قطعه']),
-    _NavItem(Icons.people_alt_rounded, 'مشتریان',
-        permKey: 'page.customers',
-        sections: ['لیست', 'تاریخچه', 'برچسب‌ها']),
-    _NavItem(Icons.receipt_long_rounded, 'فاکتورها',
-        permKey: 'page.invoices',
-        sections: ['پیش‌فاکتورها', 'فاکتورها', 'ابطال‌شده‌ها']),
-    _NavItem(Icons.account_balance_wallet_rounded, 'صندوق',
-        permKey: 'page.cashbox',
-        sections: ['تسویه‌نشده', 'تسویه‌شده', 'تخفیف']),
-    _NavItem(Icons.calendar_month_rounded, 'تقویم',
-        permKey: 'page.calendar',
-        sections: ['ماه جاری', 'تعطیلات رسمی', 'خروجی Google Calendar']),
-    _NavItem(Icons.alarm_rounded, 'یادآوری‌ها',
-        permKey: 'page.reminders',
-        sections: ['پنجره یادآوری', 'ثبت‌شده‌ها']),
-    _NavItem(Icons.auto_awesome_rounded, 'دستیار',
-        permKey: 'page.assistant',
-        sections: ['کارهای روتین', 'گزارش‌های فوری']),
-    _NavItem(Icons.verified_user_rounded, 'گارانتی',
-        permKey: 'page.warranty',
-        sections: ['فعال', 'نزدیک انقضا', 'منقضی']),
-    // v3.8 (فاز ۱) — منوی ۷: نام جدید «پشتیبان‌گیری و بازیابی» (آیتم مستقل
-    // ریل؛ قبلاً «دیتابیس» در گروه «پشتیبان‌گیری» بود)
-    _NavItem(Icons.settings_backup_restore_rounded, 'پشتیبان‌گیری و بازیابی',
-        permKey: 'page.dbmanager',
-        sections: ['بک‌آپ دستی', 'بک‌آپ اتوماتیک', 'پوشه', 'منطقه خطر']),
-    _NavItem(Icons.manage_accounts_rounded, 'کاربران',
-        permKey: 'page.users',
-        sections: ['فهرست کاربران', 'دسترسی‌ها', 'عملکرد کاربران']),
-    _NavItem(Icons.settings_rounded, 'تنظیمات',
-        permKey: 'page.settings',
-        sections: ['فروشگاه', 'یادآوری', 'لوازم همراه', 'تصاویر', 'شماره‌گذاری سند']),
-    _NavItem(Icons.palette_rounded, 'تم و ظاهر',
-        permKey: 'page.theme',
-        sections: ['سه تم پیش‌فرض', 'فونت متن و اعداد', 'شخصی‌سازی ریز']),
-    _NavItem(Icons.support_agent_rounded, 'پشتیبانی',
-        permKey: 'page.support',
-        sections: ['اطلاعات سازنده', 'لایسنس']),
-    // فاز ۹ — بند ۱۸ فایل ۲: گزارش فعالیت‌ها (گیت با page.home)
-    _NavItem(Icons.history, 'گزارش فعالیت‌ها',
-        permKey: 'page.home',
-        sections: ['تاریخچه رویدادها', 'فیلتر عملکرد']),
-    // v0.14.0 — طراح قالب چاپ (تنظیمات فرم‌ها و چاپ)
-    _NavItem(Icons.design_services_rounded, 'فرم‌ها و چاپ',
-        permKey: 'page.settings',
-        sections: ['سربرگ و متن‌ها', 'بوم جانمایی', 'اقلام جدول‌ها']),
+      // v3.8 (فاز ۱) — منوی ۰ «خانه»: مستقل از گروه‌ها، بدون زیرمنو و همیشه
+      // صفحه ورود برنامه است (ترتیب ریل: v3_8 _railOrder).
+      _NavItem(Icons.dashboard_rounded, 'خانه', permKey: 'page.home'),
+      _NavItem(Icons.add_box_rounded, 'پذیرش',
+          permKey: 'page.intake',
+          sections: ['فرم رسید سپردن', 'چک‌لیست لوازم', 'پترن قفل']),
+      _NavItem(Icons.reorder_rounded, 'سفارشات',
+          permKey: 'page.orders',
+          sections: ['لیست سفارشات', 'صدور پیش‌فاکتور/فاکتور', 'QR سند']),
+      _NavItem(Icons.view_kanban_rounded, 'کارتابل',
+          permKey: 'page.board',
+          sections: ['همه مراحل', 'آماده تحویل', 'انتظار قطعه']),
+      _NavItem(Icons.people_alt_rounded, 'مشتریان',
+          permKey: 'page.customers', sections: ['لیست', 'تاریخچه', 'برچسب‌ها']),
+      _NavItem(Icons.receipt_long_rounded, 'فاکتورها',
+          permKey: 'page.invoices',
+          sections: ['پیش‌فاکتورها', 'فاکتورها', 'ابطال‌شده‌ها']),
+      _NavItem(Icons.account_balance_wallet_rounded, 'صندوق',
+          permKey: 'page.cashbox',
+          sections: ['تسویه‌نشده', 'تسویه‌شده', 'تخفیف']),
+      _NavItem(Icons.calendar_month_rounded, 'تقویم',
+          permKey: 'page.calendar',
+          sections: ['ماه جاری', 'تعطیلات رسمی', 'خروجی Google Calendar']),
+      _NavItem(Icons.alarm_rounded, 'یادآوری‌ها',
+          permKey: 'page.reminders', sections: ['پنجره یادآوری', 'ثبت‌شده‌ها']),
+      _NavItem(Icons.auto_awesome_rounded, 'دستیار',
+          permKey: 'page.assistant',
+          sections: ['کارهای روتین', 'گزارش‌های فوری']),
+      _NavItem(Icons.verified_user_rounded, 'گارانتی',
+          permKey: 'page.warranty', sections: ['فعال', 'نزدیک انقضا', 'منقضی']),
+      // v3.8 (فاز ۱) — منوی ۷: نام جدید «پشتیبان‌گیری و بازیابی» (آیتم مستقل
+      // ریل؛ قبلاً «دیتابیس» در گروه «پشتیبان‌گیری» بود)
+      _NavItem(Icons.settings_backup_restore_rounded, 'پشتیبان‌گیری و بازیابی',
+          permKey: 'page.dbmanager',
+          sections: ['بک‌آپ دستی', 'بک‌آپ اتوماتیک', 'پوشه', 'منطقه خطر']),
+      _NavItem(Icons.manage_accounts_rounded, 'کاربران',
+          permKey: 'page.users',
+          sections: ['فهرست کاربران', 'دسترسی‌ها', 'عملکرد کاربران']),
+      _NavItem(Icons.settings_rounded, 'تنظیمات',
+          permKey: 'page.settings',
+          sections: [
+            'فروشگاه',
+            'یادآوری',
+            'لوازم همراه',
+            'تصاویر',
+            'شماره‌گذاری سند'
+          ]),
+      _NavItem(Icons.palette_rounded, 'تم و ظاهر',
+          permKey: 'page.theme',
+          sections: ['سه تم پیش‌فرض', 'فونت متن و اعداد', 'شخصی‌سازی ریز']),
+      _NavItem(Icons.support_agent_rounded, 'پشتیبانی',
+          permKey: 'page.support', sections: ['اطلاعات سازنده', 'لایسنس']),
+      // فاز ۹ — بند ۱۸ فایل ۲: گزارش فعالیت‌ها (گیت با page.home)
+      _NavItem(Icons.history, 'گزارش فعالیت‌ها',
+          permKey: 'page.home', sections: ['تاریخچه رویدادها', 'فیلتر عملکرد']),
+      // v0.14.0 — طراح قالب چاپ (تنظیمات فرم‌ها و چاپ)
+      _NavItem(Icons.design_services_rounded, 'فرم‌ها و چاپ',
+          permKey: 'page.settings',
+          sections: ['سربرگ و متن‌ها', 'بوم جانمایی', 'اقلام جدول‌ها']),
     ],
     // v0.12.4 — دسکتاپ: سرور لوکال پورت 3000 و جفت‌سازی گوشی
     if (!Platform.isAndroid)
@@ -546,11 +572,22 @@ class _MainShellState extends State<MainShell> {
     _NavItem(Icons.account_balance_wallet_rounded, 'عملیات صندوق',
         permKey: 'page.cashbox',
         rbacKey: 'cashops',
-        sections: ['فاکتورهای باز خرید', 'فاکتورهای باز فروش', 'ثبت عملیات مالی']),
+        sections: [
+          'فاکتورهای باز خرید',
+          'فاکتورهای باز فروش',
+          'ثبت عملیات مالی'
+        ]),
     _NavItem(Icons.category_rounded, 'تعاریف پایه',
         permKey: 'page.settings',
         rbacKey: 'definitions',
-        sections: ['انبارها', 'صندوق‌ها', 'حساب‌های بانکی', 'واحدها', 'فروشندگان', 'برچسب‌ها']),
+        sections: [
+          'انبارها',
+          'صندوق‌ها',
+          'حساب‌های بانکی',
+          'واحدها',
+          'فروشندگان',
+          'برچسب‌ها'
+        ]),
     // ═══ v3.6.5 — آیتم ۷: بخش مستقل «انبار» با دسترسی یک‌کلیکی ═══
     // «لیست کالاها» و «تعریف کالا» و «موجودی انبار» و «گزارشات انبار»
     // هر کدام آیتم مستقل منو هستند (قبلاً کالاها در سایدبار ویندوز اصلاً دیده نمی‌شد)
@@ -578,7 +615,12 @@ class _MainShellState extends State<MainShell> {
     _NavItem(Icons.query_stats_rounded, 'گزارش‌ساز',
         permKey: 'page.invoices',
         rbacKey: 'reportbuilder',
-        sections: ['۱۲ منبع داده', 'فیلد/فیلتر/گروه‌بندی', 'قالب‌ها', 'خروجی PDF/اکسل']),
+        sections: [
+          '۱۲ منبع داده',
+          'فیلد/فیلتر/گروه‌بندی',
+          'قالب‌ها',
+          'خروجی PDF/اکسل'
+        ]),
     // v2.3 — گزارش LOGFILE با گیت مجوز (مورد ۵)
     _NavItem(Icons.fact_check_rounded, 'LOGFILE',
         permKey: 'page.logfile',
@@ -594,7 +636,12 @@ class _MainShellState extends State<MainShell> {
     _NavItem(Icons.trending_up_rounded, 'سود و زیان',
         permKey: 'page.settings',
         rbacKey: 'pnl',
-        sections: ['بازه‌های زمانی', 'سهم کاربران', 'مقایسه دوره‌ها', 'نمودار']),
+        sections: [
+          'بازه‌های زمانی',
+          'سهم کاربران',
+          'مقایسه دوره‌ها',
+          'نمودار'
+        ]),
     // ═══ v3.8 (فاز ۱) — آیتم‌های منوی جدید طبق چیدمان ۰..۱۰ ═══
     // منوی ۱ — مدیریت پنجره‌های باز (سیستم چندپنجره فاز ۲؛ همه کاربران)
     _NavItem(Icons.web_asset_rounded, 'مدیریت پنجره‌های باز',
@@ -610,8 +657,7 @@ class _MainShellState extends State<MainShell> {
         sections: ['لیست منوها', 'ترکیب کلیدها', 'حذف میانبر']),
     // منوی ۱۰ — زیرمنوی اطلاعات شرکت سازنده (منتقل از تنظیمات/پشتیبانی)
     _NavItem(Icons.business_rounded, 'اطلاعات شرکت سازنده',
-        permKey: 'page.support',
-        sections: ['اطلاعات سازنده', 'لایسنس']),
+        permKey: 'page.support', sections: ['اطلاعات سازنده', 'لایسنس']),
   ];
 
   /// ═══ منوهای اصلی نسخه ۰.۱۵ — گروه‌های بازشو با زیرمنو ═══
@@ -630,18 +676,34 @@ class _MainShellState extends State<MainShell> {
   // • گروه جدید «آموزش و تعریف کلیدهای میانبر»: زیرمنوهای آموزش + کلیدها
   static const Map<String, Set<String>> _groupLabels = {
     'ثبت و عملیات': {
-      'پذیرش', 'سفارشات', 'کارتابل', 'فاکتورها', 'صندوق', 'گارانتی',
-      'فاکتور خرید', 'عملیات صندوق',
+      'پذیرش',
+      'سفارشات',
+      'کارتابل',
+      'فاکتورها',
+      'صندوق',
+      'گارانتی',
+      'فاکتور خرید',
+      'عملیات صندوق',
     },
     // v3.6.5 — آیتم ۷: گروه مستقل انبار (کالاها قبلاً یتیم بود و در ریل ویندوز دیده نمی‌شد)
     'انبار': {'کالاها', 'موجودی انبار', 'گزارشات انبار'},
     'تعاریف پایه': {
-      'مشتریان', 'کاربران', 'تنظیمات', 'تم و ظاهر', 'فرم‌ها و چاپ',
+      'مشتریان',
+      'کاربران',
+      'تنظیمات',
+      'تم و ظاهر',
+      'فرم‌ها و چاپ',
       'تعاریف پایه',
     },
     'گزارش‌ها و ابزارها': {
-      'گزارش فعالیت‌ها', 'دفتر حساب', 'بدهکاران و بستانکاران',
-      'سود و زیان', 'گزارش‌ساز', 'LOGFILE', 'تقویم', 'یادآوری‌ها',
+      'گزارش فعالیت‌ها',
+      'دفتر حساب',
+      'بدهکاران و بستانکاران',
+      'سود و زیان',
+      'گزارش‌ساز',
+      'LOGFILE',
+      'تقویم',
+      'یادآوری‌ها',
     },
     // v3.8 (فاز ۱) — گروه جدید ۹: آموزش + تعریف کلیدهای میانبر
     'آموزش و تعریف کلیدهای میانبر': {'آموزش', 'تعریف کلیدهای میانبر'},
@@ -659,6 +721,7 @@ class _MainShellState extends State<MainShell> {
     }
     return out;
   }
+
   static const Map<String, IconData> _groupIcons = {
     'ثبت و عملیات': Icons.receipt_long_rounded,
     'انبار': Icons.inventory_2_rounded,
@@ -737,7 +800,8 @@ class _MainShellState extends State<MainShell> {
     final names = _groupLabels.keys.toList();
     final saved = MenuOrder.groupOrder;
     if (saved.isEmpty) return names;
-    names.sort((a, b) => MenuOrder.posOf(saved, a).compareTo(MenuOrder.posOf(saved, b)));
+    names.sort((a, b) =>
+        MenuOrder.posOf(saved, a).compareTo(MenuOrder.posOf(saved, b)));
     return names;
   }
 
@@ -747,9 +811,8 @@ class _MainShellState extends State<MainShell> {
     final me = widget.session.currentUser;
     if (me == null) return false;
     if (me.isAdmin) return true;
-    final rk = it.rbacKey.isEmpty
-        ? it.permKey.replaceFirst('page.', '')
-        : it.rbacKey;
+    final rk =
+        it.rbacKey.isEmpty ? it.permKey.replaceFirst('page.', '') : it.rbacKey;
     return me.canView(rk) || me.can(it.permKey);
   }
 
@@ -842,9 +905,8 @@ class _MainShellState extends State<MainShell> {
     final p = cfg.palette;
     // بند ۵ — سایدبار: روی اندروید (تبلت هم) همیشه نسخه کشویی با عرض حداکثر
     // ۳۰۰ پیکسل؛ kIsWeb اول چک می‌شود تا dart:io روی وب هرگز فراخوانی نشود.
-    final isNarrow = kIsWeb ||
-        Platform.isAndroid ||
-        MediaQuery.of(context).size.width < 760;
+    final isNarrow =
+        kIsWeb || Platform.isAndroid || MediaQuery.of(context).size.width < 760;
     _narrow = isNarrow;
     // اگر صفحه جاری برای این کاربر مجاز نیست، به نخستین صفحه مجاز برمی‌گردیم
     final visible = _visibleIndexes;
@@ -859,186 +921,198 @@ class _MainShellState extends State<MainShell> {
         focusNode: _shortcutFocus,
         onKeyEvent: _onShortcutKey,
         child: Scaffold(
-        key: _scaffoldKey,
-        appBar: AppBar(
-          title: AppText('${AppInfo.appName} — ${item.label}',
-              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
-          centerTitle: false,
-          actions: [
-            // v2.3 (مورد ۱) — جابجایی منوها و زیرمنوها
-            IconButton(
-              tooltip: 'ترتیب منوها و زیرمنوها',
-              icon: Icon(Icons.format_list_numbered,
-                  size: 20, color: p.textSecondary),
-              onPressed: _openMenuOrderDialog,
-            ),
-            if (item.sections.isNotEmpty)
-              PopupMenuButton<String>(
-                tooltip: 'بخش‌های ${item.label}',
-                itemBuilder: (_) => [
-                  for (final s in item.sections)
-                    PopupMenuItem(value: s, child: AppText(s, style: const TextStyle(fontSize: 12.5))),
-                ],
-                onSelected: _onSection,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  // v0.12.8 — در صفحه باریک فقط آیکن تا روی ☰ ناودان نشود
-                  child: isNarrow
-                      ? Icon(Icons.grid_view, size: 19, color: p.textSecondary)
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            AppText('بخش‌ها', style: TextStyle(fontSize: 12.5, color: p.textSecondary)),
-                            Icon(Icons.expand_more, size: 17, color: p.textSecondary),
-                          ],
-                        ),
-                ),
-              ),
-            // سوییچر سریع تم — سه پیش‌فرض
-            PopupMenuButton<String>(
-              tooltip: 'تغییر سریع تم',
-              icon: Icon(Icons.palette_outlined, size: 20, color: p.textSecondary),
-              onSelected: (v) {
-                final c = ThemeConfig.notifier.value.copyWith(preset: v);
-                ThemeConfig.save(c);
-              },
-              itemBuilder: (_) => [
-                for (final preset in ThemePreset.values)
-                  PopupMenuItem(
-                    value: preset.key,
-                    child: Row(
-                      children: [
-                        // پرامپت 3.3 فاز C — سواچ از پالت واقعی همان تم
-                        ThemeSwatchIcon(preset, size: 15),
-                        const SizedBox(width: 8),
-                        AppText(preset.labelFa, style: const TextStyle(fontSize: 12.5)),
-                      ],
-                    ),
-                  ),
-              ],
-            ),
-            // v0.12.8 — در صفحه باریک حذف تا منو جا باز کند
-            if (!isNarrow)
+          key: _scaffoldKey,
+          appBar: AppBar(
+            title: AppText('${AppInfo.appName} — ${item.label}',
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.bold)),
+            centerTitle: false,
+            actions: [
+              // v2.3 (مورد ۱) — جابجایی منوها و زیرمنوها
               IconButton(
-                tooltip: 'شخصی‌سازی کامل ظاهر',
-                icon: Icon(Icons.tune, size: 20, color: p.textSecondary),
-                // v3.8 (فاز ۱) — پرش با برچسب (ایندکس ۱۴ با منوهای جدید جابجا شد)
-                onPressed: () => _navigate(
-                    _items.indexWhere((it) => it.label == 'تم و ظاهر')),
+                tooltip: 'ترتیب منوها و زیرمنوها',
+                icon: Icon(Icons.format_list_numbered,
+                    size: 20, color: p.textSecondary),
+                onPressed: _openMenuOrderDialog,
               ),
-            // فاز ۲ — کاربر جاری + خروج
-            if (me != null && !isNarrow)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
-                child: Tooltip(
-                  message: '${me.username} — ${me.roleLabelFa}',
-                  child: Chip(
-                    visualDensity: VisualDensity.compact,
-                    avatar: Icon(
-                      me.isCreator
-                          ? Icons.engineering
-                          : me.isAdmin
-                              ? Icons.admin_panel_settings
-                              : Icons.person,
-                      size: 15,
-                      color: me.isCreator ? Colors.deepPurple : null,
+              if (item.sections.isNotEmpty)
+                PopupMenuButton<String>(
+                  tooltip: 'بخش‌های ${item.label}',
+                  itemBuilder: (_) => [
+                    for (final s in item.sections)
+                      PopupMenuItem(
+                          value: s,
+                          child: AppText(s,
+                              style: const TextStyle(fontSize: 12.5))),
+                  ],
+                  onSelected: _onSection,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    // v0.12.8 — در صفحه باریک فقط آیکن تا روی ☰ ناودان نشود
+                    child: isNarrow
+                        ? Icon(Icons.grid_view,
+                            size: 19, color: p.textSecondary)
+                        : Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              AppText('بخش‌ها',
+                                  style: TextStyle(
+                                      fontSize: 12.5, color: p.textSecondary)),
+                              Icon(Icons.expand_more,
+                                  size: 17, color: p.textSecondary),
+                            ],
+                          ),
+                  ),
+                ),
+              // سوییچر سریع تم — سه پیش‌فرض
+              PopupMenuButton<String>(
+                tooltip: 'تغییر سریع تم',
+                icon: Icon(Icons.palette_outlined,
+                    size: 20, color: p.textSecondary),
+                onSelected: (v) {
+                  final c = ThemeConfig.notifier.value.copyWith(preset: v);
+                  ThemeConfig.save(c);
+                },
+                itemBuilder: (_) => [
+                  for (final preset in ThemePreset.values)
+                    PopupMenuItem(
+                      value: preset.key,
+                      child: Row(
+                        children: [
+                          // پرامپت 3.3 فاز C — سواچ از پالت واقعی همان تم
+                          ThemeSwatchIcon(preset, size: 15),
+                          const SizedBox(width: 8),
+                          AppText(preset.labelFa,
+                              style: const TextStyle(fontSize: 12.5)),
+                        ],
+                      ),
                     ),
-                    label: AppText(me.bestName,
-                        style: const TextStyle(fontSize: 11.5)),
+                ],
+              ),
+              // v0.12.8 — در صفحه باریک حذف تا منو جا باز کند
+              if (!isNarrow)
+                IconButton(
+                  tooltip: 'شخصی‌سازی کامل ظاهر',
+                  icon: Icon(Icons.tune, size: 20, color: p.textSecondary),
+                  // v3.8 (فاز ۱) — پرش با برچسب (ایندکس ۱۴ با منوهای جدید جابجا شد)
+                  onPressed: () => _navigate(
+                      _items.indexWhere((it) => it.label == 'تم و ظاهر')),
+                ),
+              // فاز ۲ — کاربر جاری + خروج
+              if (me != null && !isNarrow)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  child: Tooltip(
+                    message: '${me.username} — ${me.roleLabelFa}',
+                    child: Chip(
+                      visualDensity: VisualDensity.compact,
+                      avatar: Icon(
+                        me.isCreator
+                            ? Icons.engineering
+                            : me.isAdmin
+                                ? Icons.admin_panel_settings
+                                : Icons.person,
+                        size: 15,
+                        color: me.isCreator ? Colors.deepPurple : null,
+                      ),
+                      label: AppText(me.bestName,
+                          style: const TextStyle(fontSize: 11.5)),
+                    ),
+                  ),
+                ),
+              IconButton(
+                tooltip: 'خروج از حساب',
+                icon: Icon(Icons.logout, size: 20, color: p.textSecondary),
+                // فاز ۱۱ (بند ۲۷): خروج فقط با تایید دیالوگ + گزینه بک‌آپ دستی
+                onPressed: _confirmExitDialog,
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Center(
+                  child: FutureBuilder<int>(
+                    future: LicenseService.maxLimit(),
+                    builder: (ctx, snap) => AppNumText(
+                      'نصب ${toPersianDigits('${widget.session.license.installCount}')} از ${toPersianDigits('${snap.data ?? AppInfo.maxInstalls}')}',
+                      style: TextStyle(fontSize: 12, color: p.textSecondary),
+                    ),
                   ),
                 ),
               ),
-            IconButton(
-              tooltip: 'خروج از حساب',
-              icon: Icon(Icons.logout, size: 20, color: p.textSecondary),
-              // فاز ۱۱ (بند ۲۷): خروج فقط با تایید دیالوگ + گزینه بک‌آپ دستی
-              onPressed: _confirmExitDialog,
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Center(
-                child: FutureBuilder<int>(
-                  future: LicenseService.maxLimit(),
-                  builder: (ctx, snap) => AppNumText(
-                    'نصب ${toPersianDigits('${widget.session.license.installCount}')} از ${toPersianDigits('${snap.data ?? AppInfo.maxInstalls}')}',
-                    style: TextStyle(fontSize: 12, color: p.textSecondary),
-                  ),
-                ),
-              ),
-            ),
-          ],
-          leading: isNarrow
-              ? IconButton(
-                  icon: const Icon(Icons.menu),
-                  onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                )
+            ],
+            leading: isNarrow
+                ? IconButton(
+                    icon: const Icon(Icons.menu),
+                    onPressed: () => _scaffoldKey.currentState?.openDrawer(),
+                  )
+                : null,
+          ),
+          drawer: isNarrow
+              ? _mobileDrawer(cfg, MediaQuery.of(context).size.width)
               : null,
-        ),
-        drawer: isNarrow
-            ? _mobileDrawer(cfg, MediaQuery.of(context).size.width)
-            : null,
-        // K-15 (v3.6.3) — ریل به‌صورت لایه روی محتوا (Stack) نقاشی می‌شود، نه
-        // فرزند Row؛ باز/جمع شدن با موس دیگر محتوا را جابجا نمی‌کند و هیچ
-        // منویی از زیر موس «فرار» نمی‌کند. نوار ثابت ۸۴px (ریل جمع‌شده + حاشیه)
-        // همیشه برای ریل رزرو می‌ماند تا صفحات با بسته بودن ریل هم درست تراز باشند.
-        body: Stack(
-          children: [
-            Positioned.fill(
-              child: Row(
-                children: [
-                  if (!isNarrow)
-                    const SizedBox(key: Key('jsh-rail-strip'), width: 84),
-                  Expanded(
-              child: AnimatedSwitcher(
-                // پرامپت 3.4 — گذار تعویض بخش زیر کلید motionTransitions کاربر
-                duration:
-                    Duration(milliseconds: cfg.transitionsEnabled ? 220 : 0),
-                switchInCurve: Curves.easeOut,
-                transitionBuilder: (child, anim) => FadeTransition(
-                  opacity: anim,
-                  child: SlideTransition(
-                    position: Tween<Offset>(
-                      begin: const Offset(0, 0.015),
-                      end: Offset.zero,
-                    ).animate(anim),
-                    child: child,
+          // K-15 (v3.6.3) — ریل به‌صورت لایه روی محتوا (Stack) نقاشی می‌شود، نه
+          // فرزند Row؛ باز/جمع شدن با موس دیگر محتوا را جابجا نمی‌کند و هیچ
+          // منویی از زیر موس «فرار» نمی‌کند. نوار ثابت ۸۴px (ریل جمع‌شده + حاشیه)
+          // همیشه برای ریل رزرو می‌ماند تا صفحات با بسته بودن ریل هم درست تراز باشند.
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: Row(
+                  children: [
+                    if (!isNarrow)
+                      const SizedBox(key: Key('jsh-rail-strip'), width: 84),
+                    Expanded(
+                      child: AnimatedSwitcher(
+                        // پرامپت 3.4 — گذار تعویض بخش زیر کلید motionTransitions کاربر
+                        duration: Duration(
+                            milliseconds: cfg.transitionsEnabled ? 220 : 0),
+                        switchInCurve: Curves.easeOut,
+                        transitionBuilder: (child, anim) => FadeTransition(
+                          opacity: anim,
+                          child: SlideTransition(
+                            position: Tween<Offset>(
+                              begin: const Offset(0, 0.015),
+                              end: Offset.zero,
+                            ).animate(anim),
+                            child: child,
+                          ),
+                        ),
+                        child: KeyedSubtree(
+                          key: ValueKey(index),
+                          // v3.6.6 (آیتم ۱) — GlassBackdrop اکنون سراسری است (app.dart)
+                          // و پشت همه روت‌ها نقاشی می‌شود؛ نصب تو‌درتو اینجا حذف شد تا
+                          // گرادیان دوبرابر نشود و همه فرم‌ها یک‌دست شیشه‌ای ببینند.
+                          child: _page(index),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              // K-15 — ریل بعد از محتوا در Stack نقاشی می‌شود = همیشه روی محتوا؛
+              // با بسته‌شدن دقیقاً روی نوار رزروشده ۸۴px می‌نشیند و هیچ چیزی را
+              // نمی‌پوشاند؛ با باز شدن فقط به‌صورت موقت روی لبه محتوا می‌رود.
+              if (!isNarrow)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _floatingRail(cfg),
+                ),
+              // ═══ v3.8 (فاز ۲) — پنجره‌های باز روی همه‌چیز (بند ب) ═══
+              // هر پنجره محتوای صفحه منوی خودش را دارد؛ ریل زیر پنجره‌ها
+              // می‌ماند (پنجره‌ها فقط روی ناحیه محتوا باز می‌شوند)
+              // PKG-W4 (بند ۱) — پنجره‌های حداقل‌شده از لایه رندر حذف می‌شوند
+              for (final w in _wins.windows)
+                if (!_wins.isMinimized(w.id))
+                  WindowHost(
+                    key: ValueKey('jsh-window-${w.id}'),
+                    window: w,
+                    child: KeyedSubtree(
+                      key: ValueKey('jsh-window-body-${w.id}'),
+                      child: _page(w.menuIndex),
+                    ),
                   ),
-                ),
-                child: KeyedSubtree(
-                  key: ValueKey(index),
-                  // v3.6.6 (آیتم ۱) — GlassBackdrop اکنون سراسری است (app.dart)
-                  // و پشت همه روت‌ها نقاشی می‌شود؛ نصب تو‌درتو اینجا حذف شد تا
-                  // گرادیان دوبرابر نشود و همه فرم‌ها یک‌دست شیشه‌ای ببینند.
-                  child: _page(index),
-                ),
-              ),
-              ),
-              ],
-            ),
-            ),
-            // K-15 — ریل بعد از محتوا در Stack نقاشی می‌شود = همیشه روی محتوا؛
-            // با بسته‌شدن دقیقاً روی نوار رزروشده ۸۴px می‌نشیند و هیچ چیزی را
-            // نمی‌پوشاند؛ با باز شدن فقط به‌صورت موقت روی لبه محتوا می‌رود.
-            if (!isNarrow)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: _floatingRail(cfg),
-              ),
-            // ═══ v3.8 (فاز ۲) — پنجره‌های باز روی همه‌چیز (بند ب) ═══
-            // هر پنجره محتوای صفحه منوی خودش را دارد؛ ریل زیر پنجره‌ها
-            // می‌ماند (پنجره‌ها فقط روی ناحیه محتوا باز می‌شوند)
-            for (final w in _wins.windows)
-              WindowHost(
-                key: ValueKey('jsh-window-${w.id}'),
-                window: w,
-                child: KeyedSubtree(
-                  key: ValueKey('jsh-window-body-${w.id}'),
-                  child: _page(w.menuIndex),
-                ),
-              ),
-          ],
+            ],
+          ),
         ),
-      ),
       ),
     );
   }
@@ -1060,132 +1134,139 @@ class _MainShellState extends State<MainShell> {
     return _glassBlur(
         cfg,
         MouseRegion(
-      onEnter: (_) => setState(() => hoverOpen = true),
-      onExit: (_) => setState(() {
-        hoverOpen = false;
-        railPinned = false;
-      }),
-      child: AnimatedContainer(
-        key: const Key('jsh-rail'),
-        duration: Duration(milliseconds: cfg.animsEnabled ? 200 : 0),
-        curve: Curves.easeOut,
-        onEnd: () {
-          // انیمیشن تمام شد — حالا رندر کامل متن امن است
-          if (railFullyOpen != open) setState(() => railFullyOpen = open);
-        },
-        width: open ? expandedWidth : collapsedWidth,
-        margin: const EdgeInsets.all(8),
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            // v2.2 — شیشه واقعی: آلفای ۰٫۴۵ تا بلور پشت لبه‌ها دیده شود
-            colors: cfg.isGlass
-                ? [for (final c in p.sidebarGradient) c.withValues(alpha: 0.45)]
-                : p.sidebarGradient,
-          ),
-          borderRadius: BorderRadius.circular(cfg.baseRadius * 1.2),
-          // v2.2 — هایلایت لبه شیشه (جمع یک‌پیکسل سفید کم‌رنگ)
-          border: Border.all(
-              color: cfg.isGlass
-                  ? Colors.white.withValues(alpha: 0.10)
-                  : p.border,
-              width: 0.8),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(
-                  alpha: p.brightness == Brightness.dark ? 0.35 : 0.06),
-              blurRadius: 14,
-              offset: const Offset(0, 4),
-            ),
-          ],
-        ),
-        child: Column(
-          children: [
-            const SizedBox(height: 8),
-            // برند
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: Row(
-                children: [
-                  const SizedBox(width: 12),
-                  Container(
-                    width: 38,
-                    height: 38,
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(colors: [
-                        p.primary,
-                        p.accent,
-                      ]),
-                      borderRadius:
-                          BorderRadius.circular(cfg.baseRadius * 0.65),
-                    ),
-                    child: const Icon(Icons.build_circle, color: Colors.white, size: 22),
-                  ),
-                  if (open) ...[
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: AppText(AppInfo.appName,
-                          style: TextStyle(
-                              fontSize: 12.5,
-                              fontWeight: FontWeight.bold,
-                              color: p.textPrimary)),
-                    ),
-                  ],
-                ],
+          onEnter: (_) => setState(() => hoverOpen = true),
+          onExit: (_) => setState(() {
+            hoverOpen = false;
+            railPinned = false;
+          }),
+          child: AnimatedContainer(
+            key: const Key('jsh-rail'),
+            duration: Duration(milliseconds: cfg.animsEnabled ? 200 : 0),
+            curve: Curves.easeOut,
+            onEnd: () {
+              // انیمیشن تمام شد — حالا رندر کامل متن امن است
+              if (railFullyOpen != open) setState(() => railFullyOpen = open);
+            },
+            width: open ? expandedWidth : collapsedWidth,
+            margin: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                // v2.2 — شیشه واقعی: آلفای ۰٫۴۵ تا بلور پشت لبه‌ها دیده شود
+                colors: cfg.isGlass
+                    ? [
+                        for (final c in p.sidebarGradient)
+                          c.withValues(alpha: 0.45)
+                      ]
+                    : p.sidebarGradient,
               ),
+              borderRadius: BorderRadius.circular(cfg.baseRadius * 1.2),
+              // v2.2 — هایلایت لبه شیشه (جمع یک‌پیکسل سفید کم‌رنگ)
+              border: Border.all(
+                  color: cfg.isGlass
+                      ? Colors.white.withValues(alpha: 0.10)
+                      : p.border,
+                  width: 0.8),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(
+                      alpha: p.brightness == Brightness.dark ? 0.35 : 0.06),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
-            const Divider(height: 8),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
-                children: [
-                  // v3.8 (فاز ۱) — ترتیب تخت ۰..۱۰: مستقل‌ها و گروه‌ها درهم،
-                  // دقیقاً طبق گزارش صاحب برنامه (ساختار گروهی حفظ شده)
-                  for (final entry in _orderedRailEntries()) ...[
-                    if (entry.startsWith('G:')) ...[
-                      _groupItem(entry.substring(2), open, cfg),
-                      if (open && _expandedGroup == entry.substring(2))
-                        for (final i in _groupVisibleIdx(entry.substring(2)))
-                          _railSubItem(i, cfg),
-                    ] else ...[
-                      if (_singleIdx(entry.substring(2)) >= 0)
-                        _railItem(_singleIdx(entry.substring(2)), open, cfg),
-                    ],
-                  ],
-                ],
-              ),
-            ),
-            const Divider(height: 8),
-            // سه تم پیش‌فرض پایین سایدبار
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              // K-15 (v3.6.3) — ارتفاع ثابت نوار نقاط تم؛ تعداد/اندازه نقطه‌ها
-              // بین باز/جمع فرق می‌کند ولی ارتفاع ردیف نباید تغییر کند تا
-              // فهرست منو به‌صورت عمودی جابجا نشود
-              child: SizedBox(
-                height: 30,
-                width: double.infinity,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        // v0.15.1 — در حالت جمع‌شده فقط نقطه تم فعال (رفع سرریز ۱۲px)
-                        for (final preset in ThemePreset.values)
-                          if (open || cfg.preset == preset.key)
-                            _themeDot(preset, cfg, open),
+            child: Column(
+              children: [
+                const SizedBox(height: 8),
+                // برند
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 12),
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(colors: [
+                            p.primary,
+                            p.accent,
+                          ]),
+                          borderRadius:
+                              BorderRadius.circular(cfg.baseRadius * 0.65),
+                        ),
+                        child: const Icon(Icons.build_circle,
+                            color: Colors.white, size: 22),
+                      ),
+                      if (open) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: AppText(AppInfo.appName,
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.bold,
+                                  color: p.textPrimary)),
+                        ),
                       ],
+                    ],
+                  ),
+                ),
+                const Divider(height: 8),
+                Expanded(
+                  child: ListView(
+                    padding:
+                        const EdgeInsets.symmetric(vertical: 2, horizontal: 6),
+                    children: [
+                      // v3.8 (فاز ۱) — ترتیب تخت ۰..۱۰: مستقل‌ها و گروه‌ها درهم،
+                      // دقیقاً طبق گزارش صاحب برنامه (ساختار گروهی حفظ شده)
+                      for (final entry in _orderedRailEntries()) ...[
+                        if (entry.startsWith('G:')) ...[
+                          _groupItem(entry.substring(2), open, cfg),
+                          if (open && _expandedGroup == entry.substring(2))
+                            for (final i
+                                in _groupVisibleIdx(entry.substring(2)))
+                              _railSubItem(i, cfg),
+                        ] else ...[
+                          if (_singleIdx(entry.substring(2)) >= 0)
+                            _railItem(
+                                _singleIdx(entry.substring(2)), open, cfg),
+                        ],
+                      ],
+                    ],
+                  ),
+                ),
+                const Divider(height: 8),
+                // سه تم پیش‌فرض پایین سایدبار
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  // K-15 (v3.6.3) — ارتفاع ثابت نوار نقاط تم؛ تعداد/اندازه نقطه‌ها
+                  // بین باز/جمع فرق می‌کند ولی ارتفاع ردیف نباید تغییر کند تا
+                  // فهرست منو به‌صورت عمودی جابجا نشود
+                  child: SizedBox(
+                    height: 30,
+                    width: double.infinity,
+                    child: Center(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            // v0.15.1 — در حالت جمع‌شده فقط نقطه تم فعال (رفع سرریز ۱۲px)
+                            for (final preset in ThemePreset.values)
+                              if (open || cfg.preset == preset.key)
+                                _themeDot(preset, cfg, open),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
-      ),
-    ));
+          ),
+        ));
   }
 
   Widget _themeDot(ThemePreset preset, ThemeConfig cfg, bool open) {
@@ -1227,8 +1308,7 @@ class _MainShellState extends State<MainShell> {
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: pal.primary,
-                      border: Border.all(
-                          color: pal.background, width: 1.2),
+                      border: Border.all(color: pal.background, width: 1.2),
                     ),
                     child: Icon(Icons.check, size: 8, color: pal.onPrimary),
                   ),
@@ -1307,58 +1387,58 @@ class _MainShellState extends State<MainShell> {
         duration: const Duration(milliseconds: 180),
         radius: BorderRadius.circular(10),
         child: Material(
-        color: active
-            ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.10)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
+          color: active
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.10)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(10),
-          // نسخه ۳ — بند ۷: کلیک گروه → زیرمنو آبشاری داخل خود ریل باز می‌شود
-          onTap: () {
-            if (!open) {
-              // ریل جمع است — اول باز شود، بعد گروه باز شود
-              setState(() => _expandedGroup = name);
-              return;
-            }
-            setState(() {
-              _expandedGroup = _expandedGroup == name ? null : name;
-            });
-          },
-          onLongPress: () => _openGroup(name),
-          // نسخه ۳ — بند ۷: ClipRect هنگام انیمیشن باز شدن ریل — سرریز گذرا
-          // (آیکن ثابت در عرض کم) بی‌سر وصدا بریده می‌شود، نه نوار زرد
-          child: ClipRect(
-            child: Padding(
-            // K-15 (v3.6.3) — ارتفاع آیتم گروه باید بین حالت باز/جمع ثابت باشد؛
-            // تغییر پدینگ عمودی هنگام باز شدن ریل، همه گروه‌های زیر موس را یکو
-            // پله پرت می‌کرد (باگ «منو از زیر موس غیب می‌شود»)
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-            child: Row(children: [
-              Icon(_groupIcons[name], size: 21, color: color),
-              // نسخه ۳ — بند ۷: متن فقط بعد از پایان انیمیشن رندر می‌شود
-              if (open && railFullyOpen) ...[
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(name,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          fontSize: 13,
-                          fontWeight:
-                              active ? FontWeight.bold : FontWeight.w600,
-                          color: color)),
-                ),
-                AnimatedRotation(
-                  turns: _expandedGroup == name ? 0.25 : 0,
-                  duration: const Duration(milliseconds: 180),
-                  child: Icon(Icons.expand_more, size: 16, color: color),
-                ),
-              ],
-            ]),
-          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            // نسخه ۳ — بند ۷: کلیک گروه → زیرمنو آبشاری داخل خود ریل باز می‌شود
+            onTap: () {
+              if (!open) {
+                // ریل جمع است — اول باز شود، بعد گروه باز شود
+                setState(() => _expandedGroup = name);
+                return;
+              }
+              setState(() {
+                _expandedGroup = _expandedGroup == name ? null : name;
+              });
+            },
+            onLongPress: () => _openGroup(name),
+            // نسخه ۳ — بند ۷: ClipRect هنگام انیمیشن باز شدن ریل — سرریز گذرا
+            // (آیکن ثابت در عرض کم) بی‌سر وصدا بریده می‌شود، نه نوار زرد
+            child: ClipRect(
+              child: Padding(
+                // K-15 (v3.6.3) — ارتفاع آیتم گروه باید بین حالت باز/جمع ثابت باشد؛
+                // تغییر پدینگ عمودی هنگام باز شدن ریل، همه گروه‌های زیر موس را یکو
+                // پله پرت می‌کرد (باگ «منو از زیر موس غیب می‌شود»)
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+                child: Row(children: [
+                  Icon(_groupIcons[name], size: 21, color: color),
+                  // نسخه ۳ — بند ۷: متن فقط بعد از پایان انیمیشن رندر می‌شود
+                  if (open && railFullyOpen) ...[
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(name,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 13,
+                              fontWeight:
+                                  active ? FontWeight.bold : FontWeight.w600,
+                              color: color)),
+                    ),
+                    AnimatedRotation(
+                      turns: _expandedGroup == name ? 0.25 : 0,
+                      duration: const Duration(milliseconds: 180),
+                      child: Icon(Icons.expand_more, size: 16, color: color),
+                    ),
+                  ],
+                ]),
+              ),
+            ),
           ),
         ),
       ),
-        ),
     );
   }
 
@@ -1374,41 +1454,42 @@ class _MainShellState extends State<MainShell> {
         padding: const EdgeInsets.symmetric(vertical: 1),
         // پرامپت 3.4 — تأکید hover زیرمنو زیر کلید motionHover
         child: MotionHover(
-        enabled: cfg.hoverMotionEnabled,
-        duration: const Duration(milliseconds: 150),
-        radius: BorderRadius.circular(8),
-        child: Material(
-          color: active
-              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.12)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-          child: InkWell(
+          enabled: cfg.hoverMotionEnabled,
+          duration: const Duration(milliseconds: 150),
+          radius: BorderRadius.circular(8),
+          child: Material(
+            color: active
+                ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.12)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
-            onTap: () {
-              _openInWindow(i); // v3.8 فاز ۲ — پنجره مجزا
-              if (_narrow) Navigator.of(context).pop();
-            },
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-              child: Row(children: [
-                Icon(_items[i].icon, size: 16, color: color),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(_items[i].label,
-                      style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: active ? FontWeight.bold : FontWeight.w500,
-                          color: color)),
-                ),
-                if (active)
-                  const Icon(Icons.chevron_left,
-                      size: 14, color: Colors.green),
-              ]),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () {
+                _openInWindow(i); // v3.8 فاز ۲ — پنجره مجزا
+                if (_narrow) Navigator.of(context).pop();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                child: Row(children: [
+                  Icon(_items[i].icon, size: 16, color: color),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(_items[i].label,
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight:
+                                active ? FontWeight.bold : FontWeight.w500,
+                            color: color)),
+                  ),
+                  if (active)
+                    const Icon(Icons.chevron_left,
+                        size: 14, color: Colors.green),
+                ]),
+              ),
             ),
           ),
         ),
       ),
-        ),
     );
   }
 
@@ -1445,8 +1526,7 @@ class _MainShellState extends State<MainShell> {
                 ),
                 const SizedBox(width: 8),
                 Icon(item.icon,
-                    size: 21,
-                    color: active ? p.primary : p.textSecondary),
+                    size: 21, color: active ? p.primary : p.textSecondary),
                 if (open && railFullyOpen) ...[
                   const SizedBox(width: 10),
                   Expanded(
@@ -1474,8 +1554,8 @@ class _MainShellState extends State<MainShell> {
   Widget _glassBlur(ThemeConfig cfg, Widget child) {
     if (!cfg.isGlass) return child;
     // پرامپت 3.1 §۵/§۱۵ — سیگما از GlassTokens با کیفیت کاربر، نه ثابت
-    final gt = GlassTokens.forPreset(cfg.presetEnum)
-        .withQuality(cfg.glassQuality);
+    final gt =
+        GlassTokens.forPreset(cfg.presetEnum).withQuality(cfg.glassQuality);
     final sigma = gt.blurSigma.clamp(0.0, 24.0);
     return ClipRRect(
       borderRadius: BorderRadius.circular(cfg.baseRadius * 1.2),
@@ -1491,8 +1571,7 @@ class _MainShellState extends State<MainShell> {
   /// نمی‌گیرد (عرض محدود ۷۲٪ تا سقف ۳۰۰ پیکسل).
   Widget _mobileDrawer(ThemeConfig cfg, double screenWidth) {
     final p = cfg.palette;
-    final drawerWidth =
-        (screenWidth * 0.72).clamp(240.0, 300.0).toDouble();
+    final drawerWidth = (screenWidth * 0.72).clamp(240.0, 300.0).toDouble();
     return Drawer(
       width: drawerWidth,
       backgroundColor: p.surface,
@@ -1500,8 +1579,8 @@ class _MainShellState extends State<MainShell> {
         padding: EdgeInsets.zero,
         children: [
           DrawerHeader(
-            decoration:
-                BoxDecoration(gradient: LinearGradient(colors: p.sidebarGradient)),
+            decoration: BoxDecoration(
+                gradient: LinearGradient(colors: p.sidebarGradient)),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1535,12 +1614,15 @@ class _MainShellState extends State<MainShell> {
                 if (idx.isEmpty) return <Widget>[];
                 return <Widget>[
                   Theme(
-                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    data: Theme.of(context)
+                        .copyWith(dividerColor: Colors.transparent),
                     child: ExpansionTile(
                       tilePadding: const EdgeInsets.symmetric(horizontal: 16),
                       childrenPadding: const EdgeInsets.only(right: 12),
                       leading: Icon(_groupIcons[name],
-                          color: idx.contains(index) ? p.primary : p.textSecondary),
+                          color: idx.contains(index)
+                              ? p.primary
+                              : p.textSecondary),
                       title: Text(name,
                           style: TextStyle(
                               fontSize: 13.5,
@@ -1557,11 +1639,13 @@ class _MainShellState extends State<MainShell> {
                             dense: true,
                             leading: Icon(_items[i].icon,
                                 size: 18,
-                                color: index == i ? p.primary : p.textSecondary),
+                                color:
+                                    index == i ? p.primary : p.textSecondary),
                             title: Text(_items[i].label,
                                 style: TextStyle(
                                     fontSize: 12.5,
-                                    color: index == i ? p.primary : p.textPrimary,
+                                    color:
+                                        index == i ? p.primary : p.textPrimary,
                                     fontWeight: index == i
                                         ? FontWeight.bold
                                         : FontWeight.w500)),
@@ -1586,8 +1670,9 @@ class _MainShellState extends State<MainShell> {
                     title: AppText(_items[i].label,
                         style: TextStyle(
                             color: index == i ? p.primary : p.textPrimary,
-                            fontWeight:
-                                index == i ? FontWeight.bold : FontWeight.w500)),
+                            fontWeight: index == i
+                                ? FontWeight.bold
+                                : FontWeight.w500)),
                     onTap: () {
                       _openInWindow(i); // v3.8 فاز ۲ — پنجره مجزا
                       Navigator.pop(context);
@@ -1745,7 +1830,9 @@ class _ComingSoonPage extends StatelessWidget {
           const SizedBox(height: 14),
           AppText(title,
               style: TextStyle(
-                  fontSize: 18, fontWeight: FontWeight.bold, color: p.textPrimary)),
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: p.textPrimary)),
           const SizedBox(height: 8),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 420),
@@ -1759,4 +1846,3 @@ class _ComingSoonPage extends StatelessWidget {
     );
   }
 }
-

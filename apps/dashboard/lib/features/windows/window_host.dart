@@ -39,8 +39,7 @@ Future<WindowCloseDecision> showUnsavedCloseDialog(
             child: const Text('لغو دستور بستن'),
           ),
           OutlinedButton(
-            onPressed: () =>
-                Navigator.pop(ctx, WindowCloseDecision.closed),
+            onPressed: () => Navigator.pop(ctx, WindowCloseDecision.closed),
             child: const Text('بدون ذخیره ببند'),
           ),
           FilledButton.icon(
@@ -54,6 +53,33 @@ Future<WindowCloseDecision> showUnsavedCloseDialog(
     ),
   );
   return r ?? WindowCloseDecision.canceled;
+}
+
+/// بستن گارد‌دار پنجره — از WindowHost (دکمه بستن) و از شل (کلید F4
+/// بند ۳ PKG-W4) استفاده می‌شود؛ فرم ذخیره‌نشده → دیالوگ سه‌گزینه‌ای.
+Future<void> closeWindowGuarded(BuildContext context, String windowId) async {
+  final w = WindowService.I.byId(windowId);
+  if (w == null) return;
+  if (DirtyFormRegistry.isDirty(w.id)) {
+    final title = DirtyFormRegistry.dirtyTitle(w.id) ?? w.title;
+    final decision = await showUnsavedCloseDialog(context, title);
+    if (decision == WindowCloseDecision.canceled) return;
+    if (decision == WindowCloseDecision.savedAndClosed) {
+      final ok = await DirtyFormRegistry.save(w.id);
+      if (!ok) {
+        // ذخیره ناموفق (مثلاً فیلد اجباری خالی) — پنجره باز می‌ماند
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('ذخیره‌سازی فرم انجام نشد — پنجره باز ماند؛ '
+                'خطاها را اصلاح و دوباره تلاش کنید'),
+            backgroundColor: Colors.orange,
+          ));
+        }
+        return;
+      }
+    }
+  }
+  WindowService.I.closeSilently(w.id);
 }
 
 /// یک پنجره شناور — [child] صفحه منو، [onClose] از سمت شل دیالوگ dirty را
@@ -89,27 +115,7 @@ class _WindowHostState extends State<WindowHost> {
   }
 
   void _onClose() async {
-    final w = widget.window;
-    if (DirtyFormRegistry.isDirty(w.id)) {
-      final title = DirtyFormRegistry.dirtyTitle(w.id) ?? w.title;
-      final decision = await showUnsavedCloseDialog(context, title);
-      if (decision == WindowCloseDecision.canceled) return;
-      if (decision == WindowCloseDecision.savedAndClosed) {
-        final ok = await DirtyFormRegistry.save(w.id);
-        if (!ok) {
-          // ذخیره ناموفق (مثلاً فیلد اجباری خالی) — پنجره باز می‌ماند
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-              content: Text('ذخیره‌سازی فرم انجام نشد — پنجره باز ماند؛ '
-                  'خطاها را اصلاح و دوباره تلاش کنید'),
-              backgroundColor: Colors.orange,
-            ));
-          }
-          return;
-        }
-      }
-    }
-    WindowService.I.closeSilently(w.id);
+    await closeWindowGuarded(context, widget.window.id);
   }
 
   @override
@@ -149,8 +155,8 @@ class _WindowHostState extends State<WindowHost> {
                       _position = Offset(
                         _position.dx.clamp(-_size.width + 120,
                             MediaQuery.of(context).size.width - 60),
-                        _position.dy.clamp(
-                            0, MediaQuery.of(context).size.height - 80),
+                        _position.dy
+                            .clamp(0, MediaQuery.of(context).size.height - 80),
                       );
                     });
                     WindowService.I.updateGeometry(widget.window.id,
@@ -159,8 +165,7 @@ class _WindowHostState extends State<WindowHost> {
                   onPanEnd: (_) => _dragging = false,
                   child: Container(
                     height: 40,
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(colors: p.sidebarGradient),
                       border: Border(
@@ -171,8 +176,7 @@ class _WindowHostState extends State<WindowHost> {
                               width: active ? 2 : 1)),
                     ),
                     child: Row(children: [
-                      Icon(widget.window.icon,
-                          size: 17, color: p.onPrimary),
+                      Icon(widget.window.icon, size: 17, color: p.onPrimary),
                       const SizedBox(width: 8),
                       Expanded(
                         child: AppText(widget.window.title,
@@ -188,10 +192,10 @@ class _WindowHostState extends State<WindowHost> {
                               size: 13, color: p.onPrimary),
                         ),
                       const SizedBox(width: 4),
-                      _titleBtn(Icons.remove, 'به‌حداقل رساندن (فوکوس خانه)',
-                          () {
-                        // حداقل‌سازی = بستن فوکوس؛ خانه پشت پنجره دیده می‌شود
-                        WindowService.I.onMenuFocus?.call(0);
+                      // PKG-W4 (بند ۱) — مینی‌مایز واقعی: پنجره از لایه رندر
+                      // حذف می‌شود و از مدیریت پنجره‌های باز برگردانده می‌شود
+                      _titleBtn(Icons.remove, 'به‌حداقل رساندن پنجره', () {
+                        WindowService.I.minimize(widget.window.id);
                       }),
                       const SizedBox(width: 2),
                       _titleBtn(Icons.close, 'بستن پنجره', _onClose,
@@ -205,13 +209,23 @@ class _WindowHostState extends State<WindowHost> {
                 Align(
                   alignment: Alignment.bottomLeft,
                   child: GestureDetector(
+                    // PKG-W4 (بند ۴) — ریسایز پایین-چپ: قبلاً هر دو محور
+                    // معکوس بودند (درگ پایین = کوتاه‌تر از بالا، درگ چپ =
+                    // پهن‌تر به سمت راست). اکنون: درگ پایین = بلندتر به
+                    // پایین؛ درگ چپ = پهن‌تر به سمت چپ با حرکت لبه چپ
+                    // همراه دستگیره — دقیقاً مثل ویندوز.
                     onPanUpdate: (d) {
+                      final oldW = _size.width;
+                      final oldH = _size.height;
+                      final newW = (oldW - d.delta.dx).clamp(420.0, 2400.0);
+                      final newH = (oldH + d.delta.dy).clamp(280.0, 2000.0);
                       setState(() {
-                        _size = Size(
-                          (_size.width - d.delta.dx)
-                              .clamp(420, 2400),
-                          (_size.height - d.delta.dy)
-                              .clamp(280, 2000),
+                        _size = Size(newW, newH);
+                        _position = Offset(
+                          (_position.dx - (newW - oldW)).clamp(
+                              -_size.width + 120,
+                              MediaQuery.of(context).size.width - 60),
+                          _position.dy,
                         );
                       });
                       WindowService.I.updateGeometry(widget.window.id,
@@ -239,8 +253,7 @@ class _WindowHostState extends State<WindowHost> {
     );
   }
 
-  Widget _titleBtn(IconData i, String tip, VoidCallback onTap,
-      {Color? hover}) {
+  Widget _titleBtn(IconData i, String tip, VoidCallback onTap, {Color? hover}) {
     final p = AppThemeScope.of(context).palette;
     return Tooltip(
       message: tip,
