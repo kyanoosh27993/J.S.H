@@ -230,23 +230,38 @@ jobs:
           flutter-version: 3.35.0
           cache: true
       - run: flutter pub get
-      - name: "اجرای Release بدون Keystore — انتظار: شکست گارد"
+      - name: "اجرای Release بدون Keystore — انتظار: شکست گارد (تلاش مجدد برای نوسانات شبکه)"
         run: |
-          set +e
-          flutter build apk --release > /tmp/guard_out.txt 2>&1
-          rc=$?
-          set -e
-          if [ $rc -eq 0 ]; then
-            echo "FATAL: بیلد Release بدون Keystore موفق شد — گارد Gradle کار نمی‌کند"
-            exit 1
-          fi
-          if grep -q "Production Release requires a valid signing keystore" /tmp/guard_out.txt; then
-            echo "PASS — Expected FAIL / Actual FAIL (پیام گارد تأیید شد)"
-          else
+          set -u
+          attempt=1
+          max=3
+          while [ $attempt -le $max ]; do
+            echo "── تلاش $attempt از $max ──"
+            set +e
+            flutter build apk --release > /tmp/guard_out.txt 2>&1
+            rc=$?
+            set -e
+            if [ $rc -eq 0 ]; then
+              echo "FATAL: بیلد Release بدون Keystore موفق شد — گارد Gradle کار نمی‌کند"
+              exit 1
+            fi
+            if grep -q "Production Release requires a valid signing keystore" /tmp/guard_out.txt; then
+              echo "PASS — Expected FAIL / Actual FAIL (پیام گارد تأیید شد)"
+              exit 0
+            fi
+            # خطای شبکهٔ گذرا (مثل 429 ماون‌سنترال) = تلاش مجدد — ریشه‌یابی run 376
+            if grep -qE "Too Many Requests|Could not GET|Could not download|Received status code 429|Gradle threw an error while downloading" /tmp/guard_out.txt && [ $attempt -lt $max ]; then
+              echo "شکست به دلیل شبکهٔ گذرا (429/دانلود) — ۲۰ ثانیه صبر و تلاش مجدد…"
+              attempt=$((attempt+1))
+              sleep 20
+              continue
+            fi
             echo "شکست به دلیل دیگری غیر از گارد امضا بود — خروجی:"
             tail -30 /tmp/guard_out.txt
             exit 1
-          fi
+          done
+          echo "پس از $max تلاش همچنان خطای شبکه — نتیجه قطعی نیست؛ بعداً دوباره اجرا کنید"
+          exit 1
 
   build-android:
     name: بیلد Android APK (فاز ۳)
