@@ -137,7 +137,17 @@ const wchar_t* WindowClassRegistrar::GetWindowClass() {
     window_class.hbrBackground = 0;
     window_class.lpszMenuName = nullptr;
     window_class.lpfnWndProc = Win32Window::WndProc;
-    RegisterClassEx(&window_class);
+    // PKG-P5 (3.8.1) — نتیجه ثبت کلاس بررسی می‌شود؛ شکست = nullptr برگردانده
+    // می‌شود تا هیچ پنجره‌ای با کلاس ثبت‌نشده ساخته نشود + خطای واقعی لاگ
+    const ATOM registered = RegisterClassEx(&window_class);
+    if (registered == 0) {
+      const DWORD err = GetLastError();
+      OutputDebugStringW((std::wstring(L"JSH RegisterClassEx failed, GLE=") +
+                          std::to_wstring(err))
+                             .c_str());
+      class_registered_ = false;
+      return nullptr;
+    }
     class_registered_ = true;
   }
   return kWindowClassName;
@@ -164,6 +174,10 @@ bool Win32Window::Create(const std::wstring& title,
 
   const wchar_t* window_class =
       WindowClassRegistrar::GetInstance()->GetWindowClass();
+  // PKG-P5 (3.8.1) — کلاس ثبت‌نشده = ساخت پنجره هرگز ادامه نمی‌یابد
+  if (window_class == nullptr) {
+    return false;
+  }
 
   const POINT target_point = {static_cast<LONG>(origin.x),
                               static_cast<LONG>(origin.y)};
@@ -204,7 +218,12 @@ bool Win32Window::Create(const std::wstring& title,
   const int bigCy = GetSystemMetrics(SM_CYICON);
   const int smallCx = GetSystemMetrics(SM_CXSMSICON);
   const int smallCy = GetSystemMetrics(SM_CYSMSICON);
-  const UINT lr = LR_CREATEDIBSECTION;
+  // PKG-P5 (3.8.1) — راهبرد مالکیت «واحد» آیکن: فقط Handleهای مشترک
+  // (LR_SHARED) — هرگز DestroyIcon نمی‌شوند؛ بارگذاری مجدد همان Handle کش‌شده
+  // را می‌دهد پس WM_ACTIVATE مکرر هیچ آیکن/Handle جدیدی نمی‌سازد (ریشه رشد
+  // پیوسته GDI object). LR_CREATEDIBSECTION (رفع آلفای v3.8) حفظ شد؛ اندازه
+  // صفر → LR_DEFAULTSIZE.
+  const UINT lr = LR_CREATEDIBSECTION | LR_SHARED;
   const HICON hIconBig = static_cast<HICON>(LoadImage(
       hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
       bigCx > 0 ? bigCx : 0, bigCy > 0 ? bigCy : 0,
@@ -298,7 +317,9 @@ Win32Window::MessageHandler(HWND hwnd,
         const int bigCy = GetSystemMetrics(SM_CYICON);
         const int smallCx = GetSystemMetrics(SM_CXSMSICON);
         const int smallCy = GetSystemMetrics(SM_CYSMSICON);
-        const UINT lr = LR_CREATEDIBSECTION;
+        // PKG-P5 (3.8.1) — همان راهبرد مشترک مسیر Create: بارگذاری مجدد فقط
+        // Handle کش‌شده را برمی‌گرداند — نشت Handle با فعال‌سازی مکرر ریشه‌کن شد
+        const UINT lr = LR_CREATEDIBSECTION | LR_SHARED;
         const HICON hIconBig = static_cast<HICON>(LoadImage(
             hinst, MAKEINTRESOURCE(IDI_APP_ICON), IMAGE_ICON,
             bigCx > 0 ? bigCx : 0, bigCy > 0 ? bigCy : 0,

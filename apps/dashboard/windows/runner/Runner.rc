@@ -89,13 +89,17 @@ BEGIN
     BEGIN
         BLOCK "040904e4"
         BEGIN
-            VALUE "CompanyName", "com.example" "\0"
-            VALUE "FileDescription", "jsh_service_dashboard" "\0"
+            // PKG-P5 (3.8.1) — مقادیر واقعی برند جایگزین نمونه‌های com.example.
+            // این بلوک با codepage 1252 کامپایل می‌شود؛ متن فارسی اینجا
+            // خراب می‌شود، لذا نام برند لاتین (J.S.H — برند ثابت پروژه از
+            // مخزن/سند رسمی) استفاده شد؛ نام ناشر فارسی در نصب‌کننده است.
+            VALUE "CompanyName", "J.S.H" "\0"
+            VALUE "FileDescription", "J.S.H Service Dashboard" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "jsh_service_dashboard" "\0"
-            VALUE "LegalCopyright", "Copyright (C) 2026 com.example. All rights reserved." "\0"
+            VALUE "LegalCopyright", "Copyright (C) 2026 J.S.H. All rights reserved." "\0"
             VALUE "OriginalFilename", "jsh_service_dashboard.exe" "\0"
-            VALUE "ProductName", "jsh_service_dashboard" "\0"
+            VALUE "ProductName", "J.S.H Service Dashboard" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END
