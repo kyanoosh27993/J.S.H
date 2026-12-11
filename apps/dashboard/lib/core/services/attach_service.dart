@@ -259,11 +259,34 @@ class WifiPhotoServer {
     final ip = await _localIp();
     _token = _newToken();
     _startedAt = DateTime.now();
-    _server = await HttpServer.bind(InternetAddress.anyIPv4, 8899);
+    _server = await bindResilient();
     _server!.listen(_handle);
     await AuditRepo.log(
         'wifi_server', 'سرور دریافت عکس گوشی برای سفارش #$forTicketId روشن شد');
     return 'http://$ip:8899';
+  }
+
+  /// R10/DB-010 — bind مقاوم پورت ۸۸۹۹:
+  ///  - shared:true → SO_REUSEADDR/REUSEPORT: پس از کرش/بستن اجباری
+  ///    (TIME_WAIT ویندوز) پورت فورا قابل استفاده مجدد است
+  ///  - سه تلاش با فاصله — نوسان لحظه‌ای شبکه/فایروال سرور را نمی‌کُشد
+  ///  - پیام خطای روشن فارسی — کاربر می‌فهمد چه شده، نه استثنای خام
+  /// پارامتر port فقط برای گارد تست (تزریق پورت آزاد موقت) است.
+  static Future<HttpServer> bindResilient({int port = 8899}) async {
+    Object? lastErr;
+    for (var attempt = 1; attempt <= 3; attempt++) {
+      try {
+        return await HttpServer.bind(InternetAddress.anyIPv4, port,
+            shared: true);
+      } catch (e) {
+        lastErr = e;
+        if (attempt < 3) {
+          await Future<void>.delayed(const Duration(milliseconds: 400));
+        }
+      }
+    }
+    throw StateError(
+        'پورت $port (سرور دریافت عکس گوشی) آزاد نشد — برنامه دیگری روی این پورت است یا فایروال اجازه نمی‌دهد: $lastErr');
   }
 
   Future<void> stop() async {

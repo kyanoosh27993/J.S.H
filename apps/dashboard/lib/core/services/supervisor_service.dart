@@ -65,6 +65,9 @@ class SupervisorService {
 
   /// خواندن → اعتبارسنجی → به‌روزرسانی شمارنده/قفل، همه در یک تراکنش SQLite.
   /// خروجی: (پذیرفته‌شده، شمارنده جدید، قفل جدید یا null)
+  /// R10/DB-010 (4.2.0) — بررسی «قفل فعال» هم داخل همین تراکنش انجام
+  /// می‌شود؛ قبلاً فقط از آینهٔ حافظه‌ای بیرون تراکنش بررسی می‌شد و دو
+  /// درخواست هم‌زمان می‌توانستند پنجرهٔ بین خواندن و قفل شدن را دور بزنند.
   static Future<(bool, int, DateTime?)> _applyAttempt(bool passwordOk) async {
     final db = await Db.instance();
     return db.transaction<(bool, int, DateTime?)>((txn) async {
@@ -72,11 +75,17 @@ class SupervisorService {
           await txn.query('supervisor_security', where: 'id = 1', limit: 1);
       var fails = (rows.first['failed_attempts'] ?? 0) as int;
       final luRaw = ((rows.first['locked_until'] ?? '') as String);
-      final lockedUntil = luRaw.isEmpty ? null : DateTime.tryParse(luRaw);
+      var lockedUntil = luRaw.isEmpty ? null : DateTime.tryParse(luRaw);
       final now = DateTime.now();
       // سیاست قفل منقضی: پس از پایان زمان قفل، شمارنده صفر و پنجره تازه باز می‌شود
       if (lockedUntil != null && !now.isBefore(lockedUntil)) {
         fails = 0;
+        lockedUntil = null;
+      }
+      // R10/DB-010 — قفل فعال: درون تراکنش رد می‌شود؛ حتی رمز درست هم
+      // پذیرفته نمی‌شود و شمارنده دست‌نخورده می‌ماند
+      if (lockedUntil != null) {
+        return (false, fails, lockedUntil);
       }
       if (passwordOk) {
         await txn.update(

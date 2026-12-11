@@ -242,11 +242,21 @@ class BackupService {
   /// بازیابی کامل فایل‌های اتچ از آینه بک‌آپ به پوشه برنامه — برگرداندن تعداد
   /// فاز ۱ Commercial 3.0: گارد مسیر امن (Path Traversal / Zip Slip) + پسوند
   /// مجاز + راستی‌آزمایی مانیفست هش — فایل دست‌کاری‌شده بازیابی نمی‌شود.
+  /// R10/DB-010 (4.2.0) — گارد symlink: پیوندهای نمادین در آینه هرگز دنبال
+  /// نمی‌شوند (followLinks=false + رد Link) و مسیر مقصدِ پیوندی رد می‌شود —
+  /// فایل بیرون از آینه/ریشه از مسیر پیوند بازیابی نمی‌شود.
   static Future<int> _restoreAttachments(String backupPath) async {
     final mirror = _mirrorFor(backupPath);
-    if (mirror == null || !await Directory(mirror).exists()) return 0;
+    if (mirror == null) return 0;
+    return restoreAttachmentsFromMirror(mirror);
+  }
+
+  /// بازیابی از پوشهٔ آینه — عمومی برای گارد تست (R10/DB-010)
+  static Future<int> restoreAttachmentsFromMirror(String mirror,
+      {String? destRootOverride}) async {
+    if (!await Directory(mirror).exists()) return 0;
     final docs = await getApplicationDocumentsDirectory();
-    final destRoot = p.join(docs.path, 'attachments');
+    final destRoot = destRootOverride ?? p.join(docs.path, 'attachments');
     var restored = 0;
     // مانیفست (اختیاری — بک‌آپ‌های قدیمی بدون آن هم بازیابی می‌شوند)
     Map<String, String>? manifest;
@@ -257,8 +267,10 @@ class BackupService {
       }
     } catch (_) {}
     var skippedExternal = 0;
-    await for (final e in Directory(mirror).list(recursive: true)) {
-      if (e is! File) continue;
+    // R10/DB-010 — followLinks=false: پوشهٔ پیوندی داخل آینه دنبال نمی‌شود
+    await for (final e
+        in Directory(mirror).list(recursive: true, followLinks: false)) {
+      if (e is! File) continue; // Link/دایرکتوری رد
       final rel = p.relative(e.path, from: mirror);
       if (p.basename(rel) == '_manifest.json') continue;
       // گارد ۱ — مسیر امن: هرگز خارج از ریشه اتچمنتها نمی‌نویسیم
@@ -285,7 +297,17 @@ class BackupService {
           }
         }
       }
+      // R10/DB-010 — سورس پیوندی (فایل symlink داخل آینه) رد می‌شود
+      if (!await SafePath.symlinkFree(e.path)) {
+        skippedExternal++;
+        continue;
+      }
       final dest = File(destPath);
+      // R10/DB-010 — مقصدِ پیوندی = نوشتن از ریشه بیرون؛ رد می‌شود
+      if (!await SafePath.symlinkFree(destPath)) {
+        skippedExternal++;
+        continue;
+      }
       try {
         await dest.parent.create(recursive: true);
         // فقط اگر فایل مقصد موجود نیست یا کوتاه‌تر است (جلوگیری از بازنویسی جدیدتر)
@@ -295,14 +317,16 @@ class BackupService {
         }
       } catch (_) {}
     }
-    return restored;
-    // R6-SEC-002 — فایل‌های ردشده بیرون مانیفست در لاگ حسابرسی می‌مانند
+    // R6-SEC-002 — فایل‌های ردشده در لاگ حسابرسی می‌مانند
+    // R10/DB-010 — رفع باگ: این بلوک قبلاً بعد از return بود (کد مرده —
+    // لاگ ردِ فایل بیرون مانیفست هرگز ثبت نمی‌شد)
     if (skippedExternal > 0) {
       try {
         await AuditRepo.log('mirror_skip_external',
             '$skippedExternal فایل اتچمنت بیرون از مانیفست بازیابی نشد (سیاست SEC-002)');
       } catch (_) {}
     }
+    return restored;
   }
 
   static Future<Map<String, String>> _parseManifest(String raw) async {

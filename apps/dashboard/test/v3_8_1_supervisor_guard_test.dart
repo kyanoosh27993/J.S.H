@@ -197,7 +197,10 @@ void main() {
     expect(results.every((r) => r == false), isTrue);
     final row = await secRow();
     // بدون تراکنش، خواندن‌های هم‌زمان شمارنده را گم می‌کردند (بجای ۶ کمتر می‌شد)
-    expect(row['failed_attempts'], 6);
+    // R10/DB-010 (4.2.0) — قرارداد تازه: پنجمین شکست قفل را فعال می‌کند و
+    // تلاش ششم (که درون تراکنش قفلِ فعال می‌بیند) رد و «شمردن نمی‌شود» —
+    // قفل فعال با تلاش بیشتر طولانی/شمرده نمی‌شود
+    expect(row['failed_attempts'], 5);
     expect(
         DateTime.parse((row['locked_until'] ?? '') as String)
             .isAfter(DateTime.now()),
