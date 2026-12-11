@@ -961,6 +961,11 @@ class Db {
           'CREATE INDEX IF NOT EXISTS idx_ops_ref ON account_ops(ref_kind, ref_id)');
       await db.execute(
           'CREATE INDEX IF NOT EXISTS idx_reminders_ticket ON reminders(ticket_id)');
+      // R3-PERF-002 (4.0.1) — وارون ابطال/حذف روی (ref_kind, ref_id)
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_moves_ref ON inventory_moves(ref_kind, ref_id)');
+      await db.execute(
+          'CREATE INDEX IF NOT EXISTS idx_ledger_ref ON ledger(ref_kind, ref_id)');
     } catch (_) {}
 
     // ═══ نسخه ۰.۱۵ — داده‌های پیش‌فرض حسابداری/انبار ═══

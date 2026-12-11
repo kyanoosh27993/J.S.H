@@ -35,6 +35,9 @@ class DocPrintResult {
 }
 
 class DocPrintService {
+  /// R3-PRN-002 (4.0.1) — اگر چاپ از فایل ورد به موتور داخلی افتاد، دلیلش
+  /// اینجا ثبت می‌شود تا UI به کاربر بنر غیرمسدودکننده بدهد (سکوت ممنوع)
+  static String? lastDocxFallbackNote;
   /// چاپ چندفرمتی هر سند — دیالوگ انتخاب فرمت/مقصد → ساخت → چاپ یا ذخیره PDF
   /// یا ارسال ESC/POS به پرینتر حرارتی.
   /// [build] خروجی PDF سند را در فرمت انتخابی می‌سازد (بایت یا مسیر فایل).
@@ -158,11 +161,15 @@ class DocPrintService {
         patternGraphicBytes: patternGraphicBytes,
       );
       // v3.6.6 (آیتم ۹) — ردپای مسیر ورد برای عیب‌یابی پشتیبانی
+      lastDocxFallbackNote = null; // R3-PRN-002 — مسیر ورد سالم بود
       debugPrint('docx-print: $formKey/${format.key} از فایل ورد کاربر رندر شد');
       return DocPrintResult(bytes: pdf);
     } catch (e) {
       // فایل ورد کاربر خراب/ناخوانا → موتور داخلی چاپ می‌کند
       // v3.6.6 (آیتم ۹) — سکوت قبلی عیب‌یابی را ناممکن می‌کرد
+      // R3-PRN-002 — سکوت ممنوع: دلیل fallback برای UI ثبت می‌شود
+      lastDocxFallbackNote =
+          'قالب وردی خوانده نشد و موتور داخلی چاپ کرد — فایل قالب را بازبینی کنید';
       debugPrint('docx-print: fallback به موتور داخلی برای '
           '$formKey/${format.key} — $e');
       return null;

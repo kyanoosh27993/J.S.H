@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import '../../core/models.dart';
 import '../../core/repos.dart';
 import '../../core/services/docx_template_service.dart';
+import '../../core/services/doc_print_service.dart';
 import '../../core/services/print_targets.dart';
 import '../../core/services/print_form_service.dart';
 import '../../core/services/shop_settings_service.dart';
@@ -294,6 +295,13 @@ class _PrintFormsPageState extends State<PrintFormsPage>
       File(tmpPath).writeAsBytesSync(pdf);
       await ExportSaver.printOrSave(
           context, tmpPath, 'print-form-test-$formKey-${fmt.key}.pdf');
+      // R3-PRN-002 (4.0.1) — اگر چاپ به موتور داخلی افتاد، کاربر می‌داند
+      if (DocPrintService.lastDocxFallbackNote != null &&
+          mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(DocPrintService.lastDocxFallbackNote!),
+            backgroundColor: Colors.orange));
+      }
     } catch (e) {
       if (dlgCtx != null && dlgCtx!.mounted) Navigator.of(dlgCtx!).pop();
       dlgCtx = null;
