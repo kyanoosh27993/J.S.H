@@ -10,7 +10,10 @@
 ///   (هدر X-JSH-License) پذیرفته می‌شود — LicenseGateService
 library;
 
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:image_picker/image_picker.dart';
@@ -27,13 +30,12 @@ class AttachService {
   static Future<List<Map<String, Object?>>> list(int ticketId) async {
     final db = await Db.instance();
     return db.query('attachments',
-        where: 'ticket_id = ?',
-        whereArgs: [ticketId],
-        orderBy: 'id DESC');
+        where: 'ticket_id = ?', whereArgs: [ticketId], orderBy: 'id DESC');
   }
 
   /// افزودن از فایل — کپی در پوشه برنامه + ثبت در بانک
-  static Future<String?> attachFromFile(int ticketId, {String note = ''}) async {
+  static Future<String?> attachFromFile(int ticketId,
+      {String note = ''}) async {
     const typeGroup = XTypeGroup(
       label: 'تصویر',
       extensions: ['png', 'jpg', 'jpeg'],
@@ -89,8 +91,8 @@ class AttachService {
   static Future<String?> attachFromCapturedFile(int ticketId, String tempPath,
       {String note = 'عکس با دوربین رایانه'}) async {
     final bytes = await File(tempPath).readAsBytes();
-    final (err, _) = await _storeAndRecord(ticketId, bytes,
-        p.extension(tempPath).toLowerCase(), note);
+    final (err, _) = await _storeAndRecord(
+        ticketId, bytes, p.extension(tempPath).toLowerCase(), note);
     try {
       await File(tempPath).delete();
     } catch (_) {}
@@ -135,8 +137,10 @@ class AttachService {
     final fixedExt = (ext == '.jpg' || ext == '.jpeg') ? '.jpg' : '.png';
     // اعتبارسنجی PNG/JPEG — تصویر خراب هرگز ذخیره نمی‌شود
     if (bytes.length < 8) return ('فایل تصویر معتبر نیست', null);
-    final isPng =
-        bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+    final isPng = bytes[0] == 0x89 &&
+        bytes[1] == 0x50 &&
+        bytes[2] == 0x4E &&
+        bytes[3] == 0x47;
     final isJpeg = bytes[0] == 0xFF && bytes[1] == 0xD8;
     if (!isPng && !isJpeg) {
       return ('فقط تصویر PNG یا JPEG پذیرفته می‌شود', null);
@@ -144,8 +148,7 @@ class AttachService {
     ticketFolderBase = '$ticketId';
     final dir = await _dir();
     await Directory(dir).create(recursive: true);
-    final name =
-        '${DateTime.now().millisecondsSinceEpoch}$fixedExt';
+    final name = '${DateTime.now().millisecondsSinceEpoch}$fixedExt';
     final target = p.join(dir, name);
     await File(target).writeAsBytes(bytes);
     final db = await Db.instance();
@@ -156,15 +159,15 @@ class AttachService {
       'note': note,
       'created_at': DateTime.now().toIso8601String(),
     });
-    await AuditRepo.log('attach_add', 'عکس سلامت کالا به سفارش #$ticketId اتچ شد');
+    await AuditRepo.log(
+        'attach_add', 'عکس سلامت کالا به سفارش #$ticketId اتچ شد');
     return (null, target);
   }
 
   /// v0.12.8 — اتچ از بایت‌های آماده (ضمیمه پیش از ثبت پذیرش).
   /// تصویر (png/jpg) با اعتبارسنجی ذخیره می‌شود؛ سایر پسوندها به‌عنوان
   /// «فایل» ذخیره می‌شوند. خروجی: متن خطا یا null.
-  static Future<String?> attachBytes(
-      int ticketId, List<int> bytes, String ext,
+  static Future<String?> attachBytes(int ticketId, List<int> bytes, String ext,
       {String note = 'مستندات پذیرش'}) async {
     final fixed = ext.isEmpty ? '.jpg' : ext.toLowerCase();
     final isImage = fixed == '.jpg' || fixed == '.jpeg' || fixed == '.png';
@@ -186,16 +189,16 @@ class AttachService {
       'note': note,
       'created_at': DateTime.now().toIso8601String(),
     });
-    await AuditRepo.log('attach_add',
-        'فایل $fixed به سفارش #$ticketId اتچ شد (ضمیمه پذیرش)');
+    await AuditRepo.log(
+        'attach_add', 'فایل $fixed به سفارش #$ticketId اتچ شد (ضمیمه پذیرش)');
     return null;
   }
 
   /// حذف اتچ — بند ۱۷ (مدیریت کامل از داخل برنامه)
   static Future<void> delete(int attachId) async {
     final db = await Db.instance();
-    final rows =
-        await db.query('attachments', where: 'id = ?', whereArgs: [attachId], limit: 1);
+    final rows = await db.query('attachments',
+        where: 'id = ?', whereArgs: [attachId], limit: 1);
     if (rows.isNotEmpty) {
       try {
         final f = File((rows.first['path'] ?? '') as String);
@@ -216,11 +219,45 @@ class WifiPhotoServer {
   int received = 0;
   String? lastError;
 
+  // ═══ PKG-P4 (3.8.1) — فاز ۴ پرامپت ممیزی: محدودیت‌های دریافت فایل ═══
+  /// سقف اندازه کل بدنه multipart (نه فقط تصویر استخراج‌شده)
+  static const int maxUploadBytes = 10 * 1024 * 1024; // ۱۰ MiB
+  /// کمینه حجم تصویر معتبر — فایل خالی/خراب هرگز ذخیره نمی‌شود
+  static const int minImageBytes = 100;
+
+  /// مهلت دریافت کل بدنه
+  static const Duration uploadTimeout = Duration(seconds: 30);
+
+  /// سقف درخواست‌های هم‌زمان
+  static const int maxConcurrentUploads = 3;
+
+  /// عمر توکن نشست (کوتاه‌عمر) — پس از آن صفحه باید دوباره باز شود
+  static const Duration sessionTtl = Duration(minutes: 30);
+
+  String _token = '';
+  DateTime _startedAt = DateTime.fromMillisecondsSinceEpoch(0);
+  int _active = 0;
+  final math.Random _rand = math.Random.secure();
+
+  String _newToken() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789';
+    return List.generate(32, (_) => chars[_rand.nextInt(chars.length)]).join();
+  }
+
+  bool get _sessionValid =>
+      _token.isNotEmpty &&
+      DateTime.now().difference(_startedAt).inMinutes < sessionTtl.inMinutes;
+
+  /// توکن جاری برای نمایش/تست — صفحه HTML با هر بار GET تازه می‌شود
+  String get currentToken => _token;
+
   bool get running => _server != null;
 
   Future<String> start(int forTicketId) async {
     ticketId = forTicketId;
     final ip = await _localIp();
+    _token = _newToken();
+    _startedAt = DateTime.now();
     _server = await HttpServer.bind(InternetAddress.anyIPv4, 8899);
     _server!.listen(_handle);
     await AuditRepo.log(
@@ -231,6 +268,8 @@ class WifiPhotoServer {
   Future<void> stop() async {
     await _server?.close(force: true);
     _server = null;
+    _token = ''; // توکن نشست با خاموشی سرور می‌میرد — غیرقابل استفاده مجدد
+    _active = 0;
   }
 
   Future<String> _localIp() async {
@@ -246,6 +285,22 @@ class WifiPhotoServer {
   }
 
   Future<void> _handle(HttpRequest req) async {
+    // PKG-P4 — سقف درخواست‌های هم‌زمان؛ ماژول‌های اضافه با ۴29 رد می‌شوند
+    if (req.method == 'POST' && req.uri.path == '/upload') {
+      if (_active >= maxConcurrentUploads) {
+        try {
+          await req.drain<void>();
+          req.response.statusCode = 429;
+          req.response.headers.contentType = ContentType.html;
+          req.response.write('<meta charset="utf-8"><body dir="rtl">'
+              '<h2>سرور مشغول است — چند لحظه بعد دوباره تلاش کنید</h2>'
+              '<a href="/">بازگشت</a></body>');
+          await req.response.close();
+        } catch (_) {}
+        return;
+      }
+    }
+    _active++;
     try {
       if (req.method == 'GET') {
         req.response.headers.contentType = ContentType.html;
@@ -254,102 +309,269 @@ class WifiPhotoServer {
         return;
       }
       if (req.method == 'POST' && req.uri.path == '/upload') {
-        // بند ۴ — دروازه اعتبارسنجی: هر ارسال عکس فقط با کد فعال‌سازی
-        // معتبر رایانه پذیرفته می‌شود (کد در هدر X-JSH-License می‌آید)
-        final lic = req.headers.value('x-jsh-license');
-        final licenseOk = await LicenseGateService.validate(lic);
-        if (!licenseOk) {
-          final missing = lic == null || lic.trim().isEmpty;
-          await AuditRepo.log(
-              'wifi_license_reject',
-              missing
-                  ? 'ارسال عکس بدون کد فعال‌سازی رایانه — سفارش #$ticketId'
-                  : 'ارسال عکس با کد فعال‌سازی نامعتبر/منقضی — سفارش #$ticketId');
-          // تخلیه بدنه تا مرورگر پاسخ ۴۰۳ را کامل دریافت کند
-          try {
-            await req.drain<void>();
-          } catch (_) {}
-          req.response.statusCode = 403;
-          req.response.headers.contentType = ContentType.html;
-          req.response.write('<meta charset="utf-8">'
-              '<body style="font-family:sans-serif" dir="rtl">'
-              '<h2>ارسال عکس رد شد ✋</h2>'
-              '<p>${missing ? 'کد فعال‌سازی رایانه وارد نشده است' : 'کد فعال‌سازی رایانه نامعتبر، منقضی یا غیرفعال است'}</p>'
-              '<p>کد فعال‌سازی برنامه رایانه را در فیلد بالای این صفحه وارد کنید؛'
-              ' اگر اعتبار برنامه تمام شده، در برنامه رایانه تمدید کنید.</p>'
-              '<a href="/">بازگشت</a></body>');
-          await req.response.close();
-          return;
-        }
-        final bytes = <int>[];
-        await for (final chunk in req) {
-          bytes.addAll(chunk);
-        }
-        // بدنه multipart — استخراج بایت تصویر بین دو مرز
-        final data = Uint8ListSafe.from(bytes);
-        final img = _extractImage(data);
-        if (img == null) {
-          lastError = 'تصویری در ارسال پیدا نشد';
-          req.response.statusCode = 400;
-          await req.response.close();
-          return;
-        }
-        final (err, _) = await AttachService._storeAndRecord(
-            ticketId, img, '.jpg', 'از گوشی (وای‌فای)');
-        received++;
-        req.response.statusCode = err == null ? 200 : 400;
-        req.response.headers.contentType = ContentType.html;
-        req.response.write('<meta charset="utf-8"><body style="font-family:sans-serif">'
-            '<h2>${err == null ? 'عکس دریافت و اتچ شد ✔' : 'خطا: $err'}</h2>'
-            '<a href="/">بازگشت و ارسال عکس بعدی</a></body>');
-        await req.response.close();
+        await _handleUpload(req);
         return;
       }
       req.response.statusCode = 404;
       await req.response.close();
     } catch (e) {
+      // PKG-P4 — خطای سراسری هرگز بی‌صدا نیست: در پاسخ و lastError منعکس
+      lastError = '$e';
       try {
         req.response.statusCode = 500;
+        req.response.headers.contentType = ContentType.html;
+        req.response.write('<meta charset="utf-8"><body dir="rtl">'
+            '<h2>خطای داخلی سرور</h2><p>$e</p><a href="/">بازگشت</a></body>');
         await req.response.close();
       } catch (_) {}
+    } finally {
+      _active--;
     }
   }
 
-  /// استخراج بزرگ‌ترین بخش تصویری از بدنه multipart
-  static List<int>? _extractImage(Uint8ListSafe data) {
-    final b = data.bytes;
-    // JPEG: FF D8 ... FF D9
-    int? start;
-    int? end;
-    for (var i = 0; i < b.length - 1; i++) {
-      if (b[i] == 0xFF && b[i + 1] == 0xD8) {
-        start = i;
-        break;
-      }
+  /// PKG-P4 — دریافت محدودشده بدنه: سقف حجم (اعتماد به Content-Length
+  /// ممنوع — شمارش واقعی حین Stream)، سقف زمان، فایل خالی ممنوع
+  Future<List<int>> _readLimitedBody(HttpRequest req) async {
+    final declaredLength = req.contentLength;
+    if (declaredLength > maxUploadBytes) {
+      throw const _UploadReject(
+          413, 'حجم درخواست بیش از حد مجاز است (سقف ۱۰ مگابایت)');
     }
-    if (start != null) {
-      for (var i = b.length - 2; i > start; i--) {
-        if (b[i] == 0xFF && b[i + 1] == 0xD9) {
-          end = i + 2;
-          break;
+    final bytes = <int>[];
+    try {
+      await for (final chunk in req.timeout(uploadTimeout, onTimeout: (sink) {
+        sink.addError(
+            const _UploadReject(408, 'مهلت دریافت فایل به پایان رسید'));
+        sink.close();
+      })) {
+        if (bytes.length + chunk.length > maxUploadBytes) {
+          throw const _UploadReject(413,
+              'حجم فایل بیش از حد مجاز است (سقف ۱۰ مگابایت) — دریافت نیمه‌کاره قطع شد');
+        }
+        bytes.addAll(chunk);
+      }
+    } on TimeoutException {
+      throw const _UploadReject(408, 'مهلت دریافت فایل به پایان رسید');
+    }
+    if (bytes.isEmpty) {
+      throw const _UploadReject(400, 'فایل ارسالی خالی است');
+    }
+    return bytes;
+  }
+
+  Future<void> _reject(HttpRequest req, int status, String title, String body,
+      {bool drainFirst = false}) async {
+    try {
+      if (drainFirst) {
+        try {
+          await req.drain<void>().timeout(const Duration(seconds: 5));
+        } catch (_) {}
+      }
+      req.response.statusCode = status;
+      req.response.headers.contentType = ContentType.html;
+      req.response.write('<meta charset="utf-8">'
+          '<body style="font-family:sans-serif" dir="rtl">'
+          '<h2>$title</h2><p>$body</p><a href="/">بازگشت</a></body>');
+      await req.response.close();
+    } catch (_) {}
+  }
+
+  Future<void> _handleUpload(HttpRequest req) async {
+    // بند ۴ — دروازه اعتبارسنجی: هر ارسال عکس فقط با کد فعال‌سازی
+    // معتبر رایانه پذیرفته می‌شود (کد در هدر X-JSH-License می‌آید)
+    final lic = req.headers.value('x-jsh-license');
+    final licenseOk = await LicenseGateService.validate(lic);
+    if (!licenseOk) {
+      final missing = lic == null || lic.trim().isEmpty;
+      await AuditRepo.log(
+          'wifi_license_reject',
+          missing
+              ? 'ارسال عکس بدون کد فعال‌سازی رایانه — سفارش #$ticketId'
+              : 'ارسال عکس با کد فعال‌سازی نامعتبر/منقضی — سفارش #$ticketId');
+      await _reject(
+          req,
+          403,
+          'ارسال عکس رد شد ✋',
+          missing
+              ? 'کد فعال‌سازی رایانه وارد نشده است'
+              : 'کد فعال‌سازی رایانه نامعتبر، منقضی یا غیرفعال است. '
+                  'کد را در فیلد بالای صفحه وارد کنید؛ اگر اعتبار برنامه تمام شده، در برنامه رایانه تمدید کنید.',
+          drainFirst: true);
+      return;
+    }
+    // PKG-P4 — توکن نشست یک‌بارمصرف: هر POST باید توکن جاری را با هدر
+    // X-JSH-Token بفرستد؛ توکن تصادفی و کوتاه‌عمر است و پس از هر ارسال
+    // موفق چرخانده می‌شود (غیرقابل استفاده مجدد)
+    final tok = req.headers.value('x-jsh-token');
+    if (!_sessionValid || tok != _token) {
+      await AuditRepo.log('wifi_token_reject',
+          'ارسال عکس با توکن نشست غایب/منقضی/مصرف‌شده — سفارش #$ticketId');
+      await _reject(req, 403, 'نشست ارسال معتبر نیست',
+          'صفحه را دوباره باز کنید (بازگشت) و مجدد تلاش کنید؛ توکن هر ارسال فقط یک‌بار معتبر است.',
+          drainFirst: true);
+      return;
+    }
+    List<int> bytes;
+    try {
+      bytes = await _readLimitedBody(req);
+    } on _UploadReject catch (r) {
+      lastError = r.message;
+      if (r.status == 413) {
+        await AuditRepo.log(
+            'wifi_upload_reject', 'رد ارسال بزرگ‌تر از سقف — سفارش #$ticketId');
+      }
+      await _reject(req, r.status, 'ارسال عکس انجام نشد', r.message,
+          drainFirst: r.status != 408);
+      return;
+    }
+    // بدنه multipart — استخراج فقط بایت‌های واقعی فایل بین دو مرز.
+    // بدنه با مرز باز معتبر ولی «بدون مرز پایانی» = ارسال ناتمام → رد صریح
+    // (فایل ناقص هرگز در بانک ثبت نمی‌شود). فقط وقتی مرز اصلاً یافت نشد،
+    // جست‌وجوی امضای باینری جایگزین می‌شود (کلاینت‌های غیراستاندارد).
+    final boundary = _boundaryOf(req.headers.value('content-type'));
+    final (part, truncated) = _extractPart(bytes, boundary);
+    if (truncated) {
+      lastError = 'بدنه multipart ناقص است';
+      await _reject(req, 400, 'ارسال عکس انجام نشد',
+          'دریافت ارسال ناتمام بود — لطفا دوباره تلاش کنید.');
+      return;
+    }
+    final img = part ?? _extractImageSignature(bytes);
+    if (img == null) {
+      lastError = 'تصویری در ارسال پیدا نشد';
+      await _reject(req, 400, 'ارسال عکس انجام نشد',
+          'تصویری در درخواست پیدا نشد یا بدنه multipart ناقص بود.');
+      return;
+    }
+    // PKG-P4 — اعتبارسنجی واقعی نوع فایل بر اساس امضای باینری؛
+    // پسوند از امضای واقعی تعیین می‌شود نه ادعای ارسال‌کننده
+    final imgType = _imageTypeOf(img);
+    if (imgType == null || img.length < minImageBytes) {
+      lastError = 'فقط تصویر معتبر PNG یا JPEG پذیرفته می‌شود';
+      await AuditRepo.log('wifi_upload_reject',
+          'رد فایل غیرتصویری با پسوند جعلی — سفارش #$ticketId');
+      await _reject(req, 400, 'ارسال عکس انجام نشد',
+          'فقط تصویر معتبر PNG یا JPEG پذیرفته می‌شود.');
+      return;
+    }
+    final (err, _) = await AttachService._storeAndRecord(
+        ticketId, img, imgType == 'png' ? '.png' : '.jpg', 'از گوشی (وای‌فای)');
+    if (err != null) {
+      lastError = err;
+      await _reject(req, 400, 'ارسال عکس انجام نشد', err);
+      return;
+    }
+    received++;
+    // مصرف توکن — برای ارسال بعدی باید صفحه دوباره باز شود (توکن تازه)
+    _token = _newToken();
+    req.response.statusCode = 200;
+    req.response.headers.contentType = ContentType.html;
+    req.response
+        .write('<meta charset="utf-8"><body style="font-family:sans-serif">'
+            '<h2>عکس دریافت و اتچ شد ✔</h2>'
+            '<a href="/">بازگشت و ارسال عکس بعدی</a></body>');
+    await req.response.close();
+  }
+
+  /// استخراج مرز multipart از هدر Content-Type
+  static String? _boundaryOf(String? contentType) {
+    if (contentType == null) return null;
+    final m = RegExp(r'boundary="?([^";,]+)"?', caseSensitive: false)
+        .firstMatch(contentType);
+    return m?.group(1);
+  }
+
+  /// PKG-P4 — استخراج دقیق بایت‌های فایل از بدنه multipart:
+  /// فقط بایت‌های بین پایان هدرِ بخش و مرز پایانی برمی‌گردد — نه تا انتهای
+  /// درخواست (باگ قبلی مسیر PNG: بایت‌های مرز به انتهای فایل اضافه می‌شد).
+  /// خروجی: (بایت‌های بخش یا null، truncated=true یعنی ارسال ناتمام)
+  /// truncated فقط وقتی است که مرز باز و هدر بخش پیدا شده ولی مرز پایانی نیست.
+  static (List<int>?, bool) _extractPart(List<int> body, String? boundary) {
+    if (boundary != null && boundary.isNotEmpty) {
+      final delim = utf8.encode('--$boundary');
+      final start = _indexOf(body, delim, 0);
+      if (start >= 0) {
+        // پایان هدرهای بخش = اولین CRLFCRLF بعد از delim
+        final hdrEnd = _indexOf(body, const [0x0D, 0x0A, 0x0D, 0x0A], start);
+        if (hdrEnd > start) {
+          final dataStart = hdrEnd + 4;
+          // مرز پایانی = CRLF + delim
+          final endMark = utf8.encode('\r\n--$boundary');
+          final dataEnd = _indexOf(body, endMark, dataStart);
+          if (dataEnd > dataStart) {
+            return (body.sublist(dataStart, dataEnd), false);
+          }
+          // بدنه ناقص — بدون مرز پایانی رد می‌شود (فایل ناقص ذخیره نمی‌شود)
+          return (null, true);
         }
       }
     }
-    if (start != null && end != null && end - start > 100) {
-      return b.sublist(start, end);
+    return (null, false);
+  }
+
+  /// جایگزین امن با امضای باینری — فقط بایت‌های سند واقعی
+  static List<int>? _extractImageSignature(List<int> b) {
+    // JPEG: FF D8 ... FF D9
+    for (var i = 0; i < b.length - 1; i++) {
+      if (b[i] == 0xFF && b[i + 1] == 0xD8) {
+        for (var j = b.length - 2; j > i + 100; j--) {
+          if (b[j] == 0xFF && b[j + 1] == 0xD9) return b.sublist(i, j + 2);
+        }
+        return null;
+      }
     }
-    // PNG: 89 50 4E 47
+    // PNG: 89 50 4E 47 ... IEND
     for (var i = 0; i < b.length - 4; i++) {
-      if (b[i] == 0x89 && b[i + 1] == 0x50 && b[i + 2] == 0x4E && b[i + 3] == 0x47) {
-        return b.sublist(i, b.length);
+      if (b[i] == 0x89 &&
+          b[i + 1] == 0x50 &&
+          b[i + 2] == 0x4E &&
+          b[i + 3] == 0x47) {
+        const iend = [0x49, 0x45, 0x4E, 0x44];
+        final end = _indexOf(b, iend, i + 8);
+        if (end > i) return b.sublist(i, end + 8); // IEND + CRC چهار بایتی
+        return null; // PNG ناقص — ذخیره نمی‌شود
       }
     }
     return null;
   }
 
+  static int _indexOf(List<int> hay, List<int> needle, int from) {
+    if (needle.isEmpty || hay.length < needle.length) return -1;
+    for (var i = from; i <= hay.length - needle.length; i++) {
+      var ok = true;
+      for (var j = 0; j < needle.length; j++) {
+        if (hay[i + j] != needle[j]) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) return i;
+    }
+    return -1;
+  }
+
+  /// نوع واقعی تصویر بر اساس امضای باینری — png | jpg | null
+  static String? _imageTypeOf(List<int> b) {
+    if (b.length >= 8 &&
+        b[0] == 0x89 &&
+        b[1] == 0x50 &&
+        b[2] == 0x4E &&
+        b[3] == 0x47) {
+      return 'png';
+    }
+    if (b.length >= 3 && b[0] == 0xFF && b[1] == 0xD8 && b[2] == 0xFF) {
+      return 'jpg';
+    }
+    return null;
+  }
+
   /// صفحه HTML گوشی — بند ۴: کد فعال‌سازی رایانه در فیلد متن (ذخیره در
-  /// localStorage با کلید jsh_license) و ارسال با fetch و هدر X-JSH-License
-  String _page() => '''<!doctype html><html dir="rtl" lang="fa"><head>
+  /// localStorage با کلید jsh_license) و ارسال با fetch و هدر X-JSH-License؛
+  /// PKG-P4: توکن نشست یک‌بارمصرف در صفحه رندر می‌شود و با هدر X-JSH-Token
+  /// می‌آید — هیچ اطلاعات حساسی در HTML/JS ذخیره نمی‌شود.
+  String _page() {
+    final tok = _token;
+    return '''<!doctype html><html dir="rtl" lang="fa"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ارسال عکس سلامت کالا — J.S.H</title>
 <style>body{font-family:Vazirmatn,Tahoma,sans-serif;background:#f4f6fb;padding:24px;text-align:center}
@@ -387,7 +609,7 @@ async function send(){
   fd.append('photo', f.files[0]);
   var lic = localStorage.getItem('jsh_license') || '';
   try{
-    var r = await fetch('/upload', {method:'POST', headers:{'X-JSH-License': lic}, body: fd});
+    var r = await fetch('/upload', {method:'POST', headers:{'X-JSH-License': lic, 'X-JSH-Token': '$tok'}, body: fd});
     out.innerHTML = await r.text();
   }catch(e){
     out.innerHTML = '<p style="color:#b91c1c">خطا در ارسال عکس — دوباره تلاش کنید</p>';
@@ -396,6 +618,7 @@ async function send(){
 </script>
 <p style="color:#64748b;font-size:13px">عکس مستقیم روی رایانه فروشگاه ذخیره می‌شود — بدون اینترنت، فقط وای‌فای داخلی.</p>
 </div></body></html>''';
+  }
 }
 
 /// ابزار داخلی
@@ -403,4 +626,13 @@ class Uint8ListSafe {
   final List<int> bytes;
   const Uint8ListSafe._(this.bytes);
   static Uint8ListSafe from(List<int> b) => Uint8ListSafe._(b);
+}
+
+/// PKG-P4 — ردِ دریافت با کد HTTP مشخص
+class _UploadReject implements Exception {
+  final int status;
+  final String message;
+  const _UploadReject(this.status, this.message);
+  @override
+  String toString() => message;
 }
