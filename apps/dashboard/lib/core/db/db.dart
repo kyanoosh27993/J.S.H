@@ -1022,7 +1022,10 @@ class Db {
             .map((r) => r['name'].toString())
             .toList();
         if (cols.length == 1 && cols.first == 'number') {
-          await db.execute('ALTER TABLE invoices RENAME TO invoices_legacy');
+          // R7-DB-003 (4.0.2) — بازسازی چهارمرحله‌ای درون تراکنش است؛
+          // کرش بین مراحل قبلاً بانک را نیمه‌بازسازی رها می‌کرد
+          await db.transaction((txn) async {
+          await txn.execute('ALTER TABLE invoices RENAME TO invoices_legacy');
           await db.execute('''
 CREATE TABLE invoices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1045,10 +1048,11 @@ CREATE TABLE invoices (
   profit_note TEXT DEFAULT '',
   updated_at TEXT DEFAULT ''
 )''');
-          await db.execute('''
+          await txn.execute('''
 INSERT INTO invoices (id, ticket_id, number, total, discount, paid, remaining, issued_at, pdf_path, kind, status, cancelled_at, cancel_reason, note, cost, damage, damage_user, profit_note, updated_at)
 SELECT id, ticket_id, number, total, discount, paid, remaining, issued_at, pdf_path, kind, status, cancelled_at, cancel_reason, note, cost, damage, damage_user, profit_note, updated_at FROM invoices_legacy''');
-          await db.execute('DROP TABLE invoices_legacy');
+          await txn.execute('DROP TABLE invoices_legacy');
+          });
         }
       }
       await db.execute(

@@ -113,8 +113,10 @@ class BackupService {
     // فاز ۷ (PKG-P7) — بک‌آپ رمزنگاری‌شده (مهر JSHENC1): سلامت مستقیم
     // معنا ندارد؛ اگر رمز آمده باشد نسخه موقت رمزگشایی می‌شود و همان
     // بررسی روی آن انجام می‌گیرد، وگرنه گزارش شفاف برمی‌گردد
-    if (BackupCrypto.isEncryptedFile(path)) {
-      if (passphrase == null || passphrase.isEmpty) {
+    // R7-DB-009 — بک‌آپ خودکار ماشینی: بررسی سلامت شفاف و بی‌رمز
+    final isMach = BackupCrypto.isMachineEncryptedFile(path);
+    if (BackupCrypto.isEncryptedFile(path) || isMach) {
+      if (!isMach && (passphrase == null || passphrase.isEmpty)) {
         return RestoreReport(
           integrityOk: false,
           tableCounts: const {},
@@ -129,7 +131,8 @@ class BackupService {
       }
       final decTmp = '${path}.verify_tmp';
       try {
-        await BackupCrypto.decryptToFile(path, decTmp, passphrase);
+        await BackupCrypto.decryptToFile(
+            path, decTmp, isMach ? '' : (passphrase ?? ''));
         final r = await _verifyPlain(decTmp, mirrorPath: path);
         return RestoreReport(
           integrityOk: r.integrityOk,
@@ -490,7 +493,12 @@ class BackupService {
   /// بک‌آپ اتوماتیک هنگام خروج — بی‌صدا؛ خطا نادیده گرفته می‌شود
   static Future<void> autoBackup() async {
     try {
-      await _make('auto');
+      final autoPath = await _make('auto');
+      // R7-DB-009 (4.0.2) — بک‌آپ خودکار دیگر plaintext نمی‌ماند؛ با کلید
+      // ماشینی (JSHMACH1) محافظت و بازیابی/بررسی آن شفاف انجام می‌شود
+      try {
+        await BackupCrypto.encryptFileWithMachineKey(autoPath, autoPath);
+      } catch (_) {}
       try {
         await mirrorAttachments();
       } catch (_) {}

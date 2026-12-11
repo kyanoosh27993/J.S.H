@@ -17,6 +17,8 @@ library;
 
 import 'dart:convert';
 import 'dart:io';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'dart:math';
 import 'package:cryptography/cryptography.dart';
 
@@ -25,6 +27,11 @@ class BackupCrypto {
 
   /// مهر ابتدای فایل — تشخیص رمزنگاری‌شده بودن بدون رمز عبور
   static final List<int> magic = utf8.encode('JSHENC1');
+
+  /// R7-DB-009 (4.0.2) — مهر بک‌آپ خودکارِ محافظت‌شده با کلید ماشینی
+  /// (دشمنِ «کپی casual پوشه»؛ توثیق کامل در برابر دسترسی کامل دیسک نیست
+  /// و همین‌طور صادقانه مستند شده است)
+  static final List<int> machMagic = utf8.encode('JSHMACH1');
   static const int formatVersion = 1;
 
   /// دورهای PBKDF2 — ثابت عمومی برای تست و مستندات
@@ -43,6 +50,80 @@ class BackupCrypto {
   /// R2-DB-006 — مسیرهای temp رمزگشایی «در حال استفاده»؛ GC استارتاپی
   /// نباید فایل‌های درگیر در یک بازیابی جاری را پاک کند
   static final Set<String> activeTempPaths = <String>{};
+
+  /// کلید ماشینی — یک بار ساخته، کنار داده (app support) با مجوز 600
+  static List<int>? _machineKeyCache;
+  static Future<List<int>> machineKey() async {
+    if (_machineKeyCache != null) return _machineKeyCache!;
+    final dir = await getApplicationSupportDirectory();
+    final f = File(p.join(dir.path, 'jsh_machine.key'));
+    if (await f.exists()) {
+      final b = await f.readAsBytes();
+      if (b.length == 32) {
+        _machineKeyCache = b;
+        return b;
+      }
+    }
+    final nk = await _aes.newSecretKey();
+    final key = await nk.extractBytes();
+    await f.writeAsBytes(key, flush: true);
+    // مجوز 600 فقط POSIX است — تلاش با Process.run کوتاه و بی‌خطر؛
+    // شکستش بی‌اهمیت (ویندوز ACL خودش را دارد)
+    try {
+      await Process.run('chmod', <String>['600', f.path]);
+    } catch (_) {}
+    _machineKeyCache = key;
+    return key;
+  }
+
+  /// رمزنگاری بک‌آپ خودکار با کلید ماشینی — همان قالب، مهر JSHMACH1
+  static Future<String> encryptFileWithMachineKey(String srcPath,
+      String dstPath) async {
+    if (isEncryptedFile(srcPath) || isMachineEncryptedFile(srcPath)) {
+      return srcPath; // از قبل محافظت‌شده — دوباره‌کاری ممنوع
+    }
+    final src = File(srcPath);
+    if (!await src.exists()) {
+      throw FileSystemException('فایل بک‌آپ یافت نشد', srcPath);
+    }
+    final key = await machineKey();
+    // salt در قالب ماشینی استفاده نمی‌شود اما برای یکدستی parser همیشه
+    // ۱۶ بایت رزرو می‌شود (decoder offset ثابت)
+    final salt = _random(_saltLen);
+    final nonce = _random(_nonceLen);
+    final secretBox = await _aes.encrypt(
+      await src.readAsBytes(),
+      secretKey: SecretKey(key),
+      nonce: nonce,
+    );
+    final out = <int>[
+      ...machMagic,
+      formatVersion,
+      ...salt,
+      ...nonce,
+      ...secretBox.cipherText,
+      ...secretBox.mac.bytes,
+    ];
+    final tmp = File('${dstPath}.enc_tmp');
+    await tmp.writeAsBytes(out, flush: true);
+    await tmp.rename(dstPath);
+    return dstPath;
+  }
+
+  /// آیا فایل با کلید ماشینی محافظت شده است؟ (مهر JSHMACH1)
+  static bool isMachineEncryptedFile(String path) {
+    final f = File(path);
+    if (!f.existsSync()) return false;
+    final raf = f.openSync();
+    try {
+      final len = raf.lengthSync();
+      if (len < machMagic.length) return false;
+      final head = raf.readSync(machMagic.length);
+      return _eq(head, machMagic);
+    } finally {
+      raf.closeSync();
+    }
+  }
 
   /// آیا فایل بک‌آپ رمزنگاری‌شده است؟ (مهر JSHENC1)
   static bool isEncryptedFile(String path) {
@@ -123,32 +204,37 @@ class BackupCrypto {
     String dstPath,
     String passphrase,
   ) async {
-    if (passphrase.isEmpty) {
-      throw ArgumentError('رمز عبور بک‌آپ خالی است');
-    }
     final src = File(srcPath);
     if (!await src.exists()) {
       throw FileSystemException('فایل بک‌آپ یافت نشد', srcPath);
     }
     final bytes = await src.readAsBytes();
+    final isMach = bytes.length >= machMagic.length &&
+        _eq(bytes.sublist(0, machMagic.length), machMagic);
+    if (!isMach && passphrase.isEmpty) {
+      throw ArgumentError('رمز عبور بک‌آپ خالی است');
+    }
     if (bytes.length < magic.length + 1 + _saltLen + _nonceLen + 16) {
       throw StateError('فایل رمزنگاری‌شده کوتاه‌تر از حداقل قالب است');
     }
-    if (!_eq(bytes.sublist(0, magic.length), magic)) {
+    // R7-DB-009 — dispatch مهر: JSHMACH1 (ماشینی) یا JSHENC1 (رمز کاربر)
+    final expectedMagic = isMach ? machMagic : magic;
+    if (!_eq(bytes.sublist(0, expectedMagic.length), expectedMagic)) {
       throw StateError('مهر رمزنگاری درست نیست');
     }
-    final ver = bytes[magic.length];
+    final ver = bytes[expectedMagic.length];
     if (ver != formatVersion) {
       throw StateError('نسخه قالب رمزنگاری ناشناخته: $ver');
     }
-    var i = magic.length + 1;
+    var i = expectedMagic.length + 1;
     final salt = bytes.sublist(i, i + _saltLen);
     i += _saltLen;
     final nonce = bytes.sublist(i, i + _nonceLen);
     i += _nonceLen;
     final mac = Mac(bytes.sublist(bytes.length - 16));
     final cipherText = bytes.sublist(i, bytes.length - 16);
-    final key = await deriveKey(passphrase, salt);
+    // R7-DB-009 — مهر ماشینی: کلید از فایل ماشینی؛ JSHENC1: PBKDF2 از رمز
+    final key = isMach ? await machineKey() : await deriveKey(passphrase, salt);
     List<int> clear;
     try {
       clear = await _aes.decrypt(
@@ -171,13 +257,15 @@ class BackupCrypto {
     String path,
     String? passphrase,
   ) async {
-    if (!isEncryptedFile(path)) return (path, false);
-    if (passphrase == null || passphrase.isEmpty) {
+    if (!isEncryptedFile(path) && !isMachineEncryptedFile(path)) {
+      return (path, false);
+    }
+    if (isEncryptedFile(path) && (passphrase == null || passphrase.isEmpty)) {
       throw StateError('بک‌آپ رمزنگاری‌شده است — رمز عبور لازم است');
     }
     final tmp = '${path.replaceAll(RegExp(r'[\\/]+$'), '')}'
         '.dec_tmp_${DateTime.now().microsecondsSinceEpoch}';
-    await decryptToFile(path, tmp, passphrase);
+    await decryptToFile(path, tmp, passphrase ?? '');
     activeTempPaths.add(tmp);
     return (tmp, true);
   }

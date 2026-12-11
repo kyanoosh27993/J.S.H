@@ -1317,13 +1317,27 @@ class InvoiceRepo {
                 "kind='out' AND ref_kind='sale' AND ref_id=? AND COALESCE(is_deleted, 0) = 0",
             whereArgs: [tid]);
         final touched = <int>{};
+        // R7-PERF-003 (4.0.2) — N+1 حذف شد: کلیدهای وارونِ موجود یکجا
+        // (پرس‌وجوی هر ردیف در حلقه = ده‌ها پرس‌وجو در ابطال)
+        final rkeys = [
+          for (final mv in moves) 'invoice_cancel:$id:m${mv['id']}',
+        ];
+        final existingReverses = <String>{};
+        for (var i = 0; i < rkeys.length; i += 500) {
+          final chunk = rkeys.sublist(
+              i, i + 500 > rkeys.length ? rkeys.length : i + 500);
+          final ph = List.filled(chunk.length, '?').join(',');
+          final er = await txn.query('inventory_moves',
+              columns: ['reverse_of'],
+              where: 'reverse_of IN ($ph)',
+              whereArgs: chunk);
+          existingReverses.addAll(er.map((r) => '${r['reverse_of']}'));
+        }
         for (final mv in moves) {
           final moveId = mv['id'] as int;
           final key = 'invoice_cancel:$id:m$moveId';
           // وارونِ زنده قبلی برای همین ردیف؟ (سابقه ابطال+restore) — skip
-          final already = await txn.query('inventory_moves',
-              where: 'reverse_of = ?', whereArgs: [key], limit: 1);
-          if (already.isNotEmpty) continue;
+          if (existingReverses.contains(key)) continue;
           final m = Map<String, Object?>.from(mv)..remove('id');
           m['kind'] = 'in';
           m['note'] = 'ابطال فاکتور #$id — وارون خروج انبار';
