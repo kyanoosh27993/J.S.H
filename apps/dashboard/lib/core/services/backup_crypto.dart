@@ -40,6 +40,10 @@ class BackupCrypto {
 
   static final AesGcm _aes = AesGcm.with256bits();
 
+  /// R2-DB-006 — مسیرهای temp رمزگشایی «در حال استفاده»؛ GC استارتاپی
+  /// نباید فایل‌های درگیر در یک بازیابی جاری را پاک کند
+  static final Set<String> activeTempPaths = <String>{};
+
   /// آیا فایل بک‌آپ رمزنگاری‌شده است؟ (مهر JSHENC1)
   static bool isEncryptedFile(String path) {
     final f = File(path);
@@ -174,6 +178,7 @@ class BackupCrypto {
     final tmp = '${path.replaceAll(RegExp(r'[\\/]+$'), '')}'
         '.dec_tmp_${DateTime.now().microsecondsSinceEpoch}';
     await decryptToFile(path, tmp, passphrase);
+    activeTempPaths.add(tmp);
     return (tmp, true);
   }
 

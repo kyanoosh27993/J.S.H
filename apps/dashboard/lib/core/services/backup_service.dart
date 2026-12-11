@@ -436,6 +436,9 @@ class BackupService {
         await for (final e in d.list()) {
           if (e is! File) continue;
           final n = p.basename(e.path);
+          if (BackupCrypto.activeTempPaths.contains(e.path)) {
+            continue; // درگیر بازیابی جاری — دست نمی‌زنیم
+          }
           if (n.endsWith('.verify_tmp') ||
               n.contains('.dec_tmp_') ||
               n.endsWith('.enc_tmp')) {
@@ -671,6 +674,9 @@ class BackupService {
       if (isTmp) {
         try {
           await workFile.delete();
+        } catch (_) {}
+        try {
+          BackupCrypto.activeTempPaths.remove(workPath);
         } catch (_) {}
       }
     }
