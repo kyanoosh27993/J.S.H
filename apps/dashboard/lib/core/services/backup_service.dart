@@ -14,6 +14,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import '../db/db.dart';
 import '../repos.dart';
+import 'backup_crypto.dart';
 import 'file_guard.dart';
 import 'service_guard.dart';
 import 'supervisor_service.dart' show AuditRepo;
@@ -64,7 +65,11 @@ class RestoreReport {
   final int attachmentsRestored; // تعداد فایل عکس/سند بازیابی‌شده
   final bool attachmentsMirrorFound;
   final List<String> warnings;
-  final int attachmentsSkipped; // فایل‌های ردشده (مسیر نامعتبر/پسوند ممنوع/دست‌کاری)
+  final int
+      attachmentsSkipped; // فایل‌های ردشده (مسیر نامعتبر/پسوند ممنوع/دست‌کاری)
+  // فاز ۷ (PKG-P7) — بک‌آپ رمزنگاری‌شده (JSHENC1) — سلامت فقط پس از
+  // رمزگشایی با رمز عبور قابل بررسی است
+  final bool encrypted;
 
   RestoreReport({
     required this.integrityOk,
@@ -73,6 +78,7 @@ class RestoreReport {
     required this.attachmentsMirrorFound,
     required this.warnings,
     this.attachmentsSkipped = 0,
+    this.encrypted = false,
   });
 }
 
@@ -100,17 +106,75 @@ class BackupService {
 
   /// بررسی سلامت فایل بک‌آپ (v0.14.1) — PRAGMA integrity_check روی نسخه کپی
   /// + شمارش رکورد هر جدول. فایل اصلی دست‌نخورده می‌ماند.
-  static Future<RestoreReport> verifyBackup(String path) async {
+  static Future<RestoreReport> verifyBackup(String path,
+      {String? passphrase}) async {
     final f = File(path);
     if (!await f.exists()) throw Exception('فایل بک‌آپ یافت نشد');
+    // فاز ۷ (PKG-P7) — بک‌آپ رمزنگاری‌شده (مهر JSHENC1): سلامت مستقیم
+    // معنا ندارد؛ اگر رمز آمده باشد نسخه موقت رمزگشایی می‌شود و همان
+    // بررسی روی آن انجام می‌گیرد، وگرنه گزارش شفاف برمی‌گردد
+    if (BackupCrypto.isEncryptedFile(path)) {
+      if (passphrase == null || passphrase.isEmpty) {
+        return RestoreReport(
+          integrityOk: false,
+          tableCounts: const {},
+          attachmentsRestored: 0,
+          attachmentsMirrorFound: false,
+          encrypted: true,
+          warnings: [
+            'بک‌آپ رمزنگاری‌شده است (AES-256-GCM) — برای بررسی سلامت '
+                'و بازیابی، رمز عبور همان بک‌آپ لازم است.',
+          ],
+        );
+      }
+      final decTmp = '${path}.verify_tmp';
+      try {
+        await BackupCrypto.decryptToFile(path, decTmp, passphrase);
+        final r = await _verifyPlain(decTmp, mirrorPath: path);
+        return RestoreReport(
+          integrityOk: r.integrityOk,
+          tableCounts: r.tableCounts,
+          attachmentsRestored: r.attachmentsRestored,
+          attachmentsMirrorFound: r.attachmentsMirrorFound,
+          attachmentsSkipped: r.attachmentsSkipped,
+          encrypted: true,
+          warnings: [
+            ...r.warnings,
+            'سلامت روی نسخه رمزگشایی‌شده بررسی شد — فایل اصلی رمزنگاری‌شده باقی ماند.',
+          ],
+        );
+      } catch (e) {
+        return RestoreReport(
+          integrityOk: false,
+          tableCounts: const {},
+          attachmentsRestored: 0,
+          attachmentsMirrorFound: false,
+          encrypted: true,
+          warnings: ['رمزگشایی ناموفق: $e'],
+        );
+      } finally {
+        try {
+          await File(decTmp).delete();
+        } catch (_) {}
+      }
+    }
+    return _verifyPlain(path, mirrorPath: path);
+  }
+
+  /// بررسی سلامت نسخه رمزگشایی‌شده/ساده — منطق قبلی verifyBackup
+  static Future<RestoreReport> _verifyPlain(String path,
+      {String? mirrorPath}) async {
+    final f = File(path);
     final tmp = Directory.systemTemp.createTempSync('jsh_verify');
     final dbFile = File(p.join(tmp.path, 'verify.db'));
     try {
       await f.copy(dbFile.path);
       final db = await openDatabase(dbFile.path);
-      var integ = ((await db.rawQuery('PRAGMA integrity_check')).first.values
-                  .first as String)
-              .toLowerCase();
+      var integ = ((await db.rawQuery('PRAGMA integrity_check'))
+              .first
+              .values
+              .first as String)
+          .toLowerCase();
       // مقاوم‌سازی: اگر یک‌بار خطا داد، با کپی تازه دوباره می‌کنیم
       if (integ != 'ok') {
         try {
@@ -119,9 +183,11 @@ class BackupService {
         final db2File = File(p.join(tmp.path, 'verify2.db'));
         await f.copy(db2File.path);
         final db2 = await openDatabase(db2File.path);
-        integ = ((await db2.rawQuery('PRAGMA integrity_check')).first.values
-                    .first as String)
-                .toLowerCase();
+        integ = ((await db2.rawQuery('PRAGMA integrity_check'))
+                .first
+                .values
+                .first as String)
+            .toLowerCase();
         try {
           await db2.close();
         } catch (_) {}
@@ -134,8 +200,9 @@ class BackupService {
         } catch (_) {}
       }
       await db.close();
-      // آینه اتچمنتها کنار فایل بک‌آپ یا در پوشه بک‌آپ تنظیم‌شده
-      final mirror = _mirrorFor(path);
+      // آینه اتچمنتها کنار فایل بک‌آپ اصلی یا در پوشه بک‌آپ تنظیم‌شده
+      // (PKG-P7: اگر path نسخه رمزگشایی tmp است، آینه کنار فایل اصلی)
+      final mirror = _mirrorFor(mirrorPath ?? path);
       final mirrorFound = mirror != null && await Directory(mirror).exists();
       var attCount = 0;
       if (mirrorFound) {
@@ -211,8 +278,7 @@ class BackupService {
       try {
         await dest.parent.create(recursive: true);
         // فقط اگر فایل مقصد موجود نیست یا کوتاه‌تر است (جلوگیری از بازنویسی جدیدتر)
-        if (!await dest.exists() ||
-            await dest.length() < await e.length()) {
+        if (!await dest.exists() || await dest.length() < await e.length()) {
           await e.copy(dest.path);
           restored++;
         }
@@ -349,9 +415,19 @@ class BackupService {
   /// RBAC-001 (v3.6.1): خروجی کامل داده‌ها = عملیات حساس؛ گارد سرویس‌لایه
   /// با page.dbmanager (بازکردن منو کافی نیست — خود عملیات گیت می‌شود).
   /// autoBackup بدون گارد می‌ماند: هنگام خروج/زمان‌بند، بدون نشست اجرا می‌شود.
-  static Future<String> manualBackup() async {
+  /// [passphrase] — فاز ۷ (PKG-P7): اگر داده شود، فایل بانک پس از ساخت
+  /// با AES-256-GCM در همان‌جا رمز می‌شود (rename اتمیک روی tmp).
+  /// بک‌آپ خودکار (autoBackup) بدون کاربر حاضر است و رمز ندارد — مستند.
+  static Future<String> manualBackup({String? passphrase}) async {
     await ServiceGuard.require('page.dbmanager', 'تهیه نسخه پشتیبان دستی');
     final dbPath = await _make('manual');
+    if (passphrase != null && passphrase.isNotEmpty) {
+      await BackupCrypto.encryptFile(dbPath, dbPath, passphrase, replace: true);
+      try {
+        await AuditRepo.log(
+            'backup_encrypted', 'بک‌آپ دستی با رمزنگاری AES-256-GCM ساخته شد');
+      } catch (_) {}
+    }
     try {
       await mirrorAttachments();
     } catch (_) {}
@@ -430,7 +506,11 @@ class BackupService {
           "SELECT name FROM sqlite_master WHERE type='table' AND name='settings'");
       await db.close();
       if (tbl.isEmpty) {
-        return (false, 'فایل انتخابی بانک برنامه J.S.H نیست (جدول settings یافت نشد)', '');
+        return (
+          false,
+          'فایل انتخابی بانک برنامه J.S.H نیست (جدول settings یافت نشد)',
+          ''
+        );
       }
       if (v > kDbSchemaVersion) {
         return (
@@ -456,89 +536,106 @@ class BackupService {
   /// بازیابی کامل (v0.14.1) — بانک + فایل‌های اتچ، با بررسی سلامت قبلی
   /// اتمیک: ابتدا در فایل موقت کپی و سپس rename — قطع وسط کار بانک را خراب نمی‌کند
   /// خروجی: گزارش شفاف شمارش رکوردها/اتچمنتها برای نمایش به کاربر
-  static Future<RestoreReport> restoreBackup(String path) async {
+  /// [passphrase] — فاز ۷ (PKG-P7): اگر فایل بک‌آپ رمزنگاری‌شده باشد
+  /// (مهر JSHENC1) رمز عبور اجباری است؛ نسخه رمزگشایی موقت در tmp ساخته
+  /// می‌شود، فایل اصلی دست‌نخورده می‌ماند و پس از بازیابی حذف می‌شود.
+  static Future<RestoreReport> restoreBackup(String path,
+      {String? passphrase}) async {
     // فاز ۱ — گارد مجوز در لایه سرویس (نه فقط مخفی‌کردن دکمه)
     await ServiceGuard.require('page.dbmanager', 'بازیابی بک‌آپ');
     final f = File(path);
     if (!await f.exists()) throw Exception('فایل بک‌آپ یافت نشد');
-    // گام ۱ — سلامت فایل قبل از هر تغییری؛ اگر خراب بود هیچ‌چیز دست نمی‌خورد
-    final verify = await verifyBackup(path);
-    if (!verify.integrityOk) {
-      throw Exception(
-          'فایل بک‌آپ سالم نیست (integrity_check ناموفق) — بازیابی انجام نشد');
-    }
-    // DB-005 (v3.6.1) — سازگاری نسخه بک‌آپ قبل از هر تعویضی
-    final (ok, err, compatWarn) = await _checkBackupCompatibility(path);
-    if (!ok) throw Exception(err);
-    // v3.5 (فاز E) — بک‌آپ اضطراری از وضعیت فعلی قبل از تعویض بانک؛
-    // اگر بازیابی ناموفق بود یا پشیمان شد، راه بازگشت همیشه موجود است
-    // DB-009 (v3.6.1): شکست بک‌آپ اضطراری بازیابی را قطع نمی‌کند ولی
-    // در گزارش هشدار صریح می‌آید (برخلاف پاک‌سازی کامل که abort می‌شود)
-    var emergencyOk = true;
+    // فاز ۷ (PKG-P7) — رمزگشایی در صورت نیاز (بک‌آپ رمزنگاری‌شده)
+    final (workPath, _) =
+        await BackupCrypto.maybeDecryptToTemp(path, passphrase);
+    final workFile = File(workPath);
+    final isTmp = workPath != path;
     try {
-      await manualBackup();
-    } catch (_) {
-      emergencyOk = false;
-    }
-    await Db.reset();
-    final target = await Db.dbPath();
-    final tmp = File('$target.restore_tmp');
-    await f.copy(tmp.path);
-    // حذف فایل‌های جانبی WAL/SHM تا بانک قدیمی ردپا نگذارد
-    for (final side in [File('$target-wal'), File('$target-shm')]) {
-      if (await side.exists()) await side.delete();
-    }
-    // DB-004 (v3.6.1) — دو مرحله‌ای rename: نسخه فعلی اول به restore_old
-    // می‌رود، بعد tmp روی جای بانک می‌نشیند؛ پنجره بدون بانک حذف شد و
-    // حتی کرش بین دو rename با خودترمیمی Db.instance بازگردانی می‌شود.
-    final oldFile = File('$target.restore_old');
-    if (await oldFile.exists()) {
+      // گام ۱ — سلامت فایل قبل از هر تغییری؛ اگر خراب بود هیچ‌چیز دست نمی‌خورد
+      final verify = await verifyBackup(workPath);
+      if (!verify.integrityOk) {
+        throw Exception(
+            'فایل بک‌آپ سالم نیست (integrity_check ناموفق) — بازیابی انجام نشد');
+      }
+      // DB-005 (v3.6.1) — سازگاری نسخه بک‌آپ قبل از هر تعویضی
+      final (ok, err, compatWarn) = await _checkBackupCompatibility(workPath);
+      if (!ok) throw Exception(err);
+      // v3.5 (فاز E) — بک‌آپ اضطراری از وضعیت فعلی قبل از تعویض بانک؛
+      // اگر بازیابی ناموفق بود یا پشیمان شد، راه بازگشت همیشه موجود است
+      // DB-009 (v3.6.1): شکست بک‌آپ اضطراری بازیابی را قطع نمی‌کند ولی
+      // در گزارش هشدار صریح می‌آید (برخلاف پاک‌سازی کامل که abort می‌شود)
+      var emergencyOk = true;
       try {
-        await oldFile.delete();
-      } catch (_) {}
-    }
-    if (await File(target).exists()) {
-      await File(target).rename(oldFile.path);
-    }
-    await tmp.rename(target);
-    final db = await Db.instance();
-    // DB-004 (v3.6.1) — بانک جدید سالم باز شد؛ نسخه قبلی (restore_old) حذف می‌شود
-    try {
-      await File('$target.restore_old').delete();
-    } catch (_) {}
-    // گام ۲ — بازیابی فایل‌های اتچ (عکس‌ها و اسناد) از آینه کنار بک‌آپ
-    var attRestored = 0;
-    try {
-      attRestored = await _restoreAttachments(path);
-    } catch (_) {}
-    // گام ۳ — شمارش رکوردهای واقعی بانک بازیابی‌شده برای گزارش
-    final counts = <String, int>{};
-    for (final t in _countTables) {
+        await manualBackup();
+      } catch (_) {
+        emergencyOk = false;
+      }
+      await Db.reset();
+      final target = await Db.dbPath();
+      final tmp = File('$target.restore_tmp');
+      await workFile.copy(tmp.path);
+      // حذف فایل‌های جانبی WAL/SHM تا بانک قدیمی ردپا نگذارد
+      for (final side in [File('$target-wal'), File('$target-shm')]) {
+        if (await side.exists()) await side.delete();
+      }
+      // DB-004 (v3.6.1) — دو مرحله‌ای rename: نسخه فعلی اول به restore_old
+      // می‌رود، بعد tmp روی جای بانک می‌نشیند؛ پنجره بدون بانک حذف شد و
+      // حتی کرش بین دو rename با خودترمیمی Db.instance بازگردانی می‌شود.
+      final oldFile = File('$target.restore_old');
+      if (await oldFile.exists()) {
+        try {
+          await oldFile.delete();
+        } catch (_) {}
+      }
+      if (await File(target).exists()) {
+        await File(target).rename(oldFile.path);
+      }
+      await tmp.rename(target);
+      final db = await Db.instance();
+      // DB-004 (v3.6.1) — بانک جدید سالم باز شد؛ نسخه قبلی (restore_old) حذف می‌شود
       try {
-        final r = await db.rawQuery('SELECT COUNT(*) c FROM `$t`');
-        counts[t] = (r.first['c'] ?? 0) as int;
+        await File('$target.restore_old').delete();
       } catch (_) {}
+      // گام ۲ — بازیابی فایل‌های اتچ (عکس‌ها و اسناد) از آینه کنار بک‌آپ
+      var attRestored = 0;
+      try {
+        attRestored = await _restoreAttachments(path);
+      } catch (_) {}
+      // گام ۳ — شمارش رکوردهای واقعی بانک بازیابی‌شده برای گزارش
+      final counts = <String, int>{};
+      for (final t in _countTables) {
+        try {
+          final r = await db.rawQuery('SELECT COUNT(*) c FROM `$t`');
+          counts[t] = (r.first['c'] ?? 0) as int;
+        } catch (_) {}
+      }
+      final mirror = _mirrorFor(path);
+      final mirrorFound = mirror != null && await Directory(mirror).exists();
+      return RestoreReport(
+        integrityOk: true,
+        tableCounts: counts,
+        attachmentsRestored: attRestored,
+        attachmentsMirrorFound: mirrorFound,
+        warnings: [
+          if (!emergencyOk)
+            'بک‌آپ اضطراری از وضعیت قبل از بازیابی ساخته نشد؛ اگر پشیمان شد '
+                'از فایل‌های بک‌آپ قبلی استفاده کنید (DB-009).',
+          if (compatWarn.isNotEmpty) compatWarn,
+          if (!mirrorFound)
+            'آینه فایل‌های اتچ کنار این بک‌آپ یافت نشد؛ دیتابیس بازیابی شد '
+                'ولی عکس‌ها/اسناد از این بک‌آپ برگردانده نشدند.',
+          if (mirrorFound && attRestored == 0)
+            'همه فایل‌های اتچ این بک‌آپ از قبل در برنامه موجود بودند.',
+        ],
+      );
+    } finally {
+      // PKG-P7 — نسخه موقت رمزگشایی‌شده هرگز روی دیسک نمی‌ماند
+      if (isTmp) {
+        try {
+          await workFile.delete();
+        } catch (_) {}
+      }
     }
-    final mirror = _mirrorFor(path);
-    final mirrorFound =
-        mirror != null && await Directory(mirror).exists();
-    return RestoreReport(
-      integrityOk: true,
-      tableCounts: counts,
-      attachmentsRestored: attRestored,
-      attachmentsMirrorFound: mirrorFound,
-      warnings: [
-        if (!emergencyOk)
-          'بک‌آپ اضطراری از وضعیت قبل از بازیابی ساخته نشد؛ اگر پشیمان شد '
-              'از فایل‌های بک‌آپ قبلی استفاده کنید (DB-009).',
-        if (compatWarn.isNotEmpty) compatWarn,
-        if (!mirrorFound)
-          'آینه فایل‌های اتچ کنار این بک‌آپ یافت نشد؛ دیتابیس بازیابی شد '
-              'ولی عکس‌ها/اسناد از این بک‌آپ برگردانده نشدند.',
-        if (mirrorFound && attRestored == 0)
-          'همه فایل‌های اتچ این بک‌آپ از قبل در برنامه موجود بودند.',
-      ],
-    );
   }
 
   /// پاک‌سازی کامل دیتابیس (فقط سوپروایزر) — رکورد لایسنس حفظ می‌شود
@@ -557,7 +654,7 @@ class BackupService {
           'پاک‌سازی کامل انجام نشد — ساختن بک‌آپ اضطراری ناموفق بود: $e');
       throw Exception(
           'پاک‌سازی انجام نشد: نسخه پشتیبان اضطراری ساخته نشد ($e) — '
-              'برای جلوگیری از از‌دست‌رفتن داده، عملیات متوقف شد (DB-009).');
+          'برای جلوگیری از از‌دست‌رفتن داده، عملیات متوقف شد (DB-009).');
     }
     final db = await Db.instance();
     // v0.15.1 — ترتیب FK-امن کامل: inventory_moves.ticket_id به tickets

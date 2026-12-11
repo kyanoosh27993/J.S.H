@@ -36,6 +36,11 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('jsh_phase8_v3_test');
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     await Db.instance();
+    // PKG-P7 — فایل پنهان clockGuard به پوشه موقت همین اجرا هدایت می‌شود؛
+    // وگرنه ردپای اجراهای قبلی در HOME واقعی نتیجه را قطعی نمی‌کند
+    // (تست «طبیعی همان روز» فقط یک بار در روز سبز می‌شد!)
+    ActivationService.debugHiddenPath =
+        '${tempDir.path}${Platform.pathSeparator}.activation_guard';
   });
 
   tearDown(() async {
@@ -46,19 +51,20 @@ void main() {
   tearDownAll(() async {
     await Db.reset();
     InstallPaths.debugExeDir = null;
+    ActivationService.debugHiddenPath = null;
     try {
       await tempDir.delete(recursive: true);
     } catch (_) {}
   });
 
   group('بند ۳ — نگهبان عقب‌بردن تاریخ سیستم', () {
-    test('last_seen_date ۳ روز جلوتر + امروز امروز → ClockTamperedException (دستکاری)',
+    test(
+        'last_seen_date ۳ روز جلوتر + امروز امروز → ClockTamperedException (دستکاری)',
         () async {
       final today = DateTime.now();
       // بازگشت تا ۳۰ ساعت (جابه‌جایی منطقه زمانی) طبق طراحی تحمل می‌شود؛
       // بازگشت ۳ روزه قطعاً خارج از گریس است و باید قفل شود
-      final tomorrow =
-          DateTime(today.year, today.month, today.day + 3);
+      final tomorrow = DateTime(today.year, today.month, today.day + 3);
       final state = LicenseState();
       state.lastSeenDate = tomorrow.toIso8601String();
       await SettingsRepo.set('last_seen_mirror', state.lastSeenDate);
@@ -75,10 +81,8 @@ void main() {
       final state = LicenseState();
       state.lastSeenDate = '';
       // رکورد خالی اما آینه خارج از بانک ۳ روز جلوتر را دیده است (خارج از گریس)
-      await SettingsRepo.set(
-          'last_seen_mirror',
-          DateTime(today.year, today.month, today.day + 3)
-              .toIso8601String());
+      await SettingsRepo.set('last_seen_mirror',
+          DateTime(today.year, today.month, today.day + 3).toIso8601String());
       expect(
         () => ActivationService.clockGuard(state, now: today),
         throwsA(isA<ClockTamperedException>()),
@@ -88,16 +92,14 @@ void main() {
     test('اختلاف یک روز (grace منطقه زمانی) قفل نمی‌شود', () async {
       final today = DateTime.now();
       final todayDay = DateTime(today.year, today.month, today.day);
-      final yesterday =
-          DateTime(today.year, today.month, today.day).subtract(
+      final yesterday = DateTime(today.year, today.month, today.day).subtract(
         const Duration(days: 1),
       );
       final state = LicenseState();
       // آخرین اجرا امروز؛ تاریخ سیستم یک روز عقب — در تحمل ۳۰ ساعت است
       state.lastSeenDate = todayDay.toIso8601String();
       await SettingsRepo.set('last_seen_mirror', state.lastSeenDate);
-      final seen =
-          await ActivationService.clockGuard(state, now: yesterday);
+      final seen = await ActivationService.clockGuard(state, now: yesterday);
       expect(seen, isNotNull); // قفل نشد؛ lastSeen برگردانده شد
       // و به‌روزرسانی فقط به جلو انجام می‌شود → رکورد هنوز همان امروز است
       expect(state.lastSeenDate, todayDay.toIso8601String());
@@ -120,7 +122,8 @@ void main() {
 
   group('بند ۰ — resolveBaseDir با نشانگر پرتابل', () {
     test('با portable.marker کنار exe → پوشه نصب برگردانده می‌شود', () async {
-      fakeExeDir = Directory('${tempDir.path}${Platform.pathSeparator}installdir');
+      fakeExeDir =
+          Directory('${tempDir.path}${Platform.pathSeparator}installdir');
       await fakeExeDir.create(recursive: true);
       InstallPaths.debugExeDir = fakeExeDir.path;
       // بدون نشانگر → هنوز ApplicationSupport
@@ -128,8 +131,7 @@ void main() {
       expect(await InstallPaths.resolveBaseDir(),
           '${tempDir.path}${Platform.pathSeparator}support');
       // نشانگر را می‌نویسیم (همان کاری که نصب‌کننده در CurStepChanged می‌کند)
-      await File(
-              '${fakeExeDir.path}${Platform.pathSeparator}portable.marker')
+      await File('${fakeExeDir.path}${Platform.pathSeparator}portable.marker')
           .writeAsString('JSH portable install');
       expect(await InstallPaths.isPortable(), isTrue);
       expect(await InstallPaths.resolveBaseDir(), fakeExeDir.path);
@@ -140,8 +142,7 @@ void main() {
       );
     });
 
-    test('بدون نشانگر → رفتار قبلی (ApplicationSupport) حفظ می‌شود',
-        () async {
+    test('بدون نشانگر → رفتار قبلی (ApplicationSupport) حفظ می‌شود', () async {
       InstallPaths.debugExeDir = null;
       expect(await InstallPaths.isPortable(), isFalse);
       expect(await InstallPaths.resolveBaseDir(),

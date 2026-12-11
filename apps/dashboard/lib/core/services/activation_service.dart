@@ -80,7 +80,8 @@ class ActivationService {
     }
     // آینه خارج از رکورد لایسنس — دو مکان مستقل (قاعده ۱۲)
     final mirror =
-        DateTime.tryParse(await SettingsRepo.get('last_seen_mirror')) ?? lastSeen;
+        DateTime.tryParse(await SettingsRepo.get('last_seen_mirror')) ??
+            lastSeen;
     if (mirror.isAfter(lastSeen)) lastSeen = mirror;
     final hidden = DateTime.tryParse(await _hiddenLastSeen()) ?? lastSeen;
     if (hidden.isAfter(lastSeen)) lastSeen = hidden;
@@ -98,7 +99,13 @@ class ActivationService {
     return lastSeen.isAfter(DateTime(1970, 1, 1)) ? lastSeen : null;
   }
 
+  // PKG-P7 (فاز ۷) — درز تست: مسیر فایل پنهان فقط در آزمون به پوشه
+  // موقت هر اجرا هدایت می‌شود (الگوی InstallPaths.debugExeDir) تا اجرای
+  // آزمون‌ها در HOME واقعی ردپا نگذارد و نتایج قطعی بماند.
+  static String? debugHiddenPath;
+
   static Future<String> _hiddenLastSeenPath() async {
+    if (debugHiddenPath != null) return debugHiddenPath!;
     if (Platform.isWindows) {
       final pd = Platform.environment['PROGRAMDATA'] ?? r'C:\ProgramData';
       return '$pd\\JSH\\.activation_guard';
@@ -186,8 +193,8 @@ class ActivationService {
     await SettingsRepo.set('license_max_reinstalls', '${r.maxReinstalls}');
     state.activationExpiry = r.expiry?.toIso8601String() ?? '';
     state.activatedAt = today.toIso8601String();
-    state.lastSeenDate = DateTime(today.year, today.month, today.day)
-        .toIso8601String();
+    state.lastSeenDate =
+        DateTime(today.year, today.month, today.day).toIso8601String();
     await LicenseRepo.save(state);
     await LicenseIntegrity.write();
     await SettingsRepo.set('last_seen_mirror', state.lastSeenDate);
