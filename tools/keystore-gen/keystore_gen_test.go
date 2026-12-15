@@ -1,6 +1,8 @@
 package main
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -125,5 +127,128 @@ func TestJalaliAnchors(t *testing.T) {
 	g := todayLocalDate()
 	if back := toGregorian(toJalali(g)); back != g {
 		t.Fatalf("رفت‌وبرگشت شمسی نادرست: %+v", back)
+	}
+}
+
+// ─────────── تست‌های نمایش بصری فارسی (bidi.go) ───────────
+
+func TestVisualBidiASCIIUntouched(t *testing.T) {
+	for _, s := range []string{
+		"C:\\Program Files\\Java\\jdk-17\\bin\\keytool.exe",
+		"[PASS] genPassword",
+		"ANDROID_SIGNING_CERT_SHA256 = aabbcc",
+		"",
+	} {
+		if got := visualBidi(s); got != s {
+			t.Fatalf("ASCII تغییر کرد: %q → %q", s, got)
+		}
+	}
+}
+
+func TestShapeArabicSalams(t *testing.T) {
+	// «سلام» → س(initial FEB3) + لام‌الف(final FEFC) + م(isolated FEE1)
+	got := shapeArabic([]rune("سلام"))
+	want := []rune{0xFEB3, 0xFEFC, 0xFEE1}
+	if string(got) != string(want) {
+		t.Fatalf("shapeArabic(سلام) = %X, want %X", got, want)
+	}
+	// «با» → ب(initial FE91) + ا(final FE8E)
+	got = shapeArabic([]rune("با"))
+	if string(got) != string([]rune{0xFE91, 0xFE8E}) {
+		t.Fatalf("shapeArabic(با) = %X", got)
+	}
+	// «می‌شود» → م ini + ی fin + ش ini + و fin + د iso و بدون ZWNJ
+	got = shapeArabic([]rune("می\u200cشود"))
+	want = []rune{0xFEE3, 0xFBFD, 0xFEB7, 0xFEEE, 0xFEA9}
+	if string(got) != string(want) {
+		t.Fatalf("shapeArabic(می‌شود) = %X, want %X", got, want)
+	}
+}
+
+func TestVisualBidiMixed(t *testing.T) {
+	// «مسیر: C:\x» → مسیر باید در ترتیب بصری بعد از مسیر لاتین بیاید
+	got := visualBidi("مسیر: C:\\x")
+	want := "C:\\x :" + string([]rune{0xFEAE, 0xFBFF, 0xFEB4, 0xFEE3})
+	if got != want {
+		t.Fatalf("visualBidi(mixed) = %q, want %q", got, want)
+	}
+	// عدد لاتین دست‌نخورده می‌ماند (با فاصلهٔ بین توکن‌ها)
+	got = visualBidi("گزینه 1")
+	if got != "1 "+string([]rune{0xFEEA, 0xFEE8, 0xFBFE, 0xFEB0, 0xFB94}) {
+		t.Fatalf("visualBidi(گزینه 1) = %q", got)
+	}
+	// پرانتز آینه می‌شود
+	got = visualBidi("(سلام)")
+	if got != "("+string([]rune{0xFEE1, 0xFEFC, 0xFEB3})+")" {
+		t.Fatalf("visualBidi((سلام)) = %q", got)
+	}
+	// ZWNJ در خروجی حذف می‌شود
+	if strings.ContainsRune(visualBidi("می\u200cشود"), zwnj) {
+		t.Fatal("ZWNJ باید حذف می‌شد")
+	}
+	// خط بدون فارسی — تغییر نمی‌کند
+	if visualLine("keytool: C:\\x") != "keytool: C:\\x" {
+		t.Fatal("visualLine روی خط لاتین نباید اثر بگذارد")
+	}
+}
+
+// ─────────── تست‌های keytool.go ───────────
+
+func TestKeytoolPathCandidates(t *testing.T) {
+	// فایل مستقیم
+	got := keytoolPathCandidates(`C:\x\keytool.exe`)
+	if len(got) != 1 || got[0] != `C:\x\keytool.exe` {
+		t.Fatalf("file candidate: %v", got)
+	}
+	// کوتیشن و فاصلهٔ Drag & Drop
+	got = keytoolPathCandidates(`  "C:\Program Files\Java\jdk-17\bin\keytool.exe"  `)
+	if len(got) != 1 || got[0] != `C:\Program Files\Java\jdk-17\bin\keytool.exe` {
+		t.Fatalf("quoted candidate: %v", got)
+	}
+	// پوشهٔ واقعی (bin → خودش، ریشه → jbr\bin)
+	tmp := t.TempDir()
+	got = keytoolPathCandidates(tmp)
+	if len(got) != 3 ||
+		got[0] != filepath.Join(tmp, "bin", "keytool.exe") ||
+		got[1] != filepath.Join(tmp, "jbr", "bin", "keytool.exe") ||
+		got[2] != filepath.Join(tmp, "keytool.exe") {
+		t.Fatalf("dir candidate: %v", got)
+	}
+	// فایلی غیر از keytool.exe → هم‌پوشه‌ها
+	other := filepath.Join(tmp, "java.exe")
+	if err := os.WriteFile(other, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got = keytoolPathCandidates(other)
+	if len(got) != 2 ||
+		got[0] != filepath.Join(tmp, "bin", "keytool.exe") ||
+		got[1] != filepath.Join(tmp, "keytool.exe") {
+		t.Fatalf("sibling candidate: %v", got)
+	}
+	// ورودی خالی
+	if keytoolPathCandidates("") != nil || keytoolPathCandidates(`"  "`) != nil {
+		t.Fatal("ورودی خالی باید nil باشد")
+	}
+}
+
+func TestKeytoolConfigRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	configFilePathOverride = filepath.Join(dir, "cfg.json")
+	defer func() { configFilePathOverride = "" }()
+
+	if loadKeytoolConfig() != "" {
+		t.Fatal("پیکربندی تازه باید خالی باشد")
+	}
+	want := `C:\Program Files\Android\Android Studio\jbr\bin\keytool.exe`
+	saveKeytoolConfig(want)
+	if got := loadKeytoolConfig(); got != want {
+		t.Fatalf("roundtrip = %q, want %q", got, want)
+	}
+	// خرابی فایل → خالی (نه کرش)
+	if err := os.WriteFile(configFilePathOverride, []byte("not json"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if loadKeytoolConfig() != "" {
+		t.Fatal("فایل خراب باید خالی برگرداند")
 	}
 }

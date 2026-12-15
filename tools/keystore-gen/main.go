@@ -1,6 +1,11 @@
 // J.S.H Keystore Tool — مولد کلید امضای اندروید + فعالساز امضای محلی (REL-001)
 // جایگزین مستقل generate_keystore.ps1 — بدون نیاز به PowerShell
 // هر رمزی فقط روی همین دستگاه ساخته می‌شود؛ هیچ داده‌ای به هیچ‌جا ارسال نمی‌شود.
+//
+// v1.1.0 — رفع دو ایراد کاربر:
+//
+//	۱) یافتن keytool: پوشش گستردهٔ مسیرها + ورودی دستی Drag&Drop + ذخیرهٔ مسیر در پیکربندی
+//	۲) نمایش فارسی: بازچینی بصری RTL برای کنسول کلاسیک ویندوز + فونت Tahoma + راهنما در Notepad
 package main
 
 import (
@@ -19,7 +24,7 @@ import (
 	"time"
 )
 
-const toolVersion = "1.0.0"
+const toolVersion = "1.1.0"
 
 // هویت فروشگاه — همان امضای اسکریپت مرجع (generate_keystore.ps1)
 const dName = "CN=JSH Service Dashboard, OU=AvrinSegal, O=AvrinSegalBiHamta, L=Rafsanjan, ST=Kerman, C=IR"
@@ -38,10 +43,17 @@ var secretNames = []string{
 
 var stdin = bufio.NewReader(os.Stdin)
 
-// ─────────── ورودی/خروجی کنسول ───────────
+// ─────────── ورودی/خروجی کنسول (با بازچینی بصری فارسی) ───────────
 
-func printf(format string, a ...interface{}) { fmt.Printf(format, a...) }
-func line(s string)                          { fmt.Println(s) }
+// printf — خروجی قالب‌دار؛ در کنسول بدون RTL متن فارسی «بصری» بازچینی می‌شود
+func printf(format string, a ...interface{}) {
+	fmt.Print(visualLine(fmt.Sprintf(format, a...)))
+}
+
+// line — یک خط ساده
+func line(s string) {
+	fmt.Println(visualLine(s))
+}
 
 func ask(prompt, def string) string {
 	if def != "" {
@@ -129,95 +141,71 @@ func genPassword() (string, error) {
 
 // ─────────── یافتن keytool ───────────
 
-func fileExists(p string) bool {
-	st, err := os.Stat(p)
-	return err == nil && !st.IsDir()
-}
-
-// verifyKeytool — اجرای آزمایشی keytool -help برای اطمینان از قابل‌اجرا بودن
-func verifyKeytool(path string) error {
-	out, err := exec.Command(path, "-help").CombinedOutput()
-	if err != nil {
-		if errors.Is(err, exec.ErrNotFound) {
-			return err
-		}
-		// اجرا شد اما کد خروج غیرصفر — برخی JDKها این‌گونه‌اند؛ اگر خروجی usage دارد قبول است
-		s := strings.ToLower(string(out))
-		if strings.Contains(s, "keytool") || strings.Contains(s, "usage") || strings.Contains(s, "option") {
-			return nil
-		}
-		return err
-	}
-	return nil
-}
-
-// keytoolCandidates — فهرست مسیرهای محتمل (JAVA_HOME، Android Studio jbr، Javaها، PATH)
-func keytoolCandidates() []string {
-	var c []string
-	if jh := os.Getenv("JAVA_HOME"); jh != "" {
-		c = append(c, filepath.Join(jh, "bin", "keytool.exe"), filepath.Join(jh, "bin", "keytool"))
-	}
-	if pf := os.Getenv("ProgramFiles"); pf != "" {
-		c = append(c, filepath.Join(pf, "Android", "Android Studio", "jbr", "bin", "keytool.exe"))
-		if g, err := filepath.Glob(filepath.Join(pf, "Java", "*", "bin", "keytool.exe")); err == nil {
-			c = append(c, g...)
-		}
-	}
-	if pf86 := os.Getenv("ProgramFiles(x86)"); pf86 != "" {
-		if g, err := filepath.Glob(filepath.Join(pf86, "Java", "*", "bin", "keytool.exe")); err == nil {
-			c = append(c, g...)
-		}
-	}
-	if la := os.Getenv("LOCALAPPDATA"); la != "" {
-		c = append(c, filepath.Join(la, "Programs", "Android Studio", "jbr", "bin", "keytool.exe"))
-	}
-	if lp, err := exec.LookPath("keytool"); err == nil {
-		c = append(c, lp)
-	}
-	if lp, err := exec.LookPath("keytool.exe"); err == nil {
-		c = append(c, lp)
-	}
-	var out []string
-	seen := map[string]bool{}
-	for _, p := range c {
-		if p == "" || seen[p] {
-			continue
-		}
-		seen[p] = true
-		if fileExists(p) {
-			out = append(out, p)
-		}
-	}
-	return out
-}
-
-// locateKeytool — اول خودکار، بعد پرسش دستی مسیر
+// locateKeytool — ترتیب: پرچم --keytool ← پیکربندی ذخیره‌شده ← جستجوی خودکار ← ورودی دستی
 func locateKeytool(interactive bool) (string, error) {
+	// ۱) پرچم صریح --keytool
+	if p := strings.TrimSpace(_flagKeytool); p != "" {
+		if c, err := pickKeytool(p); err == nil {
+			saveKeytoolConfig(c)
+			return c, nil
+		}
+		if !interactive {
+			return "", fmt.Errorf("--keytool %q is not a working keytool (مسیر معتبر نیست)", p)
+		}
+		printf("[!] مسیر داده‌شده با --keytool قابل اجرا نیست: %s\n", p)
+	}
+
+	// ۲) پیکربندی ذخیره‌شده از اجرای قبلی
+	if strings.TrimSpace(_flagKeytool) == "" {
+		if p := loadKeytoolConfig(); p != "" {
+			if fileExists(p) && verifyKeytool(p) == nil {
+				return p, nil
+			}
+			line("[!] مسیر ذخیره‌شدهٔ keytool دیگر معتبر نیست — جستجوی دوباره...")
+		}
+	}
+
+	// ۳) جستجوی خودکار در مسیرهای شناخته‌شده
 	for _, c := range keytoolCandidates() {
-		if err := verifyKeytool(c); err == nil {
+		if verifyKeytool(c) == nil {
+			saveKeytoolConfig(c)
 			return c, nil
 		}
 	}
+
+	// ۴) ورودی دستی — با راهنمای دوزبانه
 	if !interactive {
-		return "", errors.New("keytool پیدا نشد — Android Studio یا JDK 17 نصب کنید یا JAVA_HOME را تنظیم کنید")
+		return "", errors.New("keytool not found automatically — run interactively or use --keytool (keytool پیدا نشد)")
 	}
+
 	line("")
-	line("[!] keytool به‌طور خودکار پیدا نشد.")
-	line("    مسیر کامل فایل keytool.exe را وارد کنید؛ نمونه‌ها:")
-	line("    C:\\Program Files\\Android\\Android Studio\\jbr\\bin\\keytool.exe")
-	line("    C:\\Program Files\\Java\\jdk-17\\bin\\keytool.exe")
-	line("    (برای خروج بنویسید: exit)")
-	for {
-		p := ask("مسیر keytool", "")
-		if strings.ToLower(p) == "exit" {
-			return "", errors.New("keytool پیدا نشد — لغو شد")
+	line("[!] keytool به‌طور خودکار پیدا نشد — این برنامه همراه Java JDK یا Android Studio نصب می‌شود.")
+	line("    مسیرهای معمول (یکی را کپی کنید):")
+	line("")
+	line("      C:\\Program Files\\Android\\Android Studio\\jbr\\bin\\keytool.exe")
+	line("      C:\\Program Files\\Java\\jdk-17\\bin\\keytool.exe")
+	line("      C:\\Program Files\\Eclipse Adoptium\\jdk-17...\\bin\\keytool.exe")
+	line("      C:\\Users\\<YOUR-USER>\\.jdks\\jdk-17...\\bin\\keytool.exe")
+	line("")
+	line("[EN] keytool ships with Java JDK or Android Studio. Paste one path above,")
+	line("     or simply DRAG & DROP keytool.exe into this window and press Enter.")
+	line("     You can also drop the parent folder (bin, jbr, or Android Studio).")
+	line("     برای خروج بنویسید: exit")
+	line("")
+
+	for tries := 0; tries < 10; tries++ {
+		p := ask("مسیر keytool.exe (یا Drag & Drop فایل/پوشه)", "")
+		if strings.ToLower(strings.TrimSpace(p)) == "exit" {
+			return "", errors.New("keytool پیدا نشد — لغو شد؛ برای نصب JDK: https://adoptium.net/temurin/releases?version=17")
 		}
-		p = strings.Trim(p, "\"")
-		if fileExists(p) && verifyKeytool(p) == nil {
-			return p, nil
+		if c, err := pickKeytool(p); err == nil {
+			saveKeytoolConfig(c)
+			line("ذخیره شد — اجراهای بعدی همین مسیر به‌کار می‌رود.")
+			return c, nil
 		}
-		printf("  [!] این مسیر قابل اجرا نیست — دوباره وارد کنید.\n")
+		printf("  [!] این مسیر قابل اجرا نیست — دوباره وارد کنید. / [EN] That path does not work — try again.\n")
 	}
+	return "", errors.New("keytool پیدا نشد — لغو شد؛ برای نصب JDK: https://adoptium.net/temurin/releases?version=17")
 }
 
 // ─────────── اجرای keytool و پارس اثر انگشت ───────────
@@ -368,6 +356,33 @@ func secretsGuideText(alias, password, fpNorm string) string {
 	return b.String()
 }
 
+// keytoolHelpText — راهنمای یافتن keytool برای فایل‌خروجی/Notepad
+func keytoolHelpText() string {
+	var b strings.Builder
+	b.WriteString("راهنمای یافتن keytool.exe\n")
+	b.WriteString("=========================\n\n")
+	b.WriteString("keytool جزئی از Java JDK است و همراه این‌ها نصب می‌شود:\n\n")
+	b.WriteString("۱) Android Studio (رایج‌ترین حالت):\n")
+	b.WriteString("   C:\\Program Files\\Android\\Android Studio\\jbr\\bin\\keytool.exe\n\n")
+	b.WriteString("۲) JDK مستقل (Oracle / OpenJDK / Adoptium / Corretto / Zulu):\n")
+	b.WriteString("   C:\\Program Files\\Java\\jdk-17\\bin\\keytool.exe\n")
+	b.WriteString("   C:\\Program Files\\Eclipse Adoptium\\jdk-17.x.x-hotspot\\bin\\keytool.exe\n\n")
+	b.WriteString("۳) JDKهایی که IntelliJ یا Android Studio خودشان دانلود کرده‌اند:\n")
+	b.WriteString("   C:\\Users\\<نام‌کاربری>\\.jdks\\jdk-17.x.x\\bin\\keytool.exe\n\n")
+	b.WriteString("۴) اگر در PATH باشد — در cmd این دستور مسیر را نشان می‌دهد:\n")
+	b.WriteString("   where keytool\n\n")
+	b.WriteString("اگر هیچ‌کدام وجود نداشت: JDK 17 را از این‌جا نصب کنید (رایگان):\n")
+	b.WriteString("   https://adoptium.net/temurin/releases?version=17\n")
+	b.WriteString("یا Android Studio را نصب کنید:\n")
+	b.WriteString("   https://developer.android.com/studio\n\n")
+	b.WriteString("سپس در ابزار، مسیر را دستی وارد کنید — می‌توانید فایل keytool.exe را با ماوس\n")
+	b.WriteString("کشیده و داخل پنجرهٔ برنامه رها کنید (Drag & Drop). حتی رها کردن پوشهٔ\n")
+	b.WriteString("«bin»، پوشهٔ «jbr» یا پوشهٔ خود Android Studio هم کار می‌کند.\n")
+	b.WriteString("مسیر معتبر در فایل JSH-Keystore-Tool.json کنار برنامه ذخیره می‌شود تا\n")
+	b.WriteString("دفعات بعد دوباره پرسیده نشود.\n")
+	return b.String()
+}
+
 // ─────────── پوشهٔ پیش‌فرض خروجی ───────────
 
 func defaultOutDir() string {
@@ -472,6 +487,12 @@ func runSelfTest() int {
 	check("برگه/راهنما: هر ۵ Secret + اثر انگشت",
 		allNames && strings.Contains(sheet, "ANDROID_SIGNING_CERT_SHA256   = aabb"))
 
+	// راهنمای keytool
+	check("keytoolHelpText: مسیرهای معمول + Drag&Drop",
+		strings.Contains(keytoolHelpText(), "Android Studio") &&
+			strings.Contains(keytoolHelpText(), "Drag & Drop") &&
+			strings.Contains(keytoolHelpText(), "JSH-Keystore-Tool.json"))
+
 	// شمسی — نقطهٔ لنگر (تحویل نوروز) + رفت‌وبرگشت
 	jNowruz := toJalali(epochDate{y: 2026, m: 3, d: 21})
 	check("toJalali: نوروز ۱۴۰۵ = 2026-03-21", jNowruz == epochDate{y: 1405, m: 1, d: 1})
@@ -504,6 +525,9 @@ func run(interactive bool) int {
 	line("  جایگزین مستقل generate_keystore.ps1 — همه‌چیز روی همین دستگاه")
 	line("================================================")
 	line("")
+	line("  [i] اگر فارسی به‌هم‌ریخته است: این ابزار را در Windows Terminal باز کنید")
+	line("      یا اجرا با:  JSH-Keystore-Tool.exe --bidi=off")
+	line("")
 
 	// ۱) keytool
 	printf("جستجوی keytool... ")
@@ -511,6 +535,13 @@ func run(interactive bool) int {
 	if err != nil {
 		line("")
 		line("[خطا] " + err.Error())
+		// راهنمای یافتن keytool در Notepad باز شود — چون کنسول فارسی را درست نشان نمی‌دهد
+		if dir := defaultOutDir(); os.MkdirAll(dir, 0o700) == nil {
+			if p := filepath.Join(dir, "راهنمای-keytool.txt"); os.WriteFile(p, utf8BOM(keytoolHelpText()), 0o600) == nil {
+				_ = openTextFile(p)
+				printf("راهنمای یافتن keytool در Notepad باز شد: %s\n", p)
+			}
+		}
 		return 1
 	}
 	line("یافت شد")
@@ -576,7 +607,7 @@ func run(interactive bool) int {
 	line("پیکربندی تولید کلید:")
 	printf("  مقصد:       %s\n", storePath)
 	printf("  alias:      %s\n", alias)
-	printf("  الگوریتم:   RSA 2048 / PKCS12\n")
+	line("  الگوریتم:   RSA 2048 / PKCS12")
 	printf("  اعتبار:     %d روز (~۲۷ سال)\n", validity)
 	printf("  هویت:       %s\n", dName)
 	line("--------------------------------------------")
@@ -648,6 +679,9 @@ func run(interactive bool) int {
 		line("[خطا] نوشتن راهنما ناموفق: " + err.Error())
 		return 1
 	}
+	// راهنمای keytool هم در همان پوشه ذخیره شود (برای دفعهٔ بعد)
+	ktHelpPath := filepath.Join(outDir, "راهنمای-keytool.txt")
+	_ = os.WriteFile(ktHelpPath, utf8BOM(keytoolHelpText()), 0o600)
 
 	// ۸) خلاصهٔ نهایی
 	line("")
@@ -675,6 +709,10 @@ func run(interactive bool) int {
 	line("")
 
 	if interactive {
+		// Notepad فارسی را بی‌نقص نشان می‌دهد — راهنما مستقیم باز شود
+		if askYesNo("باز کردن راهنمای Secrets در Notepad؟", "Y") {
+			_ = openTextFile(guidePath)
+		}
 		if askYesNo("پوشهٔ خروجی باز شود؟", "Y") {
 			_ = openFolder(outDir)
 		}
@@ -690,11 +728,15 @@ func main() {
 		flagPassword = flag.String("password", "", "رمز دستی (پیش‌فرض: تولید خودکار ۳۰ نویسه‌ای)")
 		flagAlias    = flag.String("alias", defaultAlias, "نام alias")
 		flagValidity = flag.Int("validity", defaultValidity, "اعتبار بر حسب روز")
+		flagKeytool  = flag.String("keytool", "", "مسیر کامل keytool.exe (وقتی خودکار پیدا نشود)")
+		flagBidi     = flag.String("bidi", "auto", "نمایش فارسی در کنسول: auto | on | off")
 		flagYes      = flag.Bool("yes", false, "بدون پرسش — همهٔ مقادیر پیش‌فرض (بازنویسی کلید موجود ممنوع)")
 		flagSelftest = flag.Bool("selftest", false, "خودآزمایی داخلی بدون keytool")
 		flagVersion  = flag.Bool("version", false, "نمایش نسخه")
 	)
 	flag.Parse()
+
+	setBidiMode(*flagBidi)
 
 	if *flagVersion {
 		line("JSH-Keystore-Tool " + toolVersion)
@@ -706,8 +748,8 @@ func main() {
 
 	interactive := !*flagYes
 
-	// پوشهٔ خروجی فلگ‌شده در run استفاده می‌شود — اینجا فقط alias/validity/password را منتقل می‌کنیم
-	code := runWithFlags(interactive, *flagOut, *flagAlias, *flagValidity, *flagPassword)
+	// پوشهٔ خروجی فلگ‌شده در run استفاده می‌شود — اینجا فقط مقادیر را منتقل می‌کنیم
+	code := runWithFlags(interactive, *flagOut, *flagAlias, *flagValidity, *flagPassword, *flagKeytool)
 	if interactive {
 		pressEnter()
 	}
@@ -715,7 +757,7 @@ func main() {
 }
 
 // runWithFlags — تنظیم متغیرهای فلگ روی جریان اصلی
-func runWithFlags(interactive bool, outDir, alias string, validity int, password string) int {
+func runWithFlags(interactive bool, outDir, alias string, validity int, password, keytool string) int {
 	if outDir != "" {
 		_flagOutDir = outDir
 	}
@@ -726,6 +768,7 @@ func runWithFlags(interactive bool, outDir, alias string, validity int, password
 		_flagValidity = validity
 	}
 	_flagPassword = password
+	_flagKeytool = keytool
 	return run(interactive)
 }
 
@@ -735,4 +778,5 @@ var (
 	_flagAlias    = defaultAlias
 	_flagValidity = defaultValidity
 	_flagPassword = ""
+	_flagKeytool  = ""
 )

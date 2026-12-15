@@ -9,3 +9,8 @@ func openFolder(path string) error {
 	_ = path
 	return nil
 }
+
+func openTextFile(path string) error {
+	_ = path
+	return nil
+}
